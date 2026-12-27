@@ -95,9 +95,11 @@ def main():
         require(actual_radio == (radio_deps if hosted else set()),
                 "unexpected companion dependencies")
         ethernet = bool({"ethernet-native", "ethernet-spi"} & expected)
-        require(("esp_eth" in built) == ethernet, "unexpected native Ethernet component")
-        require("bt" not in built,
-                "unexpected radio or Ethernet dependency")
+        # Wi-Fi Remote's EPPP dependency includes esp_eth and bt in the
+        # IDF component graph even when their functionality is not selected.
+        # Keep the stricter ELF symbol checks for actual linked providers.
+        require(("esp_eth" in built) == (ethernet or hosted), "unexpected native Ethernet component")
+        require("bt" not in built or hosted, "unexpected Bluetooth dependency")
         require(("eg_storage_fat" in built) == (flash or removable), "unexpected shared FAT adapter")
         require(("eg_storage_sd_media" in built) == removable, "unexpected shared SD adapter")
         if flash or removable:
@@ -135,7 +137,7 @@ def main():
         require(("esp_eth_driver_install" in symbols) == ethernet, "unexpected native Ethernet symbols")
         require(("esp_eth_mac_new_w5500" in symbols) == ("ethernet-spi" in expected), "unexpected W5500 provider")
         require(("esp_eth_mac_new_esp32" in symbols) == ("ethernet-native" in expected), "unexpected EMAC provider")
-        require(not symbols & {"nimble_port_init",
+        require(not symbols & {"nimble_port_init", "esp_bluedroid_init",
                                "esp_bt_controller_init"}, "unexpected radio or Ethernet symbols")
         native_groups = [
             ({"wl_mount", "f_mkfs"}, flash),

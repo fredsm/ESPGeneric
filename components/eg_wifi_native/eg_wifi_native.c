@@ -37,8 +37,15 @@ static bool owner(const eg_wifi_t *w)
 {
     return w && w->initialized && w->owner==xTaskGetCurrentTaskHandle();
 }
-static bool mutable(const eg_wifi_t *w)
+static bool mutable(eg_wifi_t *w)
 {
+#ifdef EG_WIFI_HOSTED
+    if(!owner(w))return false;
+    taskENTER_CRITICAL(&w->lock);
+    bool transport_fault=w->hosted_fault;
+    taskEXIT_CRITICAL(&w->lock);
+    if(transport_fault)return false;
+#endif
     return owner(w) && !w->busy && !w->connections->busy &&
 #if EG_WIFI_HOTSPOT
            !w->radio_fault &&

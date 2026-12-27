@@ -826,15 +826,17 @@
         "wifi-hosted"
       ],
       "baseline": {
-        "image": 0,
-        "bin": 0,
-        "diram": 0
+        "image": 537961,
+        "bin": 538336,
+        "diram": 80754
       },
       "limit": {
-        "image": 950000,
-        "bin": 960000,
-        "diram": 150000
-      }
+        "image": 570729,
+        "bin": 571104,
+        "diram": 84850
+      },
+      "reference_commit": "1131b18738bfdcd88fd80bf2fde99cd70090230d",
+      "reference_run": 52181263948
     },
     "esp32p4/hosted-ethernet": {
       "board": "esp32-p4-function-ev-board-v1-5-2",
@@ -847,15 +849,17 @@
         "wifi-hosted"
       ],
       "baseline": {
-        "image": 0,
-        "bin": 0,
-        "diram": 0
+        "image": 586421,
+        "bin": 586800,
+        "diram": 82040
       },
       "limit": {
-        "image": 950000,
-        "bin": 960000,
-        "diram": 150000
-      }
+        "image": 619189,
+        "bin": 619568,
+        "diram": 86136
+      },
+      "reference_commit": "1131b18738bfdcd88fd80bf2fde99cd70090230d",
+      "reference_run": 52181263948
     }
   },
   "stage2_storage_reference": {

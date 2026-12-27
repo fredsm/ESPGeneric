@@ -90,7 +90,7 @@ def evaluate_budget(budgets, board, selection, case, actual):
                 entry["baseline"][key_] <= entry["limit"][key_], "invalid budget values")
     return {
         "schema_version": 1, "case": key, "sdk": SDK_VERSION,
-        "reference_commit": budgets["reference_commit"],
+        "reference_commit": entry.get("reference_commit", budgets["reference_commit"]),
         "actual": actual, "baseline": entry["baseline"], "limit": entry["limit"],
         "passed": all(actual[k] <= entry["limit"][k] for k in METRICS)
     }

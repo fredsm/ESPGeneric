@@ -26,7 +26,7 @@ bool eg_board_gpio_assignable(unsigned n) { return n==3 || n==4 || n==6 || n==11
 bool eg_board_gpio_output_assignable(unsigned n) { return n==3 || n==4 || n==11; }
 
 static const ff_diskio_impl_t *disk;
-static bool bus, attached, mounted, fail_bus, fail_attach, missing, blank, fail_read, fail_free;
+static bool bus, attached, mounted, fail_bus, fail_attach, missing, blank, fail_read, fail_free, fail_reset;
 static unsigned starts, writes, resets;
 static BYTE media[512];
 static void drive(const char *p) { assert(p[0]=='0' && p[1]==':'); }
@@ -46,7 +46,10 @@ esp_err_t spi_bus_free(spi_host_device_t host)
     bus=false;
     return ESP_OK;
 }
-esp_err_t gpio_reset_pin(gpio_num_t pin) { assert(pin==11 && !bus); ++resets; return ESP_OK; }
+esp_err_t gpio_reset_pin(gpio_num_t pin) {
+    assert(eg_board_gpio_assignable(pin) && !bus); ++resets;
+    return fail_reset && pin==4 ? ESP_FAIL : ESP_OK;
+}
 esp_err_t sdspi_host_init(void) { assert(bus); return ESP_OK; }
 esp_err_t sdspi_host_init_device(const sdspi_device_config_t *c, sdspi_dev_handle_t *h)
 {
@@ -107,8 +110,10 @@ FRESULT f_mkdir(const char *p) { drive(p); return FR_OK; }
 FRESULT f_unlink(const char *p) { drive(p); return FR_OK; }
 FRESULT f_rename(const char *a,const char *b) { drive(a); drive(b); return FR_OK; }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    assert(argc==2);
+    bool reset_failure=!strcmp(argv[1],"reset-fail");
     eg_resources_t resources;
     const eg_resource_policy_t policy = {
         .gpio=(UINT64_C(1)<<3)|(UINT64_C(1)<<4)|(UINT64_C(1)<<6)|(UINT64_C(1)<<11),
@@ -124,6 +129,9 @@ int main(void)
     device.config.spi.mode=1;
     assert(!eg_storage_sdspi_provider(&resources,7));
     device.config.spi.mode=0;
+    device.config.spi.cs=3;
+    assert(!eg_storage_sdspi_provider(&resources,7));
+    device.config.spi.cs=11;
     const eg_storage_provider_t *p=eg_storage_sdspi_provider(&resources,7);
     assert(p && p->id==EG_STORAGE_SDSPI_VOLUME && (p->capabilities&EG_STORAGE_REMOVABLE));
     eg_storage_t s={0};
@@ -142,7 +150,7 @@ int main(void)
     fail_bus=true;
     assert(eg_storage_mount(&s,id,true)==ESP_FAIL && !resources.count && !bus);
     fail_bus=false; fail_attach=true;
-    assert(eg_storage_mount(&s,id,true)==ESP_FAIL && !resources.count && !bus && resets==1);
+    assert(eg_storage_mount(&s,id,true)==ESP_FAIL && !resources.count && !bus && resets==4);
     fail_attach=false; missing=true;
     assert(eg_storage_mount(&s,id,true)==ESP_ERR_NOT_FOUND && !resources.count && !attached);
     missing=false; blank=true;
@@ -176,8 +184,10 @@ int main(void)
     assert(eg_fs_close(&s, 1,h)==ESP_OK);
     assert(eg_storage_unmount(&s,id)==ESP_OK && !resources.count);
     assert(eg_storage_mount(&s,id,true)==ESP_OK);
-    fail_free=true;
-    assert(eg_storage_unmount(&s,id)==ESP_FAIL && resources.count==5 && bus && !attached && !disk);
+    fail_free=!reset_failure;
+    fail_reset=reset_failure;
+    assert(eg_storage_unmount(&s,id)==ESP_FAIL && resources.count==5 &&
+           bus==!reset_failure && !attached && !disk);
     assert(eg_storage_status(&s,id)->state==EG_VOLUME_QUARANTINED && !caps.ready);
     assert(eg_storage_mount(&s,id,false)==ESP_ERR_INVALID_STATE);
     assert(eg_storage_shutdown(&s)==ESP_FAIL);

@@ -36,7 +36,10 @@ static bool binding_valid(const eg_board_interface_t *i, const eg_board_device_t
         eg_board_gpio_output_assignable(i->pins.spi.sclk) &&
         eg_board_gpio_output_assignable(i->pins.spi.mosi) &&
         eg_board_gpio_assignable(i->pins.spi.miso) &&
-        eg_board_gpio_output_assignable(d->config.spi.cs);
+        eg_board_gpio_output_assignable(d->config.spi.cs) &&
+        i->pins.spi.sclk != i->pins.spi.mosi && i->pins.spi.sclk != i->pins.spi.miso &&
+        i->pins.spi.mosi != i->pins.spi.miso && d->config.spi.cs != i->pins.spi.sclk &&
+        d->config.spi.cs != i->pins.spi.mosi && d->config.spi.cs != i->pins.spi.miso;
 }
 
 static void keys(const sd_context_t *c, eg_resource_key_t out[CLAIM_COUNT])
@@ -155,6 +158,14 @@ static esp_err_t sd_unmount(void *ctx)
         err = spi_bus_free((spi_host_device_t)c->interface->instance);
         if (err) return err;
         c->bus = false;
+        /* SDK bus free ignores gpio_reset_pin results. Verify each owned
+         * signal before releasing the registry claims. */
+        err = gpio_reset_pin((gpio_num_t)c->interface->pins.spi.sclk);
+        if (err) return err;
+        err = gpio_reset_pin((gpio_num_t)c->interface->pins.spi.mosi);
+        if (err) return err;
+        err = gpio_reset_pin((gpio_num_t)c->interface->pins.spi.miso);
+        if (err) return err;
     }
     if (c->attempted) {
         err = gpio_reset_pin((gpio_num_t)c->device->config.spi.cs);

@@ -399,8 +399,42 @@ python tools/build.py --board generic-esp32p4 --mode generic-configurable --feat
 
 The helper is shared by internal flash, SDSPI and SDMMC through their existing
 filesystem contract. Host tests do not establish physical persistence or
-power-loss behavior. Mounted heap and physical media qualification are
-reserved for the final Stage 2 validation.
+power-loss behavior. Mounted heap and physical media qualification are tracked by the final Stage 2 qualification procedure.
+
+## 2V–2X: consolidated validation and software closure
+
+- **2V:** Hardened the shared FatFs adapter so disk, structural and
+  not-ready errors also latch on internal flash; subsequent native access
+  fails closed until confirmed detach/remount. Close remains callable to
+  attempt flush and release; an uncertain close continues to quarantine the
+  volume. SD ownership loss latches rather than resuming on a recycled
+  claim. Check diskio availability again before registration to avoid
+  replacing another drive. SDSPI verifies distinct signal/CS pins and
+  confirms all bus pin resets after successful native bus teardown.
+  Compound persistence operations retain the first operation error and
+  separate cleanup error on quarantine.
+- **2W:** Fix native FatFs configuration to two logical drives, four file
+  locks, 512-byte sectors, one per-mounted-volume filesystem cache and
+  no exFAT. New host tests exercise two removable media contexts on one
+  shared diskio adapter: read/write isolation, read-only enforcement,
+  foreign registration, mount failure, sector bounds, fault latching,
+  drive reuse and failed detach. Regression tests cover SDSPI GPIO reset
+  failure, flash I/O latching and combined persistence errors. CI verifies
+  the actual partition table length, MD5 checksum and erased padding,
+  rejecting hidden or malformed entries. Existing artifact SHA-256 checks
+  and exact flash map remain. The 16 storage composition ceilings are
+  tightened against the measured 2S–2U run 52140821051 (commit 64d9462):
+  no more than +2 KiB storage-only or +4 KiB concrete/console image/bin
+  headroom and +512 B DIRAM, clipped to the previous ceilings. No unrelated
+  size budgets increased. All 35 native build cases remain.
+- **2X:** Software closure covers both S3 and P4, with the same source tree,
+  two declared volumes, four owner-bound file/directory handles, the existing
+  8-entry event bus and unchanged 96-byte static storage registry ceiling.
+  No new workers, cache, automatic mounting, formatting or runtime policy.
+  [Stage 2 validation and hardware qualification](stage-2-validation.md)
+  records physical test procedures and remaining limitations; a green CI
+  run is not hardware qualification. Verified physical SD wiring remains
+  required; existing hardware profiles are not silently reassigned.
 
 ## Verification
 
@@ -410,8 +444,7 @@ python tools/build.py --board generic-esp32s3 --mode generic-configurable --feat
 python tools/build.py --board generic-esp32p4 --mode generic-configurable --feature storage
 ```
 
-Two native cases select only storage; 2G–2I adds two more for internal flash.
-The existing 19 native configurations remain untouched. Four additional 2J–2L cases validate SDSPI-only and combined compositions. Composition verification
+The full CI matrix contains 35 native build configurations and one host test job. Sixteen native cases cover storage-only, all three individual providers, all three pairs, and storage+console across S3/P4. The existing 19 non-storage configurations remain untouched. Composition verification
 checks selected and excluded ELF symbols and rejects all native filesystem/SD/
 wear-levelling components when no native filesystem driver is selected. Storage-only ceilings described above retain the original Stage 0 reference;
 all non-storage ceilings are unchanged. Host tests exercise schema and selection on both

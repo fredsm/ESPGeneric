@@ -2,18 +2,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if FF_MAX_SS != 512 || !FF_FS_TINY || FF_FS_LOCK < EG_STORAGE_HANDLE_LIMIT
+#if FF_MAX_SS != 512 || FF_MIN_SS != 512 || !FF_FS_TINY || FF_FS_LOCK != EG_STORAGE_HANDLE_LIMIT
 #error "storage requires bounded FatFs configuration"
 #endif
-_Static_assert(FF_VOLUMES <= 10 && FF_FS_EXFAT == 0, "single-digit FAT drive prefixes");
+_Static_assert(FF_VOLUMES == EG_STORAGE_VOLUME_LIMIT && FF_FS_EXFAT == 0,
+               "fixed two FAT drive slots, no exFAT");
 
 typedef struct {
     FIL file;
     uint8_t mode;
 } fat_file_t;
 
-static esp_err_t map_error(FRESULT result)
+static esp_err_t map_error(eg_fat_volume_t *c, FRESULT result)
 {
+    /* A media/structural fault invalidates subsequent cached operations.
+     * Keep cleanup callable; only a confirmed detach/remount clears it. */
+    if (result == FR_DISK_ERR || result == FR_INT_ERR || result == FR_NOT_READY)
+        c->io_failed = true;
     switch (result) {
     case FR_OK: return ESP_OK;
     case FR_NO_FILE: case FR_NO_PATH: case FR_NO_FILESYSTEM: return ESP_ERR_NOT_FOUND;
@@ -40,12 +45,13 @@ esp_err_t eg_fat_detach(eg_fat_volume_t *c)
     if (c->attached) {
         char drive[3];
         drive_name(c, drive);
-        esp_err_t err = map_error(f_mount(NULL, drive, 0));
+        esp_err_t err = map_error(c, f_mount(NULL, drive, 0));
         if (err) return err;
         c->attached = false;
     }
     free(c->fs);
     c->fs = NULL;
+    c->io_failed = false;
     return ESP_OK;
 }
 
@@ -57,7 +63,7 @@ esp_err_t eg_fat_mount(eg_fat_volume_t *c, bool writable)
     char drive[3];
     drive_name(c, drive);
     c->attached = true; /* immediate mount failure can still register the work area */
-    esp_err_t err = map_error(f_mount(c->fs, drive, 1));
+    esp_err_t err = map_error(c, f_mount(c->fs, drive, 1));
     if (!err) {
         c->mounted = true;
         c->writable = writable;
@@ -72,7 +78,7 @@ esp_err_t eg_fat_format(eg_fat_volume_t *c)
     drive_name(c, drive);
     const MKFS_PARM options = {.fmt=FM_FAT | FM_SFD, .n_fat=2};
     BYTE work[FF_MAX_SS];
-    return map_error(f_mkfs(drive, &options, work, sizeof(work)));
+    return map_error(c, f_mkfs(drive, &options, work, sizeof(work)));
 }
 
 #define FAT_PATH_SIZE (EG_FS_PATH_MAX + 4)
@@ -102,21 +108,20 @@ static esp_err_t file_open(void *ctx, const char *path, uint8_t mode, uintptr_t 
     if (mode & EG_FS_OPEN_EXCLUSIVE) access |= FA_CREATE_NEW;
     else if (mode & EG_FS_OPEN_CREATE)
         access |= mode & EG_FS_OPEN_TRUNCATE ? FA_CREATE_ALWAYS : FA_OPEN_ALWAYS;
-    err = map_error(f_open(&f->file, name, access));
+    err = map_error(ctx, f_open(&f->file, name, access));
     if (err) { free(f); return err; }
     f->mode = mode;
     *native = (uintptr_t)f;
     if ((mode & EG_FS_OPEN_TRUNCATE) && !(mode & EG_FS_OPEN_CREATE))
-        return map_error(f_truncate(&f->file));
-    if (mode & EG_FS_OPEN_APPEND) return map_error(f_lseek(&f->file, f_size(&f->file)));
+        return map_error(ctx, f_truncate(&f->file));
+    if (mode & EG_FS_OPEN_APPEND) return map_error(ctx, f_lseek(&f->file, f_size(&f->file)));
     return ESP_OK;
 }
 
 static esp_err_t file_close(void *ctx, uintptr_t native)
 {
-    (void)ctx;
     fat_file_t *f = (fat_file_t *)native;
-    esp_err_t err = map_error(f_close(&f->file));
+    esp_err_t err = map_error(ctx, f_close(&f->file));
     if (!err) free(f);
     return err;
 }
@@ -126,7 +131,7 @@ static esp_err_t file_read(void *ctx, uintptr_t native, void *buffer, size_t siz
     if (((eg_fat_volume_t *)ctx)->io_failed) return ESP_ERR_INVALID_STATE;
     fat_file_t *f = (fat_file_t *)native;
     UINT n = 0;
-    esp_err_t err = map_error(f_read(&f->file, buffer, (UINT)size, &n));
+    esp_err_t err = map_error(ctx, f_read(&f->file, buffer, (UINT)size, &n));
     *done = n;
     return err;
 }
@@ -139,12 +144,12 @@ static esp_err_t file_write(void *ctx, uintptr_t native, const void *buffer, siz
     if (c->io_failed) return ESP_ERR_INVALID_STATE;
     if (!c->writable || !(f->mode & EG_FS_OPEN_WRITE)) return ESP_ERR_NOT_SUPPORTED;
     if (f->mode & EG_FS_OPEN_APPEND) {
-        esp_err_t err = map_error(f_lseek(&f->file, f_size(&f->file)));
+        esp_err_t err = map_error(ctx, f_lseek(&f->file, f_size(&f->file)));
         if (err) return err;
         if (f_tell(&f->file) != f_size(&f->file)) return ESP_FAIL;
     }
     UINT n = 0;
-    esp_err_t err = map_error(f_write(&f->file, buffer, (UINT)size, &n));
+    esp_err_t err = map_error(ctx, f_write(&f->file, buffer, (UINT)size, &n));
     *done = n;
     return !err && n != size ? ESP_ERR_NO_MEM : err;
 }
@@ -169,7 +174,7 @@ static esp_err_t file_seek(void *ctx, uintptr_t native, int64_t offset,
         target = base - magnitude;
     } else target = base + (uint64_t)offset;
     if (target > f_size(&f->file)) return ESP_ERR_INVALID_ARG;
-    esp_err_t err = map_error(f_lseek(&f->file, (FSIZE_t)target));
+    esp_err_t err = map_error(ctx, f_lseek(&f->file, (FSIZE_t)target));
     if (!err && f_tell(&f->file) != target) err = ESP_FAIL;
     if (!err) *position = target;
     return err;
@@ -183,7 +188,7 @@ static esp_err_t dir_open(void *ctx, const char *path, uintptr_t *native)
     if (err) return err;
     FF_DIR *d = calloc(1, sizeof(*d));
     if (!d) return ESP_ERR_NO_MEM;
-    err = map_error(f_opendir(d, name));
+    err = map_error(ctx, f_opendir(d, name));
     if (err) free(d);
     else *native = (uintptr_t)d;
     return err;
@@ -191,9 +196,8 @@ static esp_err_t dir_open(void *ctx, const char *path, uintptr_t *native)
 
 static esp_err_t dir_close(void *ctx, uintptr_t native)
 {
-    (void)ctx;
     FF_DIR *d = (FF_DIR *)native;
-    esp_err_t err = map_error(f_closedir(d));
+    esp_err_t err = map_error(ctx, f_closedir(d));
     if (!err) free(d);
     return err;
 }
@@ -210,7 +214,7 @@ static esp_err_t dir_next(void *ctx, uintptr_t native, eg_fs_dirent_t *entry, bo
     FILINFO f;
     esp_err_t err;
     do {
-        err = map_error(f_readdir((FF_DIR *)native, &f));
+        err = map_error(ctx, f_readdir((FF_DIR *)native, &f));
         if (err) return err;
         if (!f.fname[0]) { *end = true; return ESP_OK; }
     } while (!strcmp(f.fname, ".") || !strcmp(f.fname, ".."));
@@ -230,7 +234,7 @@ static esp_err_t stat_path(void *ctx, const char *path, eg_fs_info_t *info)
     if (err) return err;
     if (!*path) { *info = (eg_fs_info_t){.kind=EG_FS_DIRECTORY}; return ESP_OK; }
     FILINFO f;
-    err = map_error(f_stat(name, &f));
+    err = map_error(ctx, f_stat(name, &f));
     if (!err) info_from(&f, info);
     return err;
 }
@@ -239,14 +243,14 @@ static esp_err_t mkdir_path(void *ctx, const char *path)
 {
     char name[FAT_PATH_SIZE];
     esp_err_t err = path_for(ctx, path, false, true, name);
-    return err ? err : map_error(f_mkdir(name));
+    return err ? err : map_error(ctx, f_mkdir(name));
 }
 
 static esp_err_t remove_path(void *ctx, const char *path)
 {
     char name[FAT_PATH_SIZE];
     esp_err_t err = path_for(ctx, path, false, true, name);
-    return err ? err : map_error(f_unlink(name));
+    return err ? err : map_error(ctx, f_unlink(name));
 }
 
 static esp_err_t rename_path(void *ctx, const char *from, const char *to)
@@ -255,7 +259,7 @@ static esp_err_t rename_path(void *ctx, const char *from, const char *to)
     esp_err_t err = path_for(ctx, from, false, true, src);
     if (err) return err;
     err = path_for(ctx, to, false, true, dst);
-    return err ? err : map_error(f_rename(src, dst));
+    return err ? err : map_error(ctx, f_rename(src, dst));
 }
 
 const eg_fs_ops_t eg_fat_fs_ops = {

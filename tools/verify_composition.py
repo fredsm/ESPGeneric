@@ -1,5 +1,6 @@
 """Inspect the actual ESP-IDF component list and ELF symbols (CI host only)."""
 import argparse
+import hashlib
 from pathlib import Path
 import subprocess
 import struct
@@ -10,14 +11,27 @@ from tools.build_selection import load_modules, csv
 
 
 def verify_partitions(table, flash, flash_mb):
+    # Pinned SDK v5.5.2 uses a 0xC00-byte partition table with a required
+    # MD5 record followed by erased padding. Validate all bytes, not just
+    # the prefix before the first non-entry marker.
+    require(len(table) == 0xC00, "invalid partition table length")
     entries = {}
-    for start in range(0, len(table) - 31, 32):
+    checksum = False
+    for start in range(0, len(table), 32):
         magic, typ, subtype, offset, size, label, flags = struct.unpack_from("<HBBII16sI", table, start)
         if magic != 0x50AA:
+            require(table[start:start + 16] == b"\xeb\xeb" + b"\xff" * 14,
+                    "missing or invalid partition checksum marker")
+            require(table[start + 16:start + 32] == hashlib.md5(table[:start]).digest(),
+                    "partition checksum mismatch")
+            require(table[start + 32:] == b"\xff" * (len(table) - start - 32),
+                    "non-erased data after partition checksum")
+            checksum = True
             break
         name = label.rstrip(b"\x00").decode("ascii")
         require(name not in entries, "duplicate partition label")
         entries[name] = (typ, subtype, offset, size, flags)
+    require(checksum, "partition checksum not found")
     require(entries.get("nvs") == (1, 2, 0x9000, 0x6000, 0),
             "default NVS layout changed")
     require(entries.get("phy_init") == (1, 1, 0xf000, 0x1000, 0),

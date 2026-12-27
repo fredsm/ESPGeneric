@@ -14,6 +14,7 @@ typedef int wl_handle_t;
 #define WL_INVALID_HANDLE (-1)
 #define FF_DRV_NOT_USED 255
 #define FF_MAX_SS 512
+#define FF_MIN_SS 512
 #define FF_FS_TINY 1
 #define FF_FS_LOCK 4
 #define FF_VOLUMES 2

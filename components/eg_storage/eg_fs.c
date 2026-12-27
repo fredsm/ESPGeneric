@@ -177,14 +177,20 @@ esp_err_t eg_fs_dir_open(eg_storage_t *s, uint8_t owner, uint8_t id, const char 
     return open_path(s, owner, id, path, 0, EG_FS_DIRECTORY, token);
 }
 
-esp_err_t eg_fs_close(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token)
+esp_err_t eg_fs_close_after(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token,
+                             esp_err_t earlier)
 {
     eg_storage_handle_slot_t *h = lookup(s, owner, token, 0);
     if (!h) return ESP_ERR_INVALID_STATE;
     s->busy = true;
-    const esp_err_t err = close_slot(s, h, ESP_OK);
+    const esp_err_t err = close_slot(s, h, earlier);
     s->busy = false;
     return err;
+}
+
+esp_err_t eg_fs_close(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token)
+{
+    return eg_fs_close_after(s, owner, token, ESP_OK);
 }
 
 static esp_err_t transfer(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token, void *rx,

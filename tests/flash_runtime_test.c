@@ -7,7 +7,7 @@
 #include <string.h>
 
 static esp_partition_t partition = {.address=0x113000, .size=0x100000};
-static bool held, registered, attached, formatted, exists, fail_stop, fail_register, fail_format;
+static bool held, registered, attached, formatted, exists, fail_stop, fail_register, fail_format, fail_read;
 static unsigned formats, mounts;
 static char data[32], filename[32];
 static FSIZE_t length;
@@ -41,7 +41,7 @@ FRESULT f_close(FIL *f) { (void)f; assert(attached); return FR_OK; }
 FRESULT f_truncate(FIL *f) { length=f->size=f->pos; return FR_OK; }
 FRESULT f_lseek(FIL *f, FSIZE_t off) { assert(off<=f->size); f->pos=off; return FR_OK; }
 FRESULT f_read(FIL *f, void *b, UINT n, UINT *done)
-{ assert(f->mode&FA_READ); if(n>f->size-f->pos)n=f->size-f->pos; memcpy(b,data+f->pos,n); f->pos+=n; *done=n; return FR_OK; }
+{ assert(f->mode&FA_READ); if (fail_read) { *done=0; return FR_DISK_ERR; } if(n>f->size-f->pos)n=f->size-f->pos; memcpy(b,data+f->pos,n); f->pos+=n; *done=n; return FR_OK; }
 FRESULT f_write(FIL *f, const void *b, UINT n, UINT *done)
 { assert(f->mode&FA_WRITE); if(n>sizeof(data)-f->pos)n=sizeof(data)-f->pos; memcpy(data+f->pos,b,n); f->pos+=n;
   if(f->pos>length)length=f->pos;
@@ -113,6 +113,13 @@ int main(void)
     assert(eg_fs_dir_next(&s, 1,h,&entry,&end)==ESP_OK && end);
     assert(eg_fs_close(&s, 1,h)==ESP_OK);
     assert(eg_fs_remove(&s,id,"saved")==ESP_ERR_NOT_SUPPORTED);
+    assert(eg_fs_open(&s,1,id,"saved",EG_FS_OPEN_READ,&h)==ESP_OK);
+    fail_read=true;
+    assert(eg_fs_read(&s,1,h,b,4,&n)==ESP_FAIL && !n);
+    fail_read=false;
+    assert(eg_fs_read(&s,1,h,b,4,&n)==ESP_ERR_INVALID_STATE && !n);
+    assert(eg_fs_stat(&s,id,"saved",&info)==ESP_ERR_INVALID_STATE);
+    assert(eg_fs_close(&s,1,h)==ESP_OK);
     assert(eg_storage_unmount(&s,id)==ESP_OK);
     assert(eg_storage_mount(&s,id,true)==ESP_OK);
     assert(eg_fs_open(&s, 1,id,"saved",EG_FS_OPEN_WRITE|EG_FS_OPEN_TRUNCATE,&h)==ESP_OK);

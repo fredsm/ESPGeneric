@@ -10,8 +10,13 @@ static eg_sd_media_t *ready(BYTE drive)
 {
     if (drive >= FF_VOLUMES) return NULL;
     eg_sd_media_t *m = drives[drive];
-    return m && m->registered && m->fat.drive == drive && m->card &&
-        !m->fat.io_failed && m->owns && m->owns(m) ? m : NULL;
+    if (!m || !m->registered || m->fat.drive != drive || !m->card ||
+        m->fat.io_failed) return NULL;
+    if (!m->owns || !m->owns(m)) {
+        m->fat.io_failed = true; /* never resume on a recycled claim */
+        return NULL;
+    }
+    return m;
 }
 
 static DSTATUS disk_status_local(BYTE drive)
@@ -95,8 +100,14 @@ esp_err_t eg_sd_media_mount(eg_sd_media_t *m, bool writable,
                             bool (*owns)(const eg_sd_media_t *))
 {
     if (!eg_sd_media_supported(m) || !owns) return ESP_ERR_INVALID_ARG;
-    if (m->registered || m->fat.drive >= FF_VOLUMES || drives[m->fat.drive] || !owns(m))
+    if (m->registered || m->fat.fs || m->fat.attached ||
+        m->fat.drive >= FF_VOLUMES || drives[m->fat.drive] || !owns(m))
         return ESP_ERR_INVALID_STATE;
+    BYTE free_drive;
+    /* The transport checked before host initialization. Never overwrite a
+     * foreign diskio registration if that slot is no longer free. */
+    esp_err_t err = ff_diskio_get_drive(&free_drive);
+    if (err || free_drive != m->fat.drive) return ESP_ERR_INVALID_STATE;
     m->owns = owns;
     m->write_allowed = writable;
     m->fat.io_failed = false;
@@ -108,7 +119,8 @@ esp_err_t eg_sd_media_mount(eg_sd_media_t *m, bool writable,
 
 esp_err_t eg_sd_media_detach(eg_sd_media_t *m)
 {
-    if (m->registered && (m->fat.drive >= FF_VOLUMES || drives[m->fat.drive] != m))
+    if ((!m->registered && (m->fat.fs || m->fat.attached)) ||
+        (m->registered && (m->fat.drive >= FF_VOLUMES || drives[m->fat.drive] != m)))
         return ESP_ERR_INVALID_STATE;
     esp_err_t err = eg_fat_detach(&m->fat);
     if (err) return err;

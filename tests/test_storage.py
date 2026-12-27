@@ -1,4 +1,5 @@
 """Host storage lifecycle tests; no actual filesystem or hardware."""
+import hashlib
 import os
 import struct
 from pathlib import Path
@@ -7,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.board_profiles import ProfileError, load_registry, resolve
+from tools.board_profiles import ProfileError, load_registry, resolve, read_json
 from tools.verify_composition import verify_partitions
 from tools.build_selection import load_modules, load_presets, resolve as select, generate
 
@@ -65,19 +66,57 @@ class StorageTests(unittest.TestCase):
                          entry("factory", 0, 0, 0x10000, 0x100000),
                          entry("eg_config", 1, 2, 0x110000, 0x3000)))
         data = entry("eg_data", 1, 0x81, 0x113000, 0x100000)
-        verify_partitions(base, False, 4)
-        verify_partitions(base + data, True, 4)
-        for table, selected, capacity in ((base, True, 4), (base + data, False, 4),
+        def table(raw):
+            return (raw + b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(raw).digest()).ljust(0xC00, b"\xff")
+        verify_partitions(table(base), False, 4)
+        verify_partitions(table(base + data), True, 4)
+        for raw, selected, capacity in ((base, True, 4), (base + data, False, 4),
                 (base + data, True, 2), (base + data + data, True, 4),
                 (base + entry("eg_data", 1, 0x81, 0x110000, 0x100000), True, 4)):
             with self.assertRaises(ProfileError):
-                verify_partitions(table, selected, capacity)
+                verify_partitions(table(raw), selected, capacity)
+
+    def test_partition_checksum_and_padding(self):
+        # Valid layout is independently tested above. Tampering with the
+        # checksum or hiding a second entry after it must fail.
+        entries = b"".join(struct.pack("<HBBII16sI", 0x50AA, typ, sub, off, size,
+                                        name.encode(), 0)
+                           for name, typ, sub, off, size in (
+                               ("nvs", 1, 2, 0x9000, 0x6000),
+                               ("phy_init", 1, 1, 0xf000, 0x1000),
+                               ("factory", 0, 0, 0x10000, 0x100000),
+                               ("eg_config", 1, 2, 0x110000, 0x3000)))
+        good = (entries + b"\xeb\xeb" + b"\xff" * 14 +
+                hashlib.md5(entries).digest()).ljust(0xC00, b"\xff")
+        verify_partitions(good, False, 4)
+        for invalid in (entries, good[:-1],
+                        good[:144] + bytes([good[144] ^ 1]) + good[145:],
+                        good[:160] + entries[:32] + good[192:],
+                        entries.ljust(0xC00, b"\xff")):
+            with self.assertRaises(ProfileError):
+                verify_partitions(invalid, False, 4)
+
+    def test_stage2_storage_size_gates(self):
+        budgets = read_json(ROOT / "profiles/stage-0-budgets.json")
+        reference = budgets["stage2_storage_reference"]["measurements"]
+        keys = {key for key in budgets["cases"] if "/storage" in key}
+        self.assertEqual(len(keys), 16)
+        self.assertEqual(set(reference), keys)
+        for key in keys:
+            for metric, value in reference[key].items():
+                limit = budgets["cases"][key]["limit"][metric]
+                margin = 512 if metric == "diram" else (2048 if key.endswith("/storage") else 4096)
+                self.assertLessEqual(value, limit)
+                self.assertLessEqual(limit, value + margin)
 
     def test_flash_runtime(self):
         self._run_runtime("flash_runtime_test.c", flash=True)
 
     def test_sdspi_runtime(self):
         self._run_runtime("sdspi_runtime_test.c", sdspi=True)
+
+    def test_sd_media_isolation(self):
+        self._run_runtime("sd_media_isolation_test.c", sd_media=True)
 
     def test_sdmmc_runtime(self):
         self._run_runtime("sdmmc_runtime_test.c", sdmmc=True)
@@ -91,7 +130,7 @@ class StorageTests(unittest.TestCase):
     def test_filesystem_runtime(self):
         self._run_runtime("filesystem_runtime_test.c")
 
-    def _run_runtime(self, source, flash=False, sdspi=False, sdmmc=False):
+    def _run_runtime(self, source, flash=False, sdspi=False, sdmmc=False, sd_media=False):
         cc = shutil.which(os.environ.get("CC", "cc"))
         if not cc:
             if os.environ.get("CI"):
@@ -104,17 +143,18 @@ class StorageTests(unittest.TestCase):
             includes = [components / name / "include" for name in (*names, "eg_platform")]
             sources = [components / name / (name + ".c") for name in names]
             sources += [components / "eg_storage" / name for name in ("eg_fs.c", "eg_persist.c")]
-            if flash or sdspi or sdmmc:
+            if flash or sdspi or sdmmc or sd_media:
                 includes += [ROOT / "tests/flash_stubs", components / "eg_storage_fat/include"]
                 sources.append(components / "eg_storage_fat/eg_storage_fat.c")
             if flash:
                 includes.append(components / "eg_storage_flash/include")
                 sources.append(components / "eg_storage_flash/eg_storage_flash.c")
+            if sdspi or sdmmc or sd_media:
+                includes.append(components / "eg_storage_sd_media/include")
+                sources.append(components / "eg_storage_sd_media/eg_storage_sd_media.c")
             if sdspi or sdmmc:
-                includes += [components / "eg_storage_sd_media/include",
-                             components / "eg_board/include", components / "eg_resources/include"]
-                sources += [components / "eg_storage_sd_media/eg_storage_sd_media.c",
-                            components / "eg_resources/eg_resources.c"]
+                includes += [components / "eg_board/include", components / "eg_resources/include"]
+                sources.append(components / "eg_resources/eg_resources.c")
                 driver = "eg_storage_sdspi" if sdspi else "eg_storage_sdmmc"
                 includes.append(components / driver / "include")
                 sources.append(components / driver / (driver + ".c"))
@@ -127,6 +167,9 @@ class StorageTests(unittest.TestCase):
             ], check=True)
             if sdmmc:
                 for scenario in ('s3', 'p4', 'init-fail'):
+                    subprocess.run([str(exe), scenario], check=True)
+            elif sdspi:
+                for scenario in ('free-fail', 'reset-fail'):
                     subprocess.run([str(exe), scenario], check=True)
             else:
                 subprocess.run([str(exe)], check=True)

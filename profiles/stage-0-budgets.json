@@ -348,8 +348,8 @@
         "diram": 48879
       },
       "limit": {
-        "image": 177035,
-        "bin": 177152,
+        "image": 175383,
+        "bin": 175504,
         "diram": 49391
       }
     },
@@ -365,8 +365,8 @@
         "diram": 66568
       },
       "limit": {
-        "image": 184790,
-        "bin": 185104,
+        "image": 183696,
+        "bin": 184016,
         "diram": 67080
       }
     },
@@ -383,9 +383,9 @@
         "diram": 48879
       },
       "limit": {
-        "image": 283531,
-        "bin": 283648,
-        "diram": 57071
+        "image": 235519,
+        "bin": 235632,
+        "diram": 51851
       }
     },
     "esp32p4/storage-flash": {
@@ -401,9 +401,9 @@
         "diram": 66568
       },
       "limit": {
-        "image": 291286,
-        "bin": 291600,
-        "diram": 74760
+        "image": 251968,
+        "bin": 252320,
+        "diram": 70316
       }
     },
     "esp32s3/storage-sdspi": {
@@ -419,9 +419,9 @@
         "diram": 48879
       },
       "limit": {
-        "image": 365451,
-        "bin": 365568,
-        "diram": 61167
+        "image": 284427,
+        "bin": 284544,
+        "diram": 54735
       }
     },
     "esp32s3/storage-combined": {
@@ -438,9 +438,9 @@
         "diram": 48879
       },
       "limit": {
-        "image": 398219,
-        "bin": 398336,
-        "diram": 61167
+        "image": 296475,
+        "bin": 296592,
+        "diram": 54975
       }
     },
     "esp32p4/storage-sdspi": {
@@ -456,9 +456,9 @@
         "diram": 66568
       },
       "limit": {
-        "image": 373206,
-        "bin": 373520,
-        "diram": 78856
+        "image": 312358,
+        "bin": 312720,
+        "diram": 75216
       }
     },
     "esp32p4/storage-combined": {
@@ -475,9 +475,9 @@
         "diram": 66568
       },
       "limit": {
-        "image": 405974,
-        "bin": 406288,
-        "diram": 78856
+        "image": 326344,
+        "bin": 326704,
+        "diram": 75492
       }
     },
     "esp32s3/storage-sdmmc": {
@@ -493,9 +493,9 @@
         "diram": 48879
       },
       "limit": {
-        "image": 365451,
-        "bin": 365568,
-        "diram": 65263
+        "image": 261015,
+        "bin": 261136,
+        "diram": 52499
       }
     },
     "esp32s3/storage-flash-sdmmc": {
@@ -512,9 +512,9 @@
         "diram": 48879
       },
       "limit": {
-        "image": 398219,
-        "bin": 398336,
-        "diram": 65263
+        "image": 273031,
+        "bin": 273152,
+        "diram": 52723
       }
     },
     "esp32s3/storage-dual-sd": {
@@ -531,9 +531,9 @@
         "diram": 48879
       },
       "limit": {
-        "image": 435083,
-        "bin": 435200,
-        "diram": 69359
+        "image": 297055,
+        "bin": 297168,
+        "diram": 55071
       }
     },
     "esp32p4/storage-sdmmc": {
@@ -549,9 +549,9 @@
         "diram": 66568
       },
       "limit": {
-        "image": 373206,
-        "bin": 373520,
-        "diram": 82952
+        "image": 284162,
+        "bin": 284528,
+        "diram": 73022
       }
     },
     "esp32p4/storage-flash-sdmmc": {
@@ -568,9 +568,9 @@
         "diram": 66568
       },
       "limit": {
-        "image": 405974,
-        "bin": 406288,
-        "diram": 82952
+        "image": 298190,
+        "bin": 298544,
+        "diram": 73340
       }
     },
     "esp32p4/storage-dual-sd": {
@@ -587,9 +587,9 @@
         "diram": 66568
       },
       "limit": {
-        "image": 442838,
-        "bin": 443152,
-        "diram": 87048
+        "image": 327506,
+        "bin": 327872,
+        "diram": 75982
       }
     },
     "esp32s3/storage-console": {
@@ -605,9 +605,9 @@
         "diram": 48879
       },
       "limit": {
-        "image": 209803,
-        "bin": 209920,
-        "diram": 57071
+        "image": 196259,
+        "bin": 196368,
+        "diram": 54103
       }
     },
     "esp32p4/storage-console": {
@@ -623,9 +623,95 @@
         "diram": 66568
       },
       "limit": {
-        "image": 217558,
-        "bin": 217872,
-        "diram": 74760
+        "image": 209736,
+        "bin": 210064,
+        "diram": 73182
+      }
+    }
+  },
+  "stage2_storage_reference": {
+    "commit": "64d94621f1354e78eb386e9f13dd3ff6d3a3c4cf",
+    "run": 52140821051,
+    "measurements": {
+      "esp32s3/storage-flash": {
+        "bin": 231536,
+        "image": 231423,
+        "diram": 51339
+      },
+      "esp32s3/storage-flash-sdmmc": {
+        "bin": 269056,
+        "image": 268935,
+        "diram": 52211
+      },
+      "esp32p4/storage-sdspi": {
+        "bin": 308624,
+        "image": 308262,
+        "diram": 74704
+      },
+      "esp32p4/storage-dual-sd": {
+        "bin": 323776,
+        "image": 323410,
+        "diram": 75470
+      },
+      "esp32s3/storage-sdspi": {
+        "bin": 280448,
+        "image": 280331,
+        "diram": 54223
+      },
+      "esp32p4/storage-combined": {
+        "bin": 322608,
+        "image": 322248,
+        "diram": 74980
+      },
+      "esp32s3/storage-sdmmc": {
+        "bin": 257040,
+        "image": 256919,
+        "diram": 51987
+      },
+      "esp32p4/storage-flash": {
+        "bin": 248224,
+        "image": 247872,
+        "diram": 69804
+      },
+      "esp32p4/storage-sdmmc": {
+        "bin": 280432,
+        "image": 280066,
+        "diram": 72510
+      },
+      "esp32s3/storage-dual-sd": {
+        "bin": 293072,
+        "image": 292959,
+        "diram": 54559
+      },
+      "esp32p4/storage-console": {
+        "bin": 205968,
+        "image": 205640,
+        "diram": 72670
+      },
+      "esp32s3/storage-console": {
+        "bin": 192272,
+        "image": 192163,
+        "diram": 53591
+      },
+      "esp32p4/storage-flash-sdmmc": {
+        "bin": 294448,
+        "image": 294094,
+        "diram": 72828
+      },
+      "esp32p4/storage": {
+        "bin": 181968,
+        "image": 181648,
+        "diram": 66664
+      },
+      "esp32s3/storage-combined": {
+        "bin": 292496,
+        "image": 292379,
+        "diram": 54463
+      },
+      "esp32s3/storage": {
+        "bin": 173456,
+        "image": 173335,
+        "diram": 48975
       }
     }
   }

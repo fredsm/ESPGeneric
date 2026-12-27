@@ -1,4 +1,5 @@
 #include "eg_persist.h"
+#include "eg_storage_private.h"
 #include <string.h>
 
 #define HEADER_SIZE 16u
@@ -69,7 +70,7 @@ static esp_err_t exact_write(eg_storage_t *s, uint8_t owner, eg_fs_handle_t h,
 }
 static esp_err_t finish(eg_storage_t *s, uint8_t owner, eg_fs_handle_t h, esp_err_t err)
 {
-    esp_err_t close = eg_fs_close(s, owner, h);
+    esp_err_t close = eg_fs_close_after(s, owner, h, err);
     return err ? err : close;
 }
 

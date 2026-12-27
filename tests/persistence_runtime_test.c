@@ -158,7 +158,8 @@ int main(void)
     f[1].write_error=ESP_FAIL; f[1].close_error=ESP_ERR_INVALID_STATE;
     assert(eg_persist_save(&s,2,2,"record",42,large,sizeof(large),true)==ESP_FAIL);
     assert(eg_storage_volume_info(&s,1,&info)==ESP_OK && info.handles==1 &&
-           info.status.state==EG_VOLUME_QUARANTINED);
+           info.status.state==EG_VOLUME_QUARANTINED &&
+           info.status.error==ESP_FAIL && info.status.cleanup_error==ESP_ERR_INVALID_STATE);
     assert(eg_storage_shutdown(&s)==ESP_ERR_INVALID_STATE);
     assert(f[0].open && f[1].open && !s.mounted && !caps.ready);
     puts("Persistence wire format, bounded short I/O, error and isolation tests passed");

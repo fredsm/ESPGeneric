@@ -38,6 +38,16 @@ No peripheral pins are assigned in this baseline. Actual hardware boot, RAM cons
 - Build artifacts include original native images, ELF, flash arguments, resolved board/composition, SDK configuration, portable profile and a size/SHA-256 report.
 - CI exercises save/reload, configure, build and size for both processor targets and both build modes. Physical flash/monitor testing remains pending.
 
+## 0M–0O acceptance
+
+- Core identity uses the running app descriptor, reset reason, monotonic uptime and factory eFuse identity when available; no persistent state.
+- Fixed manager registry validates dependencies and activates required managers before selected boot-enabled optional managers. Required failure rolls back active managers; optional failure blocks dependents without blocking independent optional managers.
+- Bounded FIFO events, filtered subscribers, explicit dispatch budget, drop accounting and no background task, polling or dynamic allocation.
+- Safe/degraded boot states and reverse-order cleanup; no automatic retries or persistent safe-mode trigger.
+- Host C tests cover event and lifecycle behavior; both SDK targets link the core and preserve optional-component exclusion. Physical boot and eFuse validation remain pending.
+
+See [core runtime](core-runtime.md).
+
 ## End-of-stage acceptance
 
 Both processor targets and both build modes; validated board/feature/dependency definitions; isolated reproducible build profiles; minimal core services; serial introspection; host tests and CI; measured hardware baselines and explicit outstanding physical tests.

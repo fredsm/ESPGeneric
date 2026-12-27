@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "generic-esp32s3",
+  "name": "Generic ESP32S3",
+  "target": "esp32s3",
+  "routing_verified": false,
+  "native_radio": true,
+  "reserved_pins": [],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f4r0",
+  "memory_variants": [
+    {
+      "id": "f4r0",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f8r0",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f4r2-quad",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 2,
+      "psram_mode": "quad"
+    },
+    {
+      "id": "f8r8-octal",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    },
+    {
+      "id": "f16r8-octal",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    }
+  ],
+  "assignable_pins": []
+}

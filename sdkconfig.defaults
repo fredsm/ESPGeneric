@@ -1,5 +1,2 @@
-# Stage 0 processor-only compile baseline; board overrides are added later.
+# Common baseline; flash and optional PSRAM settings are generated from the board.
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
-CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
-# Wi-Fi, Bluetooth and PSRAM components are omitted via the minimal
-# CMake dependency closure. Their Kconfig symbols are not available here.

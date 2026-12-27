@@ -6,28 +6,36 @@ The same source tree supports separate ESP32-S3 and ESP32-P4 firmware builds. Bo
 
 ## Status
 
-Stage 0A–0C: minimal dual-target boot and CI baseline. No board-specific drivers, radio, networking, display, external storage, automation or user configuration services are implemented yet. PlatformIO and Arduino are not required.
+Stage 0D–0F: processor and board profile foundation. Profiles are resolved at native CMake configuration time. Flash/PSRAM variants and compact read-only board metadata are available. No optional radios, external peripherals or UI are initialized; generic board routing is intentionally unverified. PlatformIO and Arduino are not required.
 
 ## Build
 
-Use **ESP-IDF v5.5.2**, with the toolchains for both targets installed, and activate the ESP-IDF environment before building. See [Espressif's setup guide](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/get-started/index.html).
+Use **ESP-IDF v5.5.2**, with the toolchains for both targets installed, and activate its environment before building. See [Espressif's setup guide](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/get-started/index.html).
 
-Run from the repository root (commands work in PowerShell or Bash):
+List available board and memory profiles from the repository root:
 
 ```sh
-idf.py -B build/esp32s3 -DIDF_TARGET=esp32s3 build
-idf.py -B build/esp32p4 -DIDF_TARGET=esp32p4 build
+python tools/board_profiles.py --list
 ```
 
-Inspect firmware size with the same arguments and the `size` command instead of `build`.
+Native ESP-IDF examples:
 
-These are processor-only compile baselines, not certified board images. They assume a 4 MiB flash configuration, default SDK console and no application PSRAM dependency; verify flash, chip revision, console wiring and other board requirements before flashing. The board profile/selection utility begins in later stages.
+```sh
+idf.py -B build/generic-esp32s3/f4r0 -DIDF_TARGET=esp32s3 -DESPGENERIC_BOARD=generic-esp32s3 -DESPGENERIC_MEMORY=f4r0 build
+idf.py -B build/generic-esp32p4/f4r0 -DIDF_TARGET=esp32p4 -DESPGENERIC_BOARD=generic-esp32p4 -DESPGENERIC_MEMORY=f4r0 build
+idf.py -B build/generic-esp32s3/f8r8-octal -DIDF_TARGET=esp32s3 -DESPGENERIC_BOARD=generic-esp32s3 -DESPGENERIC_MEMORY=f8r8-octal build
+```
 
-CI builds both targets, checks firmware artifacts and records SDK size reports independently.
+Target-only selection maps to the corresponding generic board and default memory variant. Always use a fresh build directory for a different board/memory variant (including builds from Stage 0A–0C). Generated SDK configuration lives in that build directory. The build rejects board-target mismatches and changed profile identities. The future interactive utility begins in Stage 0J.
+
+**Physical compatibility is not established by a successful build.** Generic profiles use DIO flash and unverified routing, with conservative PSRAM options for explicitly selected compatible hardware. Verify actual flash mode/size, PSRAM technology/capacity, console routing, chip revision and board wiring before flashing. F4R0 disables PSRAM use; it does not assert physical absence. GPIO assignment is denied by default.
+
+CI builds both targets with default and representative PSRAM variants and runs host-side board profile tests.
 
 ## Design
 
 - [Architecture and engineering rules](docs/architecture.md)
+- [Board profiles](docs/board-profiles.md)
 - [Stage 0 implementation roadmap](docs/stage-0.md)
 
 The current branch is `main`. No license has been selected yet.

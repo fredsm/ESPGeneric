@@ -1,3 +1,2 @@
 idf_component_register(SRCS "app_main.c"
-                       INCLUDE_DIRS "."
-                       PRIV_REQUIRES esp_system log)
+    PRIV_REQUIRES esp_system log eg_platform eg_board)

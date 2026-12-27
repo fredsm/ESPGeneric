@@ -169,6 +169,30 @@ def validate_bindings(board, require, exact_keys, slug):
         else:
             require(interface not in uart_devices, "UART interface already has a device")
             uart_devices.add(interface)
+    if "ethernet" in board:
+        eth = board["ethernet"]
+        require(verified and isinstance(eth, dict), "Ethernet requires verified routing")
+        kind = eth.get("kind")
+        require(kind in ("ip101-rmii", "w5500-spi"), "unsupported Ethernet binding")
+        if kind == "ip101-rmii":
+            exact_keys(eth, {"kind", "pins", "phy_address"}, "Ethernet binding")
+            require(target == "esp32p4", "RMII requires P4")
+            signals = {"mdc", "mdio", "tx_en", "txd0", "txd1", "crs_dv", "rxd0", "rxd1", "clock", "reset"}
+            require(type(eth["phy_address"]) is int and 0 <= eth["phy_address"] <= 31, "invalid PHY address")
+            outputs = {"mdc", "mdio", "tx_en", "txd0", "txd1", "reset"}
+        else:
+            exact_keys(eth, {"kind", "pins", "instance", "rate"}, "Ethernet binding")
+            signals = {"sclk", "mosi", "miso", "cs", "irq", "reset"}
+            outputs = {"sclk", "mosi", "cs", "reset"}
+            require(type(eth["instance"]) is int and eth["instance"] in CONTROLLERS[target]["spi"],
+                    "invalid Ethernet SPI controller")
+            require(("spi", eth["instance"]) not in controllers, "Ethernet requires exclusive SPI controller")
+            require(type(eth["rate"]) is int and 1_000_000 <= eth["rate"] <= 20_000_000,
+                    "Ethernet SPI clock outside limits")
+        exact_keys(eth["pins"], signals, "Ethernet pins")
+        for signal, gpio in eth["pins"].items():
+            pin(gpio, signal in outputs, signal == "reset" and kind == "w5500-spi")
+
     for interface in sdspi_interfaces | sdmmc_interfaces:
         require(sum(d.get("interface") == interface for d in board["devices"]) == 1,
                 "SD storage requires an exclusive interface")
@@ -188,6 +212,15 @@ def generate_bindings(selection):
              f"#define EG_BOARD_INPUT_ONLY_MASK UINT64_C(0x{sum(1 << n for n in selection.get('input_only_pins', [])):x})"]
     for kind, mask in masks.items():
         lines.append(f"#define EG_BOARD_{kind.upper()}_MASK UINT16_C(0x{mask:x})")
+    eth = selection.get("ethernet")
+    lines.append(f"#define EG_BOARD_HAS_ETHERNET {int(eth is not None)}")
+    if eth:
+        rmii = eth["kind"] == "ip101-rmii"
+        kind = "EG_BOARD_ETH_IP101" if rmii else "EG_BOARD_ETH_W5500"
+        member = "rmii" if rmii else "spi"
+        fields = ", ".join(f".{k} = {v if v is not None else 'EG_BOARD_NO_PIN'}" for k, v in sorted(eth["pins"].items()))
+        extra = f".phy_address = {eth['phy_address']}" if rmii else f".instance = {eth['instance']}, .rate = {eth['rate']}"
+        lines.append(f"static const eg_board_ethernet_t board_ethernet = {{.kind = {kind}, {extra}, .pins.{member} = {{{fields}}}}};")
     if interfaces:
         lines.append("static const eg_board_interface_t board_interfaces[] = {")
         for entry in interfaces:

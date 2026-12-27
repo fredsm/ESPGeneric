@@ -108,9 +108,21 @@ const eg_board_device_t *eg_board_find_device(const char *id)
     return NULL;
 }
 
+const eg_board_ethernet_t *eg_board_ethernet(void)
+{
+#if defined(EG_BOARD_HAS_ETHERNET) && EG_BOARD_HAS_ETHERNET
+    return &board_ethernet;
+#else
+    return NULL;
+#endif
+}
+
 uint32_t eg_board_declared_capabilities(void)
 {
     uint32_t declared = 0;
+    const eg_board_ethernet_t *eth = eg_board_ethernet();
+    if (eth && eth->kind == EG_BOARD_ETH_IP101)
+        declared |= eg_platform_info()->capabilities & EG_CAP_ETHERNET_MAC;
 #if EG_BOARD_NATIVE_RADIO
     declared |= eg_platform_info()->capabilities & (EG_CAP_WIFI | EG_CAP_BLE);
 #endif

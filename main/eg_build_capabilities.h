@@ -32,6 +32,9 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_WIFI_NATIVE
     compiled |= EG_CAP_WIFI;
 #endif
+#ifdef EG_BUILD_HAS_ETHERNET_NATIVE
+    compiled |= EG_CAP_ETHERNET_MAC;
+#endif
 #ifdef EG_BUILD_HAS_NETWORK
     compiled |= EG_CAP_NETWORK;
 #endif

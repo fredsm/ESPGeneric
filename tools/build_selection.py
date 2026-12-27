@@ -201,6 +201,11 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
     # The runtime registry is deliberately fixed at two volumes.
     require(len(done & {"storage-flash", "storage-sdspi", "storage-sdmmc"}) <= 2,
             "at most two concrete storage providers may be selected")
+    eth = board.get("ethernet")
+    if eth:
+        require(not ("ethernet-native" in done and eth["kind"] != "ip101-rmii") and
+                not ("ethernet-spi" in done and eth["kind"] != "w5500-spi"),
+                "selected Ethernet driver does not match board binding")
     for ident in order:
         overlap = set(modules[ident]["conflicts"]) & done
         require(not overlap, f"{ident} conflicts with {', '.join(sorted(overlap))}")

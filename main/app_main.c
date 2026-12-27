@@ -15,6 +15,9 @@
 #endif
 #include "eg_features_generated.h"
 #include "eg_build_capabilities.h"
+#if defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
+#include "eg_ethernet.h"
+#endif
 #ifdef EG_BUILD_HAS_WIFI_NATIVE
 #include "eg_wifi_native.h"
 #endif
@@ -97,7 +100,8 @@ static int32_t board_init(void)
 static int32_t resources_init(void)
 {
     const eg_board_info_t *board = eg_board_info();
-    const eg_resource_policy_t policy = {
+    const eg_board_ethernet_t *eth = eg_board_ethernet();
+    eg_resource_policy_t policy = {
         .gpio = eg_resources_gpio_policy(eg_platform_info()->silicon_gpio_mask,
                                        board->assignable_gpio_mask,
                                        board->reserved_gpio_mask, board->routing_verified),
@@ -108,6 +112,10 @@ static int32_t resources_init(void)
             [EG_RESOURCE_SDMMC - 1] = eg_board_controller_mask(EG_BOARD_SDMMC),
         }
     };
+    if (eth && eth->kind == EG_BOARD_ETH_IP101)
+        policy.controllers[EG_RESOURCE_ETHERNET - 1] = 1;
+    if (eth && eth->kind == EG_BOARD_ETH_W5500)
+        policy.controllers[EG_RESOURCE_SPI - 1] |= (uint16_t)(1u << eth->instance);
     eg_resources_init(&resources, &policy);
     ESP_LOGI(TAG, "Resource policy: assignable GPIO mask 0x%" PRIx64
              "; claims %u/%u", resources.policy.gpio,
@@ -219,9 +227,37 @@ static int32_t storage_stop(void)
 #endif
 
 #ifdef EG_BUILD_HAS_CONNECTIVITY
+static uint8_t connectivity_board_mask(void)
+{
+    return eg_conn_native_board_mask(eg_board_declared_capabilities()) |
+        (eg_board_ethernet()?EG_CONN_BIT(EG_CONN_ETHERNET):0);
+}
 static int32_t connectivity_init(void)
 {
     /* Provider metadata only, all modes remain OFF at boot. */
+#if defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
+    static eg_conn_provider_t providers[EG_CONN_PROVIDER_LIMIT];
+    size_t count=0;
+    uint8_t board=connectivity_board_mask();
+#ifdef EG_BUILD_HAS_WIFI_NATIVE
+    const eg_conn_provider_t *wifi_provider=eg_wifi_provider(&wifi,&connectivity,&network,&capabilities);
+    if(!wifi_provider)return ESP_ERR_INVALID_STATE;
+    providers[count++]=*wifi_provider;
+#ifdef EG_BUILD_HAS_WIFI_HOTSPOT
+    const eg_conn_provider_t *ap=eg_wifi_hotspot_provider(&wifi);
+    if(!ap)return ESP_ERR_INVALID_STATE;
+    providers[count++]=*ap;
+#endif
+#endif
+#ifdef EG_BUILD_HAS_ETHERNET_NATIVE
+    const eg_conn_provider_t *eth=eg_eth_native_provider(&network,&resources,M_CONNECTIVITY);
+#else
+    const eg_conn_provider_t *eth=eg_eth_spi_provider(&network,&resources,M_CONNECTIVITY);
+#endif
+    if(!eth)return ESP_ERR_INVALID_STATE;
+    providers[count++]=*eth;
+    return eg_conn_init(&connectivity,providers,count,board,&capabilities,&events);
+#else
 #ifdef EG_BUILD_HAS_WIFI_NATIVE
     const eg_conn_provider_t *p=eg_wifi_provider(&wifi,&connectivity,&network,&capabilities);
     if(!p)return ESP_ERR_INVALID_STATE;
@@ -231,14 +267,15 @@ static int32_t connectivity_init(void)
     if(!ap)return ESP_ERR_INVALID_STATE;
     providers[0]=*p;providers[1]=*ap;
     return eg_conn_init(&connectivity,providers,2,
-        eg_conn_native_board_mask(eg_board_declared_capabilities()),&capabilities,&events);
+        connectivity_board_mask(),&capabilities,&events);
 #else
     return eg_conn_init(&connectivity,p,1,
-        eg_conn_native_board_mask(eg_board_declared_capabilities()),&capabilities,&events);
+        connectivity_board_mask(),&capabilities,&events);
 #endif
 #else
     return eg_conn_init(&connectivity,NULL,0,
-        eg_conn_native_board_mask(eg_board_declared_capabilities()),&capabilities,&events);
+        connectivity_board_mask(),&capabilities,&events);
+#endif
 #endif
 }
 static int32_t connectivity_stop(void)

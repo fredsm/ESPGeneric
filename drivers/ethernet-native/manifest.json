@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "ethernet-native",
+  "kind": "driver",
+  "component": "eg_ethernet_native",
+  "targets": [
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "network"
+  ],
+  "conflicts": [
+    "ethernet-spi"
+  ],
+  "hardware": [],
+  "link_symbols": [
+    "eg_eth_native_provider"
+  ]
+}

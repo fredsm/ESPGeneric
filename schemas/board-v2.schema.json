@@ -537,6 +537,173 @@
           }
         ]
       }
+    },
+    "ethernet": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "phy_address",
+            "pins"
+          ],
+          "properties": {
+            "kind": {
+              "const": "ip101-rmii"
+            },
+            "phy_address": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 31
+            },
+            "pins": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mdc",
+                "mdio",
+                "tx_en",
+                "txd0",
+                "txd1",
+                "crs_dv",
+                "rxd0",
+                "rxd1",
+                "clock",
+                "reset"
+              ],
+              "properties": {
+                "mdc": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "mdio": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "tx_en": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "txd0": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "txd1": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "crs_dv": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "rxd0": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "rxd1": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "clock": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "reset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "instance",
+            "rate",
+            "pins"
+          ],
+          "properties": {
+            "kind": {
+              "const": "w5500-spi"
+            },
+            "instance": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            },
+            "rate": {
+              "type": "integer",
+              "minimum": 1000000,
+              "maximum": 20000000
+            },
+            "pins": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sclk",
+                "mosi",
+                "miso",
+                "cs",
+                "irq",
+                "reset"
+              ],
+              "properties": {
+                "sclk": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "mosi": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "miso": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "cs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "irq": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                "reset": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 54
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

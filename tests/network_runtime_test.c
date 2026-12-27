@@ -1,5 +1,5 @@
 #include <assert.h>
-#include <arpa/inet.h>
+#include "lwip/def.h"
 #include "eg_network.h"
 
 static unsigned stack_calls,loop_calls,notifies,waits;
@@ -63,7 +63,7 @@ static esp_err_t stop(void *ctx)
 static const eg_conn_ops_t ops={NULL,start,stop};
 static esp_netif_ip_info_t ip(uint32_t address,uint32_t mask,uint32_t gateway)
 {
-    return (esp_netif_ip_info_t){{htonl(address)},{htonl(mask)},{htonl(gateway)}};
+    return (esp_netif_ip_info_t){{lwip_htonl(address)},{lwip_htonl(mask)},{lwip_htonl(gateway)}};
 }
 static eg_net_status_t status(eg_network_t *m,unsigned k)
 {
@@ -115,7 +115,7 @@ static void routing_and_bridge(void)
     a[0].n.up=a[1].n.up=a[2].n.up=true;
     a[0].n.ip=ip(0xC0A80102,0xFFFFFF00,0xC0A80101);
     a[1].n.ip=ip(0x0A000002,0xFFFFFF00,0x0A000001);
-    a[0].n.dns[0]=htonl(0x08080808); a[1].n.dns[0]=htonl(0x01010101);
+    a[0].n.dns[0]=lwip_htonl(0x08080808); a[1].n.dns[0]=lwip_htonl(0x01010101);
     signal(&a[0],EG_NET_LINK);signal(&a[0],EG_NET_IP);signal(&a[1],EG_NET_LINK);signal(&a[2],EG_NET_LINK);
     assert(notifies==3&&!caps.ready);
     native_default=&a[0].n;
@@ -155,7 +155,7 @@ static void configuration_and_failure(void)
     a[0].config.ip=ip(0xC0A80102,0xFFFFFF00,0xC0A80201);
     assert(eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_ON)==ESP_ERR_INVALID_ARG);
     a[0].config.ip=ip(0xC0A80102,0xFFFFFF00,0xC0A80101);
-    a[0].config.dns[0]=htonl(0x01010101);
+    a[0].config.dns[0]=lwip_htonl(0x01010101);
     a[0].n.config_error=ESP_FAIL;
     assert(eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_ON)==ESP_FAIL&&!a[0].attached);
     a[0].n.config_error=ESP_OK;

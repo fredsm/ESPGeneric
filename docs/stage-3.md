@@ -67,6 +67,20 @@ python tools/build.py --board generic-esp32s3 --driver wifi-hotspot
 python tools/build.py --board generic-esp32p4 --driver wifi-hotspot --validate # rejected
 ```
 
+## 3M-3O: Ethernet connectivity
+
+- 3M: optional board-v2 `ethernet` routing record, one logical Ethernet interface. A verified profile declares either P4 IP101 RMII (external RMII clock, MDIO/MDC, reset, PHY address and data signals) or W5500 SPI (exclusive GP SPI controller, mode 0, active-low CS, IRQ and optional reset, 1-20 MHz). Host validation rejects duplicate pins, input-only outputs, unverified routing and collisions with all existing interface/device bindings. The P4 Function-EV-Board v1.5.2 declares its schematic-reviewed onboard PHY; no W5500 wiring is inferred on generic or reference boards. Old profile records remain compatible.
+- 3N: optional `ethernet-native` (P4 only) and `ethernet-spi` (both targets, W5500 RAW MAC). They are mutually exclusive and share a single common adapter implementation at compile time. Selection is independent of eligibility: generic builds compile the provider but cannot activate without a valid board binding. No new NVS, partition, automatic activation or application task. ESP-IDF native Ethernet owns the RX task, link check timer and DMA (native P4 uses 12 RX and 6 TX 512-byte DMA buffers, subject to throughput qualification; W5500 uses native SPI DMA and IRQ, no polling timer for RX). SPI controller and pins are claimed exclusively and cannot coexist with another user of those resources. The SPI driver borrows an existing GPIO ISR service or installs its own and removes it at stop; future interrupt consumers must coordinate service ownership before using it concurrently.
+- 3O: owner leases via `eg_conn_request` and existing `eg_net_pump`, native Ethernet link/GOT_IP/LOST_IP signals filtered by driver/netif and generation. DHCP only for the first Ethernet adapter (static configuration support remains in the general network contract). Cable removal drops readiness, leaves leased hardware available for reconnection, and does not preempt Wi-Fi. The existing network manager prefers usable Ethernet uplink over Wi-Fi without forcing SDK default route changes. Stop uses the shared event loop fence, unregisters callbacks, releases glue, uninstalls native driver, detaches/destroys netif, deletes MAC/PHY and releases claims only after successful teardown. SDK driver installation failure may hide native deinit errors, so retains objects and claims in quarantine; glue teardown uses the SDK helper, whose internal unregister return codes are not exposed. Native physical cleanup and retransmission/throughput remain unqualified.
+- Host lifecycle mocks cover compilation of both provider variants, no activation on unbound boards, shared leases, link/IP hints, conflicts, clean restart and install/stop quarantine. No application-side packet buffers, tasks, polling loops or PSRAM requirement. Native SDK dynamically allocates resources on explicit start. Existing network and Wi-Fi firmware builds exclude Ethernet. CI adds P4 onboard, both generic SPI compile-only, and S3 Wi-Fi-hotspot + W5500 composition; initial ceilings extend the existing network/Wi-Fi limits by 128 KiB image/bin and 16 KiB DIRAM only for Ethernet cases. These are provisional, not measured Ethernet baselines. Caller must keep the owner task alive and pump active providers; no console activation path exists yet.
+
+```sh
+python tools/build.py --board esp32-p4-function-ev-board-v1-5-2 --driver ethernet-native
+python tools/build.py --board generic-esp32s3 --driver ethernet-spi
+python tools/build.py --board generic-esp32p4 --driver ethernet-spi
+# generic builds compile but cannot open a device without verified routing
+```
+
 ## Remaining implementation plan
 
 | Group | Scope |

@@ -7,12 +7,14 @@
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 #define TARGET "esp32s3"
 #define RADIO (EG_CAP_WIFI | EG_CAP_BLE)
+#define NATIVE_ETH 0
 #define SILICON_PINS (((UINT64_C(1) << 49) - 1) & ~(UINT64_C(0xf) << 22))
 #define UART_PORT 1
 #define INPUT_PIN 4
 #else
 #define TARGET "esp32p4"
 #define RADIO 0
+#define NATIVE_ETH EG_CAP_ETHERNET_MAC
 #define SILICON_PINS ((UINT64_C(1) << 55) - 1)
 #define UART_PORT 2
 #define INPUT_PIN 6
@@ -20,7 +22,7 @@
 #define TRANSPORTS (EG_CAP_GPIO | EG_CAP_I2C | EG_CAP_SPI | EG_CAP_UART)
 static const eg_platform_info_t platform = {
     .target = TARGET, .silicon_gpio_mask = SILICON_PINS,
-    .capabilities = RADIO | TRANSPORTS | EG_CAP_PSRAM,
+    .capabilities = RADIO | NATIVE_ETH | TRANSPORTS | EG_CAP_PSRAM,
 };
 const eg_platform_info_t *eg_platform_info(void) { return &platform; }
 bool eg_platform_gpio_exists(unsigned gpio)
@@ -104,7 +106,7 @@ int main(void)
     assert(board->routing_verified == TEST_BOUND);
     uint32_t declared = eg_board_declared_capabilities();
     uint32_t compiled = eg_build_compiled_capabilities();
-    assert(declared == (RADIO | (TEST_BOUND ? TRANSPORTS : 0)));
+    assert(declared == (RADIO | (TEST_BOUND ? (TRANSPORTS | NATIVE_ETH) : 0)));
     assert(compiled == (TEST_SELECTED ? (TRANSPORTS | EG_CAP_DIAGNOSTICS) : 0));
     eg_capabilities_t caps;
     assert(sizeof(caps) == 16);

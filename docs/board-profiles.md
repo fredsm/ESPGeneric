@@ -47,3 +47,7 @@ For SPI, use verified general-purpose host 1 or 2, SCLK and MOSI and/or MISO. Ea
 For UART, declare one logical device per interface and TX and/or RX, with the board rate (baud) as the only framing setting in v2. The optional native transport uses fixed 8N1, no flow control, only HP UART1–2 on S3 or UART1–4 on P4; UART0/default console and debug pins stay reserved. A verified profile must qualify electrical levels and the achievable baud rate. No raw-port access or automatic activation.
 
 Stage 1S–1U adds two exact revision-specific, schematic-reviewed profiles with conservative explicit allowlists and no mandatory drivers. See [reference boards](reference-boards.md) for the selected physical configurations and explicit expansion-slot assumptions. No board is automatically discovered or physically qualified by CI.
+
+### Optional Ethernet binding (Stage 3)
+
+Version 2 profiles may provide a single optional top-level `ethernet` object. P4 native IP101 uses `kind: ip101-rmii`, `phy_address` and explicit `pins` (mdc, mdio, tx_en, txd0, txd1, crs_dv, rxd0, rxd1, clock, reset). W5500 uses `kind: w5500-spi`, native SPI `instance`, `rate` in Hz and explicit `pins` (sclk, mosi, miso, cs, irq, reset; reset may be null). All pins must be verified assignable and distinct from every other declared binding. SPI instance must not be declared for another interface. Missing record means no Ethernet routing is available, even if compiled. Use exact wiring from the actual board/module; no generic expansion routing is implied.

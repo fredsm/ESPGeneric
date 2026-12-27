@@ -60,6 +60,18 @@ typedef struct {
     } config;
 } eg_board_device_t;
 
+/* Optional exclusive Ethernet routing. No hardware discovery or activation. */
+typedef enum { EG_BOARD_ETH_IP101, EG_BOARD_ETH_W5500 } eg_board_eth_kind_t;
+typedef struct {
+    uint32_t rate;
+    uint8_t kind, instance, phy_address;
+    union {
+        struct { uint8_t mdc, mdio, tx_en, txd0, txd1, crs_dv, rxd0, rxd1, clock, reset; } rmii;
+        struct { uint8_t sclk, mosi, miso, cs, irq, reset; } spi;
+    } pins;
+} eg_board_ethernet_t;
+const eg_board_ethernet_t *eg_board_ethernet(void);
+
 /* Legacy v1 profiles have no logical bindings or controller permission.
  * Empty tables return NULL and count zero; records remain in flash. */
 const eg_board_interface_t *eg_board_interfaces(size_t *count);

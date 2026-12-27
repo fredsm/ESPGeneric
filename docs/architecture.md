@@ -52,3 +52,5 @@ The optional [connection manager](stage-3.md) arbitrates logical connection owne
 Stage 3D–3F separates the optional network IP stack from the provider-independent connection manager. An explicit stack start shares ESP-NETIF and the SDK default loop; bounded per-interface task-context mailboxes wake the original owner without direct callback access to the core event bus. No native adapter runs at boot in this stage. The pinned SDK does not support fully deinitializing lwIP.
 
 Stage 3G–3I registers optional S3 native STA metadata through the Connection Manager. All operations are owner-task-only except the short SDK event bridge. Native Wi-Fi and scan results are released on confirmed shutdown; no automatic radio activation or credential persistence. P4 remains radio-less unless a future companion provider is selected.
+
+Stage 3M-3O adds optional native P4 IP101 and SPI W5500 Ethernet providers using one logical Ethernet lease and the existing network event bridge. Only explicitly verified board bindings can activate hardware. Both providers use native SDK tasks and DMA only when leased; no new application task.

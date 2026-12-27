@@ -736,6 +736,85 @@
         "bin": 906240,
         "diram": 122607
       }
+    },
+    "esp32s3/ethernet-spi": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "ethernet-spi",
+        "network"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 562059,
+        "bin": 562176,
+        "diram": 81647
+      }
+    },
+    "esp32p4/ethernet-spi": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "ethernet-spi",
+        "network"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 569814,
+        "bin": 570128,
+        "diram": 99336
+      }
+    },
+    "esp32p4/ethernet-native": {
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "connectivity",
+        "ethernet-native",
+        "network"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 569814,
+        "bin": 570128,
+        "diram": 99336
+      },
+      "board": "esp32-p4-function-ev-board-v1-5-2"
+    },
+    "esp32s3/wifi-ethernet": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "ethernet-spi",
+        "network",
+        "wifi-hotspot",
+        "wifi-native"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 1037195,
+        "bin": 1037312,
+        "diram": 138991
+      }
     }
   },
   "stage2_storage_reference": {

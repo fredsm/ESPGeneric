@@ -40,7 +40,7 @@ class ReferenceBoardTests(unittest.TestCase):
                 self.assertFalse(any(d["kind"] == "i2c" for d in board["devices"]))
                 self.assertEqual(resolve(registry, board_id, "f16r8-octal")["memory"]["psram_mb"], 8)
             else:
-                self.assertEqual(board["assignable_pins"], [6,7,8,20,21,22,23,32,33])
+                self.assertEqual(board["assignable_pins"], [6,7,8,20,21,22,23,28,29,30,31,32,33,34,35,49,50,51,52])
                 self.assertFalse(board["native_radio"])
                 codec = next(d for d in board["devices"] if d["kind"] == "i2c")
                 self.assertEqual((codec["id"], codec["address"], codec["interface"]),

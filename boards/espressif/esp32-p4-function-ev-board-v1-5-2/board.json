@@ -27,12 +27,6 @@
     25,
     26,
     27,
-    28,
-    29,
-    30,
-    31,
-    34,
-    35,
     36,
     37,
     38,
@@ -46,10 +40,6 @@
     46,
     47,
     48,
-    49,
-    50,
-    51,
-    52,
     53,
     54
   ],
@@ -61,8 +51,18 @@
     21,
     22,
     23,
+    28,
+    29,
+    30,
+    31,
     32,
-    33
+    33,
+    34,
+    35,
+    49,
+    50,
+    51,
+    52
   ],
   "required_drivers": [],
   "init": "none",
@@ -81,11 +81,15 @@
     "model": "ESP32-P4-Function-EV-Board",
     "revision": "1.5.2"
   },
-  "routing_reference": "https://dl.espressif.com/dl/schematics/esp32-p4-function-ev-board-schematics_v1.52.pdf (sheets 2-4; ES8311 CE=0, 7-bit 0x18)",
+  "routing_reference": "https://dl.espressif.com/dl/schematics/esp32-p4-function-ev-board-schematics_v1.52.pdf (sheets 2-5; IP101GRI RMII, ES8311 CE=0)",
   "input_only_pins": [
     6,
     22,
-    33
+    28,
+    29,
+    30,
+    33,
+    50
   ],
   "interfaces": [
     {
@@ -154,5 +158,21 @@
       "driver": "uart",
       "interface": "header-uart"
     }
-  ]
+  ],
+  "ethernet": {
+    "kind": "ip101-rmii",
+    "phy_address": 1,
+    "pins": {
+      "mdc": 31,
+      "mdio": 52,
+      "tx_en": 49,
+      "txd0": 34,
+      "txd1": 35,
+      "crs_dv": 28,
+      "rxd0": 29,
+      "rxd1": 30,
+      "clock": 50,
+      "reset": 51
+    }
+  }
 }

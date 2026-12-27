@@ -89,7 +89,9 @@ def main():
                 "unexpected native IP stack component membership")
         wifi = "wifi-native" in expected
         require(("esp_wifi" in built) == wifi, "unexpected native Wi-Fi component")
-        require(not built & {"esp_eth", "bt", "esp_hosted", "esp_wifi_remote"},
+        ethernet = bool({"ethernet-native", "ethernet-spi"} & expected)
+        require(("esp_eth" in built) == ethernet, "unexpected native Ethernet component")
+        require(not built & {"bt", "esp_hosted", "esp_wifi_remote"},
                 "unexpected radio or Ethernet dependency")
         require(("eg_storage_fat" in built) == (flash or removable), "unexpected shared FAT adapter")
         require(("eg_storage_sd_media" in built) == removable, "unexpected shared SD adapter")
@@ -125,7 +127,10 @@ def main():
         hotspot = "wifi-hotspot" in expected
         require(("eg_wifi_hotspot_start" in symbols) == hotspot, "unexpected hotspot adapter")
         require(("esp_netif_attach_wifi_ap" in symbols) == hotspot, "unexpected native AP adapter")
-        require(not symbols & {"esp_eth_driver_install", "nimble_port_init",
+        require(("esp_eth_driver_install" in symbols) == ethernet, "unexpected native Ethernet symbols")
+        require(("esp_eth_mac_new_w5500" in symbols) == ("ethernet-spi" in expected), "unexpected W5500 provider")
+        require(("esp_eth_mac_new_esp32" in symbols) == ("ethernet-native" in expected), "unexpected EMAC provider")
+        require(not symbols & {"nimble_port_init",
                                "esp_bt_controller_init"}, "unexpected radio or Ethernet symbols")
         native_groups = [
             ({"wl_mount", "f_mkfs"}, flash),

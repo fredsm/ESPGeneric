@@ -175,6 +175,40 @@
         "bin": 209680,
         "diram": 70664
       }
+    },
+    "esp32s3/spi": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "spi"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 217995,
+        "bin": 218112,
+        "diram": 55023
+      }
+    },
+    "esp32p4/spi": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "spi"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 225750,
+        "bin": 226064,
+        "diram": 72712
+      }
     }
   }
 }

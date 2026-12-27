@@ -102,6 +102,20 @@ jobs:
             preset: minimal
             drivers: i2c
             expect: i2c
+          - target: esp32s3
+            variant: f4r0
+            case: spi
+            mode: generic-configurable
+            preset: minimal
+            drivers: spi
+            expect: spi
+          - target: esp32p4
+            variant: f4r0
+            case: spi
+            mode: generic-configurable
+            preset: minimal
+            drivers: spi
+            expect: spi
     steps:
       - uses: actions/checkout@v4
       - name: Build through native ESPGeneric frontend

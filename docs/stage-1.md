@@ -42,6 +42,16 @@ The adapter itself does not allocate heap, install a task, or introduce a second
 
 Use the board's device driver ID `i2c` for generic transport, or a selected device driver declaring the I2C binding kind and requiring `i2c` in its module dependencies. The caller must respect build selection and lifecycle policy. The generic application never opens an interface. CI adds both I2C-only linked builds and fake SDK host tests. New I2C-only cases use the existing measured minimal baselines with initial limits of +32 KiB image/bin and +4 KiB linked DIRAM for the native SDK and adapter; no existing case limits change.
 
+## 1M–1O: native shared SPI master
+
+- **1M:** Optional `spi` transport wraps the pinned ESP-IDF general-purpose SPI master on S3 and P4. Explicitly open a verified logical interface (native hosts 1 or 2), using SCLK and at least one of MOSI/MISO. DMA, dual/quad/octal modes and automatic activation are excluded.
+- **1N:** Shared bus ownership and individual exclusive hardware CS claims use the common driver contract. Device mode, polarity and maximum rate come from verified bindings; the actual SDK clock must not exceed the declared maximum. The native host slot limit is checked before registration. No implicit cascade on bus close; native removal failure or ambiguous SDK registration failure quarantines the bus and retains claims.
+- **1O:** Bounded synchronous full-duplex or single-direction transactions of 1–64 bytes, with finite 1–1000 ms result wait (at least one SDK tick). One native queue slot and persistent, aligned 64-byte TX and RX staging arrays per opened bus prevent a timeout from retaining anyone's caller buffers. After timeout, only a drain on the original device can recover the pending transaction; received data is discarded, never retransmitted. While pending, the bus remains guarded and lifecycle changes are denied. An unexpected result/error quarantines it. Independent buses remain usable.
+
+Caller-owned bus/device storage must remain valid and unmoved, as for other drivers; the bus and staging storage must be in internal RAM. The wrapper has no heap allocation, worker task, DMA or dynamic registry. The SDK allocates its required resources only when opened. The wait is tick-based rather than a hard real-time deadline. CS routing/polarity startup and inactive levels, external bias, actual achievable clock and signal integrity must be qualified on actual boards; no glitch-free boot guarantee is made. Native SDK partial registration failures without a handle cannot be safely undone by the wrapper and require recovery/reboot.
+
+Use device driver ID `spi` or a selected peripheral driver declaring the SPI binding kind and depending on the transport. Generic profiles never open a bus. CI adds both SPI-only linked builds and fake SDK host tests. New SPI-only size limits are +48 KiB image/bin and +6 KiB linked DIRAM versus the measured minimal reference, without changing existing budgets.
+
 ## Verification
 
 Run `python -m unittest discover -s tests -v` and the existing native CI matrix for ESP32-S3 and ESP32-P4. Synthetic host C tests compile and exercise the same board component with populated and empty tables. Native builds and size checks are separate from testing physical wiring; do not flash synthetic fixtures.

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "spi",
+  "kind": "driver",
+  "component": "eg_spi",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "spi"
+  ],
+  "link_symbols": [
+    "eg_spi_bus_open",
+    "eg_spi_bus_close",
+    "eg_spi_device_open",
+    "eg_spi_device_close",
+    "eg_spi_transfer",
+    "eg_spi_drain"
+  ]
+}

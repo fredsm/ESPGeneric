@@ -62,7 +62,10 @@ esp_err_t eg_driver_stop(eg_driver_t *driver);
 /* Nonblocking logical transaction guard; no scheduling or SDK bus transfer.
  * Only an attached client may begin/end, including its init/cleanup callback.
  * Bus SDK access must occur through the owning bus implementation while held.
- * Finish synchronously before returning; nesting is rejected. */
+ * Finish synchronously before returning unless a transport explicitly retains
+ * persistent storage and the guard for an outstanding native transfer, and
+ * exposes a bounded completion-drain operation. Nesting is rejected. Driver
+ * lifecycle callbacks must still finish their transactions before returning. */
 bool eg_driver_bus_begin(eg_driver_t *client);
 bool eg_driver_bus_end(eg_driver_t *client);
 

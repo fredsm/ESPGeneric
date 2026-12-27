@@ -23,6 +23,9 @@ class StorageTests(unittest.TestCase):
             for mode in ("board-specific", "generic-configurable"):
                 board = resolve(registry, target=target)
                 self.assertEqual(select(modules, presets, board, mode)["selected"], [])
+                self.assertEqual(select(modules, presets, board, mode,
+                                        features=["storage", "serial-console"])["selected"],
+                                 ["serial-console", "storage"])
                 composition = select(modules, presets, board, mode, features=["storage"])
                 self.assertEqual(composition["selected"], ["storage"])
                 self.assertEqual(select(modules, presets, board, mode,
@@ -82,6 +85,9 @@ class StorageTests(unittest.TestCase):
     def test_storage_runtime(self):
         self._run_runtime("storage_runtime_test.c")
 
+    def test_persistence_runtime(self):
+        self._run_runtime("persistence_runtime_test.c")
+
     def test_filesystem_runtime(self):
         self._run_runtime("filesystem_runtime_test.c")
 
@@ -97,7 +103,7 @@ class StorageTests(unittest.TestCase):
             exe = Path(tmp) / ("storage.exe" if os.name == "nt" else "storage")
             includes = [components / name / "include" for name in (*names, "eg_platform")]
             sources = [components / name / (name + ".c") for name in names]
-            sources.append(components / "eg_storage" / "eg_fs.c")
+            sources += [components / "eg_storage" / name for name in ("eg_fs.c", "eg_persist.c")]
             if flash or sdspi or sdmmc:
                 includes += [ROOT / "tests/flash_stubs", components / "eg_storage_fat/include"]
                 sources.append(components / "eg_storage_fat/eg_storage_fat.c")

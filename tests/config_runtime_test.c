@@ -159,6 +159,14 @@ static void test_console(void)
     assert(eg_console_feed(&p,0) == EG_CONSOLE_NONE);
     assert(line(&p,"config save") == EG_CONSOLE_INVALID);
     assert(line(&p,"erase") == EG_CONSOLE_INVALID);
+#ifdef EG_CONSOLE_STORAGE
+    assert(line(&p,"storage") == EG_CONSOLE_STORAGE_STATUS);
+#else
+    assert(line(&p,"storage") == EG_CONSOLE_INVALID);
+#endif
+    assert(line(&p,"storage mount") == EG_CONSOLE_INVALID);
+    assert(line(&p,"storage format") == EG_CONSOLE_INVALID);
+    assert(line(&p,"storage read") == EG_CONSOLE_INVALID);
 }
 int main(void)
 {

@@ -349,6 +349,59 @@ re-entry and unchanged native adapter behavior. Existing 34-job matrix and
 all size ceilings remain in place. Physical SD presence and mounted heap
 still require hardware qualification.
 
+## 2S–2U: bounded persistence and storage diagnostics
+
+- **2S:** `eg_persist_save` and `eg_persist_load` in the optional storage
+  component operate on explicitly mounted volumes using one owner-bound
+  file handle. Payloads are caller-serialized (not raw C structure padding),
+  1–4096 bytes. The portable record uses a 16-byte wire header: ASCII EGP1,
+  nonzero little-endian uint32 application schema, little-endian uint32
+  payload byte count, and standard reflected IEEE CRC-32 of the first 12
+  header bytes plus payload. Load requires exact schema, length, CRC and EOF;
+  failed load clears the caller output after argument validation. Short I/O
+  loops consume progress; zero progress or native error terminates. Always
+  attempt close and report the original operation error before cleanup error;
+  the manager preserves uncertain cleanup and quarantines the volume.
+  There is no new buffer proportional to payload, heap allocation, CRC table
+  or filesystem dependency. One 16-byte wire header and small local scalars
+  are used on the caller's existing stack.
+- Save defaults to exclusive creation when `replace=false`. An explicit
+  `replace=true` creates/truncates the destination; this is destructive and
+  **not crash atomic**. A failed write can leave a partial or invalid file;
+  no automatic delete, retry, rename, repair or migration takes place.
+  Keep an independently managed backup or recovery policy for valuable
+  records. CRC detects accidental damage, not authentication, encryption or
+  protection against deliberate modification. Successful close requests the
+  provider's native flush, not a physical power-loss guarantee. Existing NVS
+  core settings remain completely separate.
+- **2T:** When both `serial-console` and `storage` are selected, the exact
+  command `storage` prints the storage manager's declared volume IDs,
+  kind/state, capabilities, writable flag, active/retained handles, last
+  operation/cleanup errors and shared event-drop count. It distinguishes
+  an uninitialized service (e.g. safe boot) from an empty registry.
+  It does not mount, format, scan, probe capacity, open files, disclose
+  contents or perform I/O to the media. Console-only builds omit the command.
+  No additional task, event queue, parser buffer or static registry fields.
+- **2U:** Mock tests validate the stable wire bytes, corrupt magic/schema/
+  length/CRC, truncated and trailing bytes, partial I/O, zero progress,
+  exclusive create, explicit replacement, read-only media, maximum payload,
+  failure output clearing and close-failure quarantine with independent
+  volumes. Both console parser configurations are tested. CI adds two
+  storage+console builds, verifying storage and console symbols without
+  linking any native filesystem or SD provider. The new cases start with
+  +40 KiB firmware and +8 KiB DIRAM ceilings relative to the original
+  minimal references; existing budgets and build configurations are unchanged.
+
+```sh
+python tools/build.py --board generic-esp32s3 --mode generic-configurable --feature storage,serial-console
+python tools/build.py --board generic-esp32p4 --mode generic-configurable --feature storage,serial-console
+```
+
+The helper is shared by internal flash, SDSPI and SDMMC through their existing
+filesystem contract. Host tests do not establish physical persistence or
+power-loss behavior. Mounted heap and physical media qualification are
+reserved for the final Stage 2 validation.
+
 ## Verification
 
 ```sh

@@ -19,12 +19,14 @@ class ConfigRuntimeTests(unittest.TestCase):
         console = root / "components/eg_console"
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / ("config.exe" if os.name == "nt" else "config")
-            subprocess.run([
-                cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                "-I", str(root / "tests/stubs"),
-                "-I", str(config / "include"), "-I", str(console / "include"),
-                str(config / "eg_config.c"), str(config / "eg_config_store.c"),
-                str(console / "eg_console.c"), str(root / "tests/config_runtime_test.c"),
-                "-o", str(exe),
-            ], check=True)
-            subprocess.run([str(exe)], check=True)
+            for storage in (False, True):
+                subprocess.run([
+                    cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                    *(["-DEG_CONSOLE_STORAGE=1"] if storage else []),
+                    "-I", str(root / "tests/stubs"),
+                    "-I", str(config / "include"), "-I", str(console / "include"),
+                    str(config / "eg_config.c"), str(config / "eg_config_store.c"),
+                    str(console / "eg_console.c"), str(root / "tests/config_runtime_test.c"),
+                    "-o", str(exe),
+                ], check=True)
+                subprocess.run([str(exe)], check=True)

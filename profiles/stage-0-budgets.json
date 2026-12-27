@@ -591,6 +591,42 @@
         "bin": 443152,
         "diram": 87048
       }
+    },
+    "esp32s3/storage-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "serial-console",
+        "storage"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 209803,
+        "bin": 209920,
+        "diram": 57071
+      }
+    },
+    "esp32p4/storage-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "serial-console",
+        "storage"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 217558,
+        "bin": 217872,
+        "diram": 74760
+      }
     }
   }
 }

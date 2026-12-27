@@ -29,6 +29,7 @@ Use the SDK's **primary** console port (default UART, 115200 baud), not the outp
 | capabilities | Silicon, board, compiled and ready masks |
 | managers | Manager states and errors |
 | resources | Allowed GPIO mask, claims and event drops |
+| storage | Read-only volume status, handles and errors (only when storage is also selected) |
 | config show | Loaded and staged settings, schema and write availability |
 | config boot normal / safe | Stage next boot policy |
 | config report on / off | Stage next boot report setting |
@@ -37,5 +38,7 @@ Use the SDK's **primary** console port (default UART, 115200 baud), not the outp
 | exit | Stop console, release SDK driver and return from app_main |
 
 Configuration status values: 0 defaults, 1 loaded, 2 invalid, 3 unsupported, 4 unavailable. Boot state values: 0 not started, 1 normal, 2 degraded, 3 safe. Console readiness is software capability bit 13, set after the driver installs when the capability registry is active and cleared when the console stops. Management console may be used in safe boot when selected. Invalid or failed settings never authorize optional managers. Core diagnostics remain available in all builds.
+
+The optional storage command reports declared metadata and logical lifecycle only (not physical card presence). Volume kinds: 1 flash, 2 SDSPI, 3 SDMMC. States: 0 unavailable, 1 unmounted, 2 mounting, 3 mounted, 4 unmounting, 5 quarantined, 6 formatting. Capability bits: 1 read, 2 write, 4 removable. No media operation is issued by this command.
 
 Host tests use an NVS API stub to exercise codec, load/save, failure protection and explicit writes; they do not emulate the native flash implementation or verify real serial behavior. CI builds with the console both excluded and included on S3/P4 and verifies partition table offsets, component and ELF inclusion.

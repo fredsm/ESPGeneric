@@ -12,6 +12,9 @@ static const struct {
     {"config boot safe", EG_CONSOLE_BOOT_SAFE}, {"config report on", EG_CONSOLE_REPORT_ON},
     {"config report off", EG_CONSOLE_REPORT_OFF}, {"config save", EG_CONSOLE_SAVE},
     {"config discard", EG_CONSOLE_DISCARD}, {"exit", EG_CONSOLE_EXIT},
+#ifdef EG_CONSOLE_STORAGE
+    {"storage", EG_CONSOLE_STORAGE_STATUS},
+#endif
 };
 
 eg_console_command_t eg_console_feed(eg_console_parser_t *p, uint8_t byte)

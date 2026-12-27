@@ -33,6 +33,8 @@
     "eg_fs_rename",
     "eg_storage_format",
     "eg_storage_volume_info",
-    "eg_fs_close_owner"
+    "eg_fs_close_owner",
+    "eg_persist_load",
+    "eg_persist_save"
   ]
 }

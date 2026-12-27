@@ -239,6 +239,33 @@ static void observe(const eg_event_t *event, void *context)
 }
 
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
+#ifdef EG_BUILD_HAS_STORAGE
+static void console_storage(void)
+{
+    eg_storage_volume_info_t info;
+    esp_err_t err = eg_storage_volume_info(&storage, 0, &info);
+    if (err == ESP_ERR_INVALID_STATE) {
+        puts("Storage not initialized");
+        return;
+    }
+    if (err == ESP_ERR_NOT_FOUND) {
+        puts("No declared storage volumes");
+        return;
+    }
+    printf("storage ready=%u; event_drops=%" PRIu32 "\n",
+           (unsigned)((capabilities.ready & EG_CAP_STORAGE) != 0), events.dropped);
+    for (size_t i = 0; i < EG_STORAGE_VOLUME_LIMIT && err == ESP_OK; ++i) {
+        if (i) err = eg_storage_volume_info(&storage, i, &info);
+        if (err) break;
+        printf("id=%u kind=%u state=%u caps=0x%x writable=%u handles=%u"
+               " error=%" PRId32 " cleanup=%" PRId32 "\n",
+               (unsigned)info.id, (unsigned)info.kind, (unsigned)info.status.state,
+               (unsigned)info.capabilities, (unsigned)info.status.writable,
+               (unsigned)info.handles, (int32_t)info.status.error, (int32_t)info.status.cleanup_error);
+    }
+}
+#endif
+
 static void console_config(const eg_config_t *pending)
 {
     printf("schema=%u status=%u nvs_error=%" PRId32 " writable=%s\n",
@@ -265,6 +292,9 @@ static void console_command(eg_console_command_t command, void *context)
         puts("help | status | memory | capabilities | managers | resources\n"
              "config show | config boot normal | config boot safe\n"
              "config report on | config report off | config save | config discard | exit");
+#ifdef EG_BUILD_HAS_STORAGE
+        puts("storage (read-only status)");
+#endif
         break;
     case EG_CONSOLE_STATUS:
         printf("board=%s target=%s boot=%u uptime_us=%" PRIu64 "\n",
@@ -290,6 +320,11 @@ static void console_command(eg_console_command_t command, void *context)
         printf("gpio_mask=0x%" PRIx64 " claims=%u/%u event_drops=%" PRIu32 "\n",
                resources.policy.gpio, (unsigned)resources.count, (unsigned)EG_RESOURCE_LIMIT,
                events.dropped);
+        break;
+    case EG_CONSOLE_STORAGE_STATUS:
+#ifdef EG_BUILD_HAS_STORAGE
+        console_storage();
+#endif
         break;
     case EG_CONSOLE_CONFIG_SHOW: console_config(pending); break;
     case EG_CONSOLE_BOOT_NORMAL:
@@ -326,7 +361,7 @@ static void console_command(eg_console_command_t command, void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2R; target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2U; target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

@@ -148,6 +148,22 @@ jobs:
             expect: storage
           - target: esp32s3
             variant: f4r0
+            case: storage-console
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: serial-console,storage
+            expect: serial-console,storage
+          - target: esp32p4
+            variant: f4r0
+            case: storage-console
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: serial-console,storage
+            expect: serial-console,storage
+          - target: esp32s3
+            variant: f4r0
             case: storage-flash
             mode: generic-configurable
             preset: minimal

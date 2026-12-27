@@ -46,3 +46,5 @@ Stage 2A–2C adds the explicit `storage` feature on either processor and in eit
 Stage 3A–3C adds the optional `connectivity` feature on both targets and modes; no preset or board implicitly selects it. The software contract relies only on existing capabilities and events, not native Wi-Fi, Ethernet, BLE or TCP/IP. Future physical providers must explicitly depend on it and declare their target and board constraints. CI verifies the linked API and absence of network stack components and symbols in builds without the optional `network` feature.
 
 Stage 3D–3F adds `network` on both targets, depending on `connectivity`. Native ESP-NETIF/lwIP/esp_event are linked only when selected; no Wi-Fi, Ethernet or BLE provider. SDK per-interface DNS and disabled data-traffic events apply only to these builds. Initialization stays explicit.
+
+Stage 3G–3I adds `wifi-native` (S3 native-radio prerequisite), which requires `network` and `connectivity`. P4 selection fails explicitly. Only the selected S3 native driver links esp_wifi and applies STA-only buffer/NVS/IRAM settings; all previous compositions still exclude native Wi-Fi.

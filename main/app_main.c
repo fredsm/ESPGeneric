@@ -15,6 +15,9 @@
 #endif
 #include "eg_features_generated.h"
 #include "eg_build_capabilities.h"
+#ifdef EG_BUILD_HAS_WIFI_NATIVE
+#include "eg_wifi_native.h"
+#endif
 #ifdef EG_BUILD_HAS_NETWORK
 #include "eg_network.h"
 #endif
@@ -52,6 +55,9 @@ static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_WIFI_NATIVE
+static eg_wifi_t wifi;
+#endif
 #ifdef EG_BUILD_HAS_NETWORK
 static eg_network_t network;
 #endif
@@ -215,9 +221,16 @@ static int32_t storage_stop(void)
 #ifdef EG_BUILD_HAS_CONNECTIVITY
 static int32_t connectivity_init(void)
 {
-    /* Metadata only; no physical adapters until later stages. */
-    return eg_conn_init(&connectivity, NULL, 0,
-        eg_conn_native_board_mask(eg_board_declared_capabilities()), &capabilities, &events);
+    /* Provider metadata only, all modes remain OFF at boot. */
+#ifdef EG_BUILD_HAS_WIFI_NATIVE
+    const eg_conn_provider_t *p=eg_wifi_provider(&wifi,&connectivity,&network,&capabilities);
+    if(!p)return ESP_ERR_INVALID_STATE;
+    return eg_conn_init(&connectivity,p,1,
+        eg_conn_native_board_mask(eg_board_declared_capabilities()),&capabilities,&events);
+#else
+    return eg_conn_init(&connectivity,NULL,0,
+        eg_conn_native_board_mask(eg_board_declared_capabilities()),&capabilities,&events);
+#endif
 }
 static int32_t connectivity_stop(void)
 {

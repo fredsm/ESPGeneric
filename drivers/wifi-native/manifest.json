@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "wifi-native",
+  "kind": "driver",
+  "component": "eg_wifi_native",
+  "targets": [
+    "esp32s3"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "network"
+  ],
+  "conflicts": [],
+  "hardware": [
+    "native-radio"
+  ],
+  "link_symbols": [
+    "eg_wifi_provider",
+    "eg_wifi_connect",
+    "eg_wifi_disconnect",
+    "eg_wifi_scan_begin",
+    "eg_wifi_scan_cancel",
+    "eg_wifi_pump",
+    "eg_wifi_status",
+    "eg_wifi_scan_status",
+    "eg_wifi_ap_info"
+  ]
+}

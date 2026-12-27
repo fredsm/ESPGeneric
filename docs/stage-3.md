@@ -40,11 +40,25 @@ python tools/build.py --board generic-esp32s3 --feature network
 python tools/build.py --board generic-esp32p4 --feature network
 ```
 
+## 3G–3I: native S3 station connectivity
+
+- 3G: optional `wifi-native` driver (S3 only, native-radio prerequisite), dependent on `network` and `connectivity`. Metadata registration at boot, all modes OFF; no radio, SDK IP stack or Wi-Fi tasks initialized automatically. The provider explicitly initializes native ESP-IDF Wi-Fi in STA mode on first accepted request, uses RAM-only storage with Wi-Fi NVS disabled, creates a fresh checked ESP-NETIF instance and attaches it to the network registry. Default native handlers precede the user handler. The SDK convenience creator that asserts on allocation/error is not used. On final release or explicit shutdown, stop/deinit native Wi-Fi, fence queued events using the SDK default event loop, unregister handlers, detach the registry and destroy the native handle. Uncertain cleanup is retained and quarantined; no forced restart. The SDK's shared IP stack remains until reboot. The native default handler cleanup implementation ignores some internal unregister return codes; physical teardown qualification remains required.
+- 3H: a leased owner can explicitly connect after STA_START is observed by the owner pump. SSID 1–32 non-NUL bytes; explicit OPEN (no password), WPA2 minimum or WPA3-Personal with PMF; password 8–63 printable ASCII bytes; no WEP, enterprise, raw 64-hex PSK or credential persistence. Caller-supplied config is copied by the SDK to RAM, local temporary wiped; SDK can retain it until driver deinit. No passwords logged. DHCP only for this first provider; static IP profile wiring belongs to later profile work (network manager already supports it). No implicit connect or reconnect. Connection deadline includes association and DHCP; startup and disconnect have finite deadlines. Unexpected disconnect or timeout stops the provider through the central manager, retaining logical leases for an explicit retry. Explicit disconnect requires a sole AUTO-mode lease; it leaves the station idle while that lease remains. ON holds, other owners and in-progress scans prevent disruptive disconnect. Native readiness requires valid IPv4 as observed by the owner pump, not just association. The provider exposes native disconnect reason and on-demand RSSI/channel/AP info. Physical WPA3 and PMF interoperability remains untested.
+- 3I: explicit asynchronous active scan, only while idle or online, never during association/disconnect. Native scan dwell 30–120 ms, caller-selected deadline up to 30 s. Caller-owned array holds up to 16 compact records, one native record on the owner stack, no permanent result cache. Caller keeps output alive through terminal completion and cancels before releasing the lease; owner pump refuses to write if the lease has disappeared. Total native results and retained count reported separately. Native scan list is drained/cleared immediately at completion; native allocation count itself is SDK-controlled. Cancel/timeout stops scan and fences terminal completion, clears SDK results, and reports both operation and cleanup errors. Uncertain scan cancellation blocks new scans/connect until provider teardown, not unrelated connection owners. No background scan, scanning can briefly affect a connected station's throughput. No automatic scan on startup. Provider has one small callback mailbox and the existing task notification, no extra application tasks, queues, periodic timers or PSRAM requirement.
+- Only selected S3 station builds enable Wi-Fi SDK. Limit static RX to 4, dynamic RX/TX to 12 each, RX BA window 4, disable Wi-Fi NVS, unused SoftAP and Wi-Fi hot-path IRAM optimization for memory savings (throughput tradeoff). WPA3 enabled. These are initial conservative values subject to physical heap, throughput and link qualification. No changes to prior budgets; first Wi-Fi-only CI ceiling is minimal reference +640 KiB image/bin and +64 KiB DIRAM pending measurements. P4 must reject native radio selection; its existing network and minimal configurations still build.
+
+Owner runtime integration: provider selection alone does not activate hardware. A future application on the single owner task explicitly sets STA to AUTO, requests its lease, pumps `eg_wifi_pump` until IDLE, calls `eg_wifi_connect` with its lease ID and volatile credentials, and continues pumping with the desired maximum wait. The main application still has no tool or console path that enables Wi-Fi at boot. Any future console commanding live connectivity must not block the owner pump. No credentials may be entered through the existing read-only console.
+
+```sh
+python tools/build.py --board generic-esp32s3 --driver wifi-native
+# P4 native radio selection must fail, not silently enable a companion:
+python tools/build.py --board generic-esp32p4 --driver wifi-native --validate
+```
+
 ## Remaining implementation plan
 
 | Group | Scope |
 | --- | --- |
-| 3G–3I | Native S3 STA lifecycle, connection and on-demand scan |
 | 3J–3L | SoftAP, STA/AP coexistence, connection profiles and credential policy |
 | 3M–3O | Native P4 Ethernet and initial SPI Ethernet provider |
 | 3P–3R | P4 companion architecture, pinned ESP-Hosted integration and failure handling, subject to SDK/hardware compatibility |

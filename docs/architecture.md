@@ -50,3 +50,5 @@ The [common driver contract](stage-1.md#1d1f-common-driver-lifecycle-and-resourc
 The optional [connection manager](stage-3.md) arbitrates logical connection ownership and top-level coexistence policy; native network and radio providers remain separate. It is single-owner-task only and does not introduce an SDK event loop or background task in 3A–3C.
 
 Stage 3D–3F separates the optional network IP stack from the provider-independent connection manager. An explicit stack start shares ESP-NETIF and the SDK default loop; bounded per-interface task-context mailboxes wake the original owner without direct callback access to the core event bus. No native adapter runs at boot in this stage. The pinned SDK does not support fully deinitializing lwIP.
+
+Stage 3G–3I registers optional S3 native STA metadata through the Connection Manager. All operations are owner-task-only except the short SDK event bridge. Native Wi-Fi and scan results are released on confirmed shutdown; no automatic radio activation or credential persistence. P4 remains radio-less unless a future companion provider is selected.

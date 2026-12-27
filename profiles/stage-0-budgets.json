@@ -697,6 +697,25 @@
         "bin": 439056,
         "diram": 82952
       }
+    },
+    "esp32s3/wifi-native": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "network",
+        "wifi-native"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 824203,
+        "bin": 824320,
+        "diram": 114415
+      }
     }
   },
   "stage2_storage_reference": {

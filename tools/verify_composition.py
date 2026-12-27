@@ -87,7 +87,9 @@ def main():
         net_components = {"esp_netif", "lwip", "esp_event"}
         require((net_components <= built) if network else not (net_components & built),
                 "unexpected native IP stack component membership")
-        require(not built & {"esp_wifi", "esp_eth", "bt", "esp_hosted", "esp_wifi_remote"},
+        wifi = "wifi-native" in expected
+        require(("esp_wifi" in built) == wifi, "unexpected native Wi-Fi component")
+        require(not built & {"esp_eth", "bt", "esp_hosted", "esp_wifi_remote"},
                 "unexpected radio or Ethernet dependency")
         require(("eg_storage_fat" in built) == (flash or removable), "unexpected shared FAT adapter")
         require(("eg_storage_sd_media" in built) == removable, "unexpected shared SD adapter")
@@ -116,7 +118,11 @@ def main():
         net_symbols = {"esp_netif_init", "tcpip_init", "esp_event_loop_create_default"}
         require((net_symbols <= symbols) if network else not (net_symbols & symbols),
                 "unexpected native network symbols")
-        require(not symbols & {"esp_wifi_init", "esp_eth_driver_install", "nimble_port_init",
+        wifi_symbols = {"esp_wifi_init", "esp_wifi_start", "esp_wifi_connect", "esp_wifi_scan_start",
+                        "esp_wifi_scan_get_ap_record", "esp_wifi_clear_ap_list"}
+        require((wifi_symbols <= symbols) if wifi else not (wifi_symbols & symbols),
+                "unexpected Wi-Fi provider symbols")
+        require(not symbols & {"esp_eth_driver_install", "nimble_port_init",
                                "esp_bt_controller_init"}, "unexpected radio or Ethernet symbols")
         native_groups = [
             ({"wl_mount", "f_mkfs"}, flash),

@@ -1,0 +1,36 @@
+# ESPGeneric architecture
+
+## Design contract
+
+One source tree, separate processor and board builds. Native ESP-IDF provides the SDK, toolchain and FreeRTOS foundation. C/C++ is the implementation language; Python is reserved for host-side build selection and validation. No mandatory Arduino or PlatformIO.
+
+Configuration layers (in order):
+
+1. Processor: target, silicon capabilities and SDK settings.
+2. Board: memory variant, fixed peripherals, pins and mandatory drivers.
+3. Build: selected features and additional drivers, dependency closure and resource limits.
+4. Runtime: configured devices, service state and user settings.
+
+Known-board and generic-configurable builds use the same components. Generic builds include only selected optional drivers, not every driver. Board-required drivers cannot be silently removed. Capabilities distinguish hardware support, board availability, compile-time inclusion and runtime readiness.
+
+## Component boundaries
+
+The intended dependency direction is applications/interfaces -> functional managers -> core services -> platform/driver interfaces -> ESP-IDF. Keep native processor-specific details at the hardware boundary. Use explicit dependencies and avoid cycles. Do not create empty components in anticipation of future work.
+
+The board/build resolver will select components before SDK dependency expansion. Immutable hardware metadata should be resolved on the host and represented compactly in firmware, not parsed from full JSON during each boot.
+
+## Resource rules
+
+- Exclude optional components at build time where practical.
+- Do not start optional services automatically without explicit policy.
+- Avoid dedicated tasks, polling loops, large static buffers and heap allocations unless justified.
+- Use bounded buffers, measured stack sizing, allocation appropriate to memory capabilities, and shared buses with explicit ownership.
+- Do not assume PSRAM, an attached display, a radio or a working network.
+- Board-specific wiring must be verified before configuring pins.
+- Record firmware size and memory baselines; establish numeric budgets from measured results rather than guesses.
+
+## Development workflow
+
+Work on main in small, reviewable staged commits. Run native ESP-IDF CI for both processors after each stage group. Host tests, compile verification and physical hardware validation are distinct gates. Record limitations rather than equating successful builds with hardware verification.
+
+Use consistent descriptive identifiers, explicit error handling, short functions, documented ownership and ESP-IDF logging. Keep generated SDK configuration and binary outputs outside source control. Keep processor-specific code behind platform interfaces. Prefer native SDK facilities over duplicating them.

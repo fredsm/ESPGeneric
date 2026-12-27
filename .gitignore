@@ -1,0 +1,11 @@
+# Native ESP-IDF generated files
+/build/
+/build-*/
+/sdkconfig
+/sdkconfig.old
+/managed_components/
+# Local editor and tooling state
+/.vscode/
+/.idea/
+__pycache__/
+*.pyc

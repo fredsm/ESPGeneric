@@ -1,0 +1,2 @@
+# ESP32-S3 target baseline (no board-specific overrides yet).
+CONFIG_IDF_TARGET="esp32s3"

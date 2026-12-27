@@ -1,0 +1,50 @@
+name: Native ESP-IDF CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: Build (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32s3, esp32p4]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and measure firmware
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          docker run --rm -v "$PWD:/project" -w /project \
+            -e TARGET espressif/idf:v5.5.2 bash -c '
+              set -euo pipefail
+              idf.py --version
+              out="build/$TARGET"
+              idf.py -B "$out" -DIDF_TARGET="$TARGET" -DSDKCONFIG="$PWD/$out/sdkconfig" build
+              grep -Fx "CONFIG_IDF_TARGET=\"$TARGET\"" "$out/sdkconfig"
+              test -s "$out/espgeneric.bin"
+              test -s "$out/bootloader/bootloader.bin"
+              test -s "$out/partition_table/partition-table.bin"
+              idf.py -B "$out" -DIDF_TARGET="$TARGET" -DSDKCONFIG="$PWD/$out/sdkconfig" size | tee "$out/size.txt"
+              wc -c "$out/espgeneric.bin"
+            '
+      - name: Upload firmware baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: espgeneric-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            build/${{ matrix.target }}/espgeneric.bin
+            build/${{ matrix.target }}/bootloader/bootloader.bin
+            build/${{ matrix.target }}/partition_table/partition-table.bin
+            build/${{ matrix.target }}/flasher_args.json
+            build/${{ matrix.target }}/sdkconfig
+            build/${{ matrix.target }}/size.txt

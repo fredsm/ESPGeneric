@@ -15,6 +15,9 @@
 #endif
 #include "eg_features_generated.h"
 #include "eg_build_capabilities.h"
+#ifdef EG_BUILD_HAS_NETWORK
+#include "eg_network.h"
+#endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
 #include "eg_connectivity.h"
 #endif
@@ -42,13 +45,16 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY };
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK };
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_NETWORK
+static eg_network_t network;
+#endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
 static eg_connectivity_t connectivity;
 #endif
@@ -219,6 +225,21 @@ static int32_t connectivity_stop(void)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_NETWORK
+static int32_t network_init(void)
+{
+    /* Metadata only. No adapter, SDK IP stack or event task starts at boot. */
+    return eg_net_init(&network, &connectivity, &capabilities, &events);
+}
+static int32_t network_stop(void)
+{
+    /* Connection adapters borrow network service during native teardown.
+     * Stop them first, before stopping the dependent registry. */
+    const esp_err_t err = eg_conn_shutdown(&connectivity);
+    return err ? err : eg_net_shutdown(&network);
+}
+#endif
+
 static const eg_manager_t managers[] = {
     {.id=M_PLATFORM, .name="platform", .flags=EG_MANAGER_REQUIRED},
     {.id=M_SYSTEM, .name="system", .flags=EG_MANAGER_REQUIRED,
@@ -229,6 +250,10 @@ static const eg_manager_t managers[] = {
      .dependencies=EG_MANAGER_BIT(M_BOARD), .init=resources_init},
     {.id=M_CAPABILITIES, .name="capabilities", .flags=EG_MANAGER_REQUIRED,
      .dependencies=EG_MANAGER_BIT(M_RESOURCES), .init=capabilities_init},
+#ifdef EG_BUILD_HAS_NETWORK
+    {.id=M_NETWORK, .name="network", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CONNECTIVITY), .init=network_init, .stop=network_stop},
+#endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
     {.id=M_CONNECTIVITY, .name="connectivity", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=connectivity_init, .stop=connectivity_stop},

@@ -132,6 +132,22 @@ jobs:
             expect: uart
           - target: esp32s3
             variant: f4r0
+            case: network
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: network
+            expect: connectivity,network
+          - target: esp32p4
+            variant: f4r0
+            case: network
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: network
+            expect: connectivity,network
+          - target: esp32s3
+            variant: f4r0
             case: connectivity
             mode: generic-configurable
             preset: minimal
@@ -355,6 +371,10 @@ jobs:
                 grep -Fx "CONFIG_FATFS_SECTOR_512=y" "$out/sdkconfig"
                 grep -Fx "CONFIG_FATFS_API_ENCODING_UTF_8=y" "$out/sdkconfig"
                 grep -Fx "# CONFIG_FATFS_PER_FILE_CACHE is not set" "$out/sdkconfig"
+              fi
+              if [[ "$CASE" == "network" ]]; then
+                grep -Fx "CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF=y" "$out/sdkconfig"
+                grep -Fx "# CONFIG_ESP_NETIF_REPORT_DATA_TRAFFIC is not set" "$out/sdkconfig"
               fi
               python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
               python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"

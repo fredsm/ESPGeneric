@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "network",
+  "kind": "feature",
+  "component": "eg_network",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "connectivity"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_net_init",
+    "eg_net_start",
+    "eg_net_priority",
+    "eg_net_attach",
+    "eg_net_detach",
+    "eg_net_signal",
+    "eg_net_pump",
+    "eg_net_status",
+    "eg_net_route",
+    "eg_net_shutdown"
+  ]
+}

@@ -661,6 +661,42 @@
         "bin": 185104,
         "diram": 67080
       }
+    },
+    "esp32s3/network": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "network"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 430987,
+        "bin": 431104,
+        "diram": 65263
+      }
+    },
+    "esp32p4/network": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "network"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 438742,
+        "bin": 439056,
+        "diram": 82952
+      }
     }
   },
   "stage2_storage_reference": {

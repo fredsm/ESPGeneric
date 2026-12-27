@@ -48,3 +48,5 @@ Stage 0 closes with [CI resource gates and physical qualification](stage-0-valid
 The [common driver contract](stage-1.md#1d1f-common-driver-lifecycle-and-resource-ownership) uses the existing resource registry; shared SPI/I2C bus managers own the controller and common signals, while devices own their private resources. No default hardware driver instances or SDK installations are created.
 
 The optional [connection manager](stage-3.md) arbitrates logical connection ownership and top-level coexistence policy; native network and radio providers remain separate. It is single-owner-task only and does not introduce an SDK event loop or background task in 3A–3C.
+
+Stage 3D–3F separates the optional network IP stack from the provider-independent connection manager. An explicit stack start shares ESP-NETIF and the SDK default loop; bounded per-interface task-context mailboxes wake the original owner without direct callback access to the core event bus. No native adapter runs at boot in this stage. The pinned SDK does not support fully deinitializing lwIP.

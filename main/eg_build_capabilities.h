@@ -29,6 +29,9 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_DIAGNOSTIC_LOOPBACK
     compiled |= EG_CAP_DIAGNOSTIC_LOOPBACK;
 #endif
+#ifdef EG_BUILD_HAS_NETWORK
+    compiled |= EG_CAP_NETWORK;
+#endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
     compiled |= EG_CAP_CONNECTIVITY;
 #endif

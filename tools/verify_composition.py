@@ -83,9 +83,12 @@ def main():
         # Pinned ESP-IDF fatfs has unconditional SD component dependencies.
         # Check linked provider symbols separately; do not select SD providers.
         require("spiffs" not in built, "unexpected SPIFFS dependency")
-        # Stage 3A-C selects only the software manager, never native network stacks.
-        require(not built & {"esp_wifi", "esp_netif", "lwip", "esp_eth", "bt",
-                             "esp_hosted", "esp_wifi_remote"}, "unexpected native connectivity dependency")
+        network = "network" in expected
+        net_components = {"esp_netif", "lwip", "esp_event"}
+        require((net_components <= built) if network else not (net_components & built),
+                "unexpected native IP stack component membership")
+        require(not built & {"esp_wifi", "esp_eth", "bt", "esp_hosted", "esp_wifi_remote"},
+                "unexpected radio or Ethernet dependency")
         require(("eg_storage_fat" in built) == (flash or removable), "unexpected shared FAT adapter")
         require(("eg_storage_sd_media" in built) == removable, "unexpected shared SD adapter")
         if flash or removable:
@@ -110,9 +113,11 @@ def main():
                  "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init",
                  "eg_config_load"} <= symbols,
                 "missing linked core symbols")
-        require(not symbols & {"esp_wifi_init", "esp_netif_init", "tcpip_init",
-                               "esp_eth_driver_install", "nimble_port_init",
-                               "esp_bt_controller_init"}, "unexpected native connectivity symbols")
+        net_symbols = {"esp_netif_init", "tcpip_init", "esp_event_loop_create_default"}
+        require((net_symbols <= symbols) if network else not (net_symbols & symbols),
+                "unexpected native network symbols")
+        require(not symbols & {"esp_wifi_init", "esp_eth_driver_install", "nimble_port_init",
+                               "esp_bt_controller_init"}, "unexpected radio or Ethernet symbols")
         native_groups = [
             ({"wl_mount", "f_mkfs"}, flash),
             ({"f_mount", "eg_fat_fs_ops"}, flash or removable),

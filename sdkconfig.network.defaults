@@ -1,0 +1,4 @@
+# Only selected network builds. No per-packet event reporting; DNS follows
+# native default interface instead of treating all interfaces as one DNS pool.
+CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF=y
+# CONFIG_ESP_NETIF_REPORT_DATA_TRAFFIC is not set

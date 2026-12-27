@@ -19,3 +19,5 @@ At boot the application sets readiness using authoritative manager states and ob
 Host tests and cross-target builds do not establish physical compatibility or safe wiring. Both generic reference board profiles stay unverified and activate no hardware.
 
 Stage 3A–3C adds software bit 16 (`EG_CAP_CONNECTIVITY`). Compiled means the optional manager contract is linked; ready means at least one declared, compiled provider has reported a usable service. Native board radio bits map only to STA/AP/BLE logical eligibility; the Ethernet MAC and USB silicon bits do not imply verified physical connections. Provider declaration and occupied/ready masks are distinct and the four 32-bit core masks do not grow.
+
+Stage 3D–3F adds software bit 17 (`EG_CAP_NETWORK`); ready indicates at least one registered interface has usable local IPv4 as of the owner pump. It does not imply internet access, a usable default route or a fully reclaimed-to-idle SDK stack. Core capability registry size remains unchanged.

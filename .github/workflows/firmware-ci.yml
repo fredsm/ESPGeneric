@@ -88,6 +88,20 @@ jobs:
             preset: minimal
             drivers: gpio
             expect: gpio
+          - target: esp32s3
+            variant: f4r0
+            case: i2c
+            mode: generic-configurable
+            preset: minimal
+            drivers: i2c
+            expect: i2c
+          - target: esp32p4
+            variant: f4r0
+            case: i2c
+            mode: generic-configurable
+            preset: minimal
+            drivers: i2c
+            expect: i2c
     steps:
       - uses: actions/checkout@v4
       - name: Build through native ESPGeneric frontend

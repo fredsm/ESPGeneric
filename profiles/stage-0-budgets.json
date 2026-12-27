@@ -141,6 +141,40 @@
         "bin": 185104,
         "diram": 68616
       }
+    },
+    "esp32s3/i2c": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "i2c"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 201611,
+        "bin": 201728,
+        "diram": 52975
+      }
+    },
+    "esp32p4/i2c": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "i2c"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 209366,
+        "bin": 209680,
+        "diram": 70664
+      }
     }
   }
 }

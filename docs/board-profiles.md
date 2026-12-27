@@ -39,3 +39,5 @@ The host emits sorted immutable C tables, controller masks and input-only pin ma
 See [Stage 1](stage-1.md) for current scope and validation.
 
 For a physical GPIO device, specify `"driver": "gpio"` and include this driver explicitly or in required_drivers. The API takes a logical device ID, never a raw pin. Initial is the physical output level, while read/write use logical active/inactive with active_low. The board routing reference and verified flag are author declarations, not proof of electrical safety.
+
+For I2C, the verified interface's `rate` applies to its devices (up to 400 kHz); use an unshifted 7-bit address in the existing 0x08–0x77 range. The native transport expects external pull-ups appropriate to both bus voltage and rate, as documented by board qualification. Neither binding generation nor selecting the module scans or configures a bus.

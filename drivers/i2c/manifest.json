@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "i2c",
+  "kind": "driver",
+  "component": "eg_i2c",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "i2c"
+  ],
+  "link_symbols": [
+    "eg_i2c_bus_open",
+    "eg_i2c_bus_close",
+    "eg_i2c_device_open",
+    "eg_i2c_device_close",
+    "eg_i2c_write",
+    "eg_i2c_read",
+    "eg_i2c_write_read"
+  ]
+}

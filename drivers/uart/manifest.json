@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "uart",
+  "kind": "driver",
+  "component": "eg_uart",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "uart"
+  ],
+  "link_symbols": [
+    "eg_uart_open",
+    "eg_uart_close",
+    "eg_uart_read",
+    "eg_uart_write",
+    "eg_uart_wait_tx_done"
+  ]
+}

@@ -20,3 +20,7 @@ esp_err_t gpio_config(const gpio_config_t *config);
 esp_err_t gpio_set_level(gpio_num_t pin, uint32_t level);
 esp_err_t gpio_set_direction(gpio_num_t pin, gpio_mode_t mode);
 int gpio_get_level(gpio_num_t pin);
+
+typedef enum { GPIO_FLOATING } gpio_pull_mode_t;
+esp_err_t gpio_reset_pin(gpio_num_t pin);
+esp_err_t gpio_set_pull_mode(gpio_num_t pin, gpio_pull_mode_t mode);

@@ -209,6 +209,40 @@
         "bin": 226064,
         "diram": 72712
       }
+    },
+    "esp32s3/uart": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "uart"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 201611,
+        "bin": 201728,
+        "diram": 52975
+      }
+    },
+    "esp32p4/uart": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "uart"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 209366,
+        "bin": 209680,
+        "diram": 70664
+      }
     }
   }
 }

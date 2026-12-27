@@ -116,6 +116,20 @@ jobs:
             preset: minimal
             drivers: spi
             expect: spi
+          - target: esp32s3
+            variant: f4r0
+            case: uart
+            mode: generic-configurable
+            preset: minimal
+            drivers: uart
+            expect: uart
+          - target: esp32p4
+            variant: f4r0
+            case: uart
+            mode: generic-configurable
+            preset: minimal
+            drivers: uart
+            expect: uart
     steps:
       - uses: actions/checkout@v4
       - name: Build through native ESPGeneric frontend

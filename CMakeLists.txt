@@ -57,6 +57,10 @@ set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.defaults;${EG_GENE
 if("eg_spi" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.spi.defaults")
 endif()
+# Current UART transport uses flash-resident ISR/ring-buffer functions.
+if("eg_uart" IN_LIST EG_SELECTED_COMPONENTS)
+    list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.uart.defaults")
+endif()
 set(COMPONENTS main ${EG_SELECTED_COMPONENTS})
 if(EG_ENABLE_PSRAM)
     list(APPEND COMPONENTS esp_psram)

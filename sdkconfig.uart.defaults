@@ -1,0 +1,4 @@
+# No current UART transport requires cache-disabled/IRAM ringbuffer access.
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y
+# CONFIG_UART_ISR_IN_IRAM is not set

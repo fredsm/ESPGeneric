@@ -160,6 +160,10 @@ jobs:
               if [[ "$CASE" == "spi" ]]; then
                 grep -Fx "# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set" "$out/sdkconfig"
               fi
+              if [[ "$CASE" == "uart" ]]; then
+                grep -Fx "CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y" "$out/sdkconfig"
+                grep -Fx "CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y" "$out/sdkconfig"
+              fi
               python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
               python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"
               test -s "$out/artifacts.json"

@@ -13,7 +13,7 @@ METRICS = {"image", "bin", "diram"}
 
 def parse_size_report(text):
     # Pinned IDF v5.5.2 size output; reject absent or ambiguous measurements.
-    text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
     images = re.findall(r"^\s*Total image size:\s*([\d,]+)\s+bytes", text, re.M)
     diram = re.findall(r"^\s*[│|]\s*DIRAM\s*[│|]\s*([\d,]+)\s*[│|]", text, re.M)
     require(len(images) == len(diram) == 1, "missing or ambiguous native size measurements")

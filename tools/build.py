@@ -142,7 +142,10 @@ def native_arguments(build, board, request, action, port=None):
     arguments = ["-B", str(build)] + [f"-D{k}={v}" for k, v in options.items()]
     if port:
         arguments += ["-p", port]
-    return arguments + [{"configure": "reconfigure"}.get(action, action)]
+    arguments += [{"configure": "reconfigure"}.get(action, action)]
+    if action == "size":
+        arguments += ["--format", "text", "--output-file", str(build / "size.txt")]
+    return arguments
 
 
 def check_existing_identity(build, board, composition):
@@ -301,6 +304,12 @@ def main(argv=None):
             check_completed_identity(build, board, composition)
         if args.action == "monitor":
             require((build / "espgeneric.elf").is_file(), "build firmware before monitoring")
+        if args.action == "size":
+            size_report = build / "size.txt"
+            require(not size_report.is_symlink(), "invalid native size report path")
+            if size_report.exists():
+                require(size_report.is_file(), "invalid native size report")
+                size_report.unlink()
         command = native_idf() + native_arguments(build, board, request, args.action, args.port)
         if args.action in {"build", "flash", "clean", "size", "configure"}:
             # A report describes the last verified build, not a failed/partial operation.
@@ -310,6 +319,10 @@ def main(argv=None):
         result = subprocess.run(command, cwd=ROOT)
         if result.returncode:
             return result.returncode
+        if args.action == "size":
+            require(size_report.is_file() and size_report.stat().st_size > 0,
+                    "native SDK did not generate its size report")
+            print(size_report.read_text(encoding="utf-8"), end="\n")
         if args.action in {"build", "flash", "size"}:
             report = report_artifacts(build, board, composition, request)
             print("Verified build artifacts:")

@@ -73,6 +73,9 @@ class BuildUtilityTests(unittest.TestCase):
         self.assertIn("-DESPGENERIC_EXCLUDE=", args)
         self.assertEqual(args[-1], "reconfigure")
         self.assertEqual(args[:2], ["-B", str(Path("/tmp/build directory"))])
+        size = native_arguments(Path("/tmp/build directory"), self.board, modified, "size")
+        self.assertEqual(size[-5:], ["size", "--format", "text", "--output-file",
+                                    str(Path("/tmp/build directory/size.txt"))])
         self.assertEqual(native_arguments(Path("/tmp/build"), self.board, modified, "flash", "COM7")[-3:],
                          ["-p", "COM7", "flash"])
 

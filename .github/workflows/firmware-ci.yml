@@ -102,7 +102,7 @@ jobs:
               python tools/build.py --profile build/ci-profile.json
               grep -Fx "CONFIG_IDF_TARGET=\"$TARGET\"" "$out/sdkconfig"
               python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
-              python tools/build.py --profile "$out/build-profile.json" --size
+              python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"
               test -s "$out/artifacts.json"
               python -m tools.verify_stage0 "$out" --case="$CASE"
               wc -c "$out/espgeneric.bin"

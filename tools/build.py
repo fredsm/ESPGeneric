@@ -144,7 +144,7 @@ def native_arguments(build, board, request, action, port=None):
         arguments += ["-p", port]
     arguments += [{"configure": "reconfigure"}.get(action, action)]
     if action == "size":
-        arguments += ["--format", "text", "--output-file", str(build / "size.txt")]
+        arguments += ["--format", "text", "--output-file", str(build / "size-table.txt")]
     return arguments
 
 
@@ -305,7 +305,7 @@ def main(argv=None):
         if args.action == "monitor":
             require((build / "espgeneric.elf").is_file(), "build firmware before monitoring")
         if args.action == "size":
-            size_report = build / "size.txt"
+            size_report = build / "size-table.txt"
             require(not size_report.is_symlink(), "invalid native size report path")
             if size_report.exists():
                 require(size_report.is_file(), "invalid native size report")

@@ -33,7 +33,7 @@ class WifiTests(unittest.TestCase):
             s3 = resolve(boards, target="esp32s3")
             p4 = resolve(boards, target="esp32p4")
             self.assertEqual(select(modules, presets, s3, mode, drivers=["wifi-hotspot"])["selected"],
-                             ["connectivity", "network", "wifi-hotspot", "wifi-native"])
+                             ["connectivity", "network", "wifi-native", "wifi-hotspot"])
             with self.assertRaises(ProfileError):
                 select(modules, presets, p4, mode, drivers=["wifi-hotspot"])
             with self.assertRaises(ProfileError):

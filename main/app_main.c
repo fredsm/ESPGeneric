@@ -15,6 +15,9 @@
 #endif
 #include "eg_features_generated.h"
 #include "eg_build_capabilities.h"
+#ifdef EG_BUILD_HAS_STORAGE
+#include "eg_storage.h"
+#endif
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
 #include "eg_console.h"
 #include <stdio.h>
@@ -27,13 +30,16 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES };
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE };
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_STORAGE
+static eg_storage_t storage;
+#endif
 
 static int32_t system_init(void)
 {
@@ -144,6 +150,18 @@ static int32_t loopback_init(void)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_STORAGE
+static int32_t storage_init(void)
+{
+    /* No concrete providers in 2A–2C. Boot initializes metadata only. */
+    return eg_storage_init(&storage, NULL, 0, &capabilities);
+}
+static int32_t storage_stop(void)
+{
+    return eg_storage_shutdown(&storage);
+}
+#endif
+
 static const eg_manager_t managers[] = {
     {.id=M_PLATFORM, .name="platform", .flags=EG_MANAGER_REQUIRED},
     {.id=M_SYSTEM, .name="system", .flags=EG_MANAGER_REQUIRED,
@@ -154,6 +172,10 @@ static const eg_manager_t managers[] = {
      .dependencies=EG_MANAGER_BIT(M_BOARD), .init=resources_init},
     {.id=M_CAPABILITIES, .name="capabilities", .flags=EG_MANAGER_REQUIRED,
      .dependencies=EG_MANAGER_BIT(M_RESOURCES), .init=capabilities_init},
+#ifdef EG_BUILD_HAS_STORAGE
+    {.id=M_STORAGE, .name="storage", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=storage_init, .stop=storage_stop},
+#endif
 #ifdef EG_BUILD_HAS_DIAGNOSTICS
     {.id=M_DIAGNOSTICS, .name="diagnostics", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=diagnostics_init},
@@ -266,7 +288,7 @@ static void console_command(eg_console_command_t command, void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 1A-1U; target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2C; target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

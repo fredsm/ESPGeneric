@@ -131,6 +131,22 @@ jobs:
             drivers: uart
             expect: uart
           - target: esp32s3
+            variant: f4r0
+            case: storage
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: storage
+            expect: storage
+          - target: esp32p4
+            variant: f4r0
+            case: storage
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: storage
+            expect: storage
+          - target: esp32s3
             board: esp32-s3-devkitc-1-v1-1-n16r8
             variant: f16r0
             case: reference-minimal

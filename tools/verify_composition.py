@@ -51,6 +51,11 @@ def main():
         declared = {m["component"] for m in modules.values()}
         selected_components = {modules[ident]["component"] for ident in expected}
         require(built & declared == selected_components, "unexpected optional ESP-IDF components")
+        # Stage 2A–2C provides lifecycle metadata only, never a native
+        # filesystem or SD provider, even when the storage feature is selected.
+        require(not (built & {"fatfs", "spiffs", "wear_levelling", "sdmmc",
+                              "esp_driver_sdspi", "esp_driver_sdmmc"}),
+                "unexpected native storage dependency")
         require(("esp_psram" in built) == bool(board["memory"]["psram_mb"]),
                 "unexpected PSRAM component inclusion")
         compiler = Path(project["c_compiler"])

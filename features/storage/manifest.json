@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "storage",
+  "kind": "feature",
+  "component": "eg_storage",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_storage_init",
+    "eg_storage_status",
+    "eg_storage_mount",
+    "eg_storage_unmount",
+    "eg_storage_shutdown"
+  ]
+}

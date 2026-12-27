@@ -335,6 +335,40 @@
         "bin": 183440,
         "diram": 53995
       }
+    },
+    "esp32s3/storage": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 172939,
+        "bin": 173056,
+        "diram": 49391
+      }
+    },
+    "esp32p4/storage": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 180694,
+        "bin": 181008,
+        "diram": 67080
+      }
     }
   }
 }

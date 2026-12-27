@@ -21,6 +21,9 @@
 #if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
 #include "eg_wifi_native.h"
 #endif
+#ifdef EG_BUILD_HAS_BLE_NATIVE
+#include "eg_ble_native.h"
+#endif
 #ifdef EG_BUILD_HAS_NETWORK
 #include "eg_network.h"
 #endif
@@ -60,6 +63,9 @@ static eg_capabilities_t capabilities;
 static eg_config_state_t config;
 #if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
 static eg_wifi_t wifi;
+#endif
+#ifdef EG_BUILD_HAS_BLE_NATIVE
+static eg_ble_t ble;
 #endif
 #ifdef EG_BUILD_HAS_NETWORK
 static eg_network_t network;
@@ -235,49 +241,50 @@ static uint8_t connectivity_board_mask(void)
 }
 static int32_t connectivity_init(void)
 {
-    /* Provider metadata only, all modes remain OFF at boot. */
-#if defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
-    static eg_conn_provider_t providers[EG_CONN_PROVIDER_LIMIT];
-    size_t count=0;
-    uint8_t board=connectivity_board_mask();
+    /* Registration only, all modes remain OFF at boot. */
+#if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED) || defined(EG_BUILD_HAS_BLE_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
+    enum { count = 0
 #if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
-    const eg_conn_provider_t *wifi_provider=eg_wifi_provider(&wifi,&connectivity,&network,&capabilities);
-    if(!wifi_provider)return ESP_ERR_INVALID_STATE;
-    providers[count++]=*wifi_provider;
-#ifdef EG_BUILD_HAS_WIFI_HOTSPOT
-    const eg_conn_provider_t *ap=eg_wifi_hotspot_provider(&wifi);
-    if(!ap)return ESP_ERR_INVALID_STATE;
-    providers[count++]=*ap;
+        + 1
 #endif
+#ifdef EG_BUILD_HAS_WIFI_HOTSPOT
+        + 1
+#endif
+#ifdef EG_BUILD_HAS_BLE_NATIVE
+        + 1
+#endif
+#if defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
+        + 1
+#endif
+    };
+    _Static_assert(count <= EG_CONN_PROVIDER_LIMIT, "too many providers");
+    static eg_conn_provider_t providers[count];
+    const eg_conn_provider_t *only = NULL;
+    size_t n = 0;
+#define ADD_PROVIDER(expr) do { const eg_conn_provider_t *p = (expr); \
+    if (!p) return ESP_ERR_INVALID_STATE; \
+    if (count == 1) only = p; else providers[n++] = *p; } while (0)
+#if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
+    ADD_PROVIDER(eg_wifi_provider(&wifi,&connectivity,&network,&capabilities));
+#endif
+#ifdef EG_BUILD_HAS_WIFI_HOTSPOT
+    ADD_PROVIDER(eg_wifi_hotspot_provider(&wifi));
+#endif
+#ifdef EG_BUILD_HAS_BLE_NATIVE
+    ADD_PROVIDER(eg_ble_provider(&ble,&connectivity,&capabilities));
 #endif
 #ifdef EG_BUILD_HAS_ETHERNET_NATIVE
-    const eg_conn_provider_t *eth=eg_eth_native_provider(&network,&resources,M_CONNECTIVITY);
-#else
-    const eg_conn_provider_t *eth=eg_eth_spi_provider(&network,&resources,M_CONNECTIVITY);
+    ADD_PROVIDER(eg_eth_native_provider(&network,&resources,M_CONNECTIVITY));
+#elif defined(EG_BUILD_HAS_ETHERNET_SPI)
+    ADD_PROVIDER(eg_eth_spi_provider(&network,&resources,M_CONNECTIVITY));
 #endif
-    if(!eth)return ESP_ERR_INVALID_STATE;
-    providers[count++]=*eth;
-    return eg_conn_init(&connectivity,providers,count,board,&capabilities,&events);
-#else
-#if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
-    const eg_conn_provider_t *p=eg_wifi_provider(&wifi,&connectivity,&network,&capabilities);
-    if(!p)return ESP_ERR_INVALID_STATE;
-#ifdef EG_BUILD_HAS_WIFI_HOTSPOT
-    static eg_conn_provider_t providers[2];
-    const eg_conn_provider_t *ap=eg_wifi_hotspot_provider(&wifi);
-    if(!ap)return ESP_ERR_INVALID_STATE;
-    providers[0]=*p;providers[1]=*ap;
-    return eg_conn_init(&connectivity,providers,2,
+#undef ADD_PROVIDER
+    return eg_conn_init(&connectivity,count == 1 ? only : providers,count,
         connectivity_board_mask(),&capabilities,&events);
 #else
-    return eg_conn_init(&connectivity,p,1,
-        connectivity_board_mask(),&capabilities,&events);
+    return eg_conn_init(&connectivity,NULL,0,connectivity_board_mask(),&capabilities,&events);
 #endif
-#else
-    return eg_conn_init(&connectivity,NULL,0,
-        connectivity_board_mask(),&capabilities,&events);
-#endif
-#endif
+
 }
 static int32_t connectivity_stop(void)
 {
@@ -374,6 +381,32 @@ static void console_storage(void)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+static void console_connections(void)
+{
+    static const char *const names[]={"sta","ap","ble","ethernet","usb"};
+    for(unsigned k=0;k<EG_CONN_KIND_COUNT;++k){
+        eg_conn_diag_t d;
+        if(eg_conn_diagnostic(&connectivity,k,&d)){puts("Connectivity not initialized");return;}
+        printf("%s board=%u compiled=%u occupied=%u ready=%u mode=%u state=%u owners=0x%x"
+               " generation=%" PRIu32 " error=%" PRId32 " cleanup=%" PRId32
+               " policy=0x%x hardware=0x%x pairwise=0x%x priority=%u\n",
+               names[k],(unsigned)d.board,(unsigned)d.compiled,(unsigned)d.occupied,(unsigned)d.ready,
+               (unsigned)d.status.mode,(unsigned)d.status.state,(unsigned)d.status.owners,
+               d.status.generation,(int32_t)d.status.error,(int32_t)d.status.cleanup_error,
+               (unsigned)d.policy,(unsigned)d.hardware,(unsigned)d.pairwise,(unsigned)d.priority);
+    }
+    printf("event_drops=%" PRIu32 "\n",events.dropped);
+#ifdef EG_BUILD_HAS_BLE_NATIVE
+    eg_ble_status_t b;
+    if(!eg_ble_status(&ble,&b))
+        printf("ble operation=%u seen=%u stored=%u dropped=%u native=%" PRId32 " op_error=%" PRId32 "\n",
+            (unsigned)b.operation,(unsigned)b.seen,(unsigned)b.stored,(unsigned)b.dropped,
+            b.native_error,(int32_t)b.operation_error);
+#endif
+}
+#endif
+
 static void console_config(const eg_config_t *pending)
 {
     printf("schema=%u status=%u nvs_error=%" PRId32 " writable=%s\n",
@@ -402,6 +435,9 @@ static void console_command(eg_console_command_t command, void *context)
              "config report on | config report off | config save | config discard | exit");
 #ifdef EG_BUILD_HAS_STORAGE
         puts("storage (read-only status)");
+#endif
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+        puts("connections (read-only status)");
 #endif
         break;
     case EG_CONSOLE_STATUS:
@@ -432,6 +468,11 @@ static void console_command(eg_console_command_t command, void *context)
     case EG_CONSOLE_STORAGE_STATUS:
 #ifdef EG_BUILD_HAS_STORAGE
         console_storage();
+#endif
+        break;
+    case EG_CONSOLE_CONNECTIONS:
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+        console_connections();
 #endif
         break;
     case EG_CONSOLE_CONFIG_SHOW: console_config(pending); break;

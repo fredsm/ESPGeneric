@@ -23,6 +23,7 @@
     "eg_conn_request",
     "eg_conn_release",
     "eg_conn_status",
+    "eg_conn_diagnostic",
     "eg_conn_report",
     "eg_conn_shutdown"
   ]

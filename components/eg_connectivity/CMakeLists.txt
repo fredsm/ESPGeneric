@@ -10,5 +10,6 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u eg_conn_request"
     "-u eg_conn_release"
     "-u eg_conn_status"
+    "-u eg_conn_diagnostic"
     "-u eg_conn_report"
     "-u eg_conn_shutdown")

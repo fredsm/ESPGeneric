@@ -41,6 +41,8 @@ typedef struct {
      * (including callback unregistration), or reports uncertain cleanup. */
     esp_err_t (*start)(void *context, uint32_t generation);
     esp_err_t (*stop)(void *context);
+    /* Optional synchronous lease revocation, before another request can reuse the owner ID. */
+    esp_err_t (*release)(void *context, unsigned owner);
 } eg_conn_ops_t;
 
 typedef struct {
@@ -56,6 +58,14 @@ typedef struct {
     uint16_t owners;
     uint8_t mode, state;
 } eg_conn_status_t;
+
+/* Read-only snapshot, available even for uncompiled or ineligible slots.
+ * Pairwise mask is not a guarantee of aggregate admission. */
+typedef struct {
+    eg_conn_status_t status;
+    uint8_t policy, hardware, pairwise, priority;
+    bool board, compiled, occupied, ready, running;
+} eg_conn_diag_t;
 
 typedef struct {
     const eg_conn_provider_t *providers;
@@ -83,6 +93,7 @@ esp_err_t eg_conn_set_mode(eg_connectivity_t *manager, unsigned kind, eg_conn_mo
 esp_err_t eg_conn_request(eg_connectivity_t *manager, unsigned kind, unsigned owner);
 esp_err_t eg_conn_release(eg_connectivity_t *manager, unsigned kind, unsigned owner);
 esp_err_t eg_conn_status(const eg_connectivity_t *manager, unsigned kind, eg_conn_status_t *out);
+esp_err_t eg_conn_diagnostic(const eg_connectivity_t *manager, unsigned kind, eg_conn_diag_t *out);
 /* Owner-task delivery only, after start returns; stale generations rejected.
  * READY means provider-specific usable service, not internet reachability.
  * FAILED requires a nonzero error; other reports require ESP_OK. */

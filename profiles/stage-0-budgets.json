@@ -860,6 +860,80 @@
       },
       "reference_commit": "1131b18738bfdcd88fd80bf2fde99cd70090230d",
       "reference_run": 52181263948
+    },
+    "esp32s3/connectivity-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "serial-console"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 200355,
+        "bin": 200464,
+        "diram": 54615
+      }
+    },
+    "esp32p4/connectivity-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "serial-console"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 213832,
+        "bin": 214160,
+        "diram": 73694
+      }
+    },
+    "esp32s3/ble-native": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "ble-native",
+        "connectivity"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 750000,
+        "bin": 750400,
+        "diram": 100000
+      }
+    },
+    "esp32s3/wifi-ble": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "ble-native",
+        "connectivity",
+        "network",
+        "wifi-native"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 1040000,
+        "bin": 1040400,
+        "diram": 150000
+      }
     }
   },
   "stage2_storage_reference": {

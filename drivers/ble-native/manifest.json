@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "ble-native",
+  "kind": "driver",
+  "component": "eg_ble_native",
+  "targets": [
+    "esp32s3"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "connectivity"
+  ],
+  "conflicts": [],
+  "hardware": [
+    "native-radio"
+  ],
+  "link_symbols": [
+    "eg_ble_provider",
+    "eg_ble_scan_begin",
+    "eg_ble_advertise",
+    "eg_ble_cancel",
+    "eg_ble_pump",
+    "eg_ble_status"
+  ]
+}

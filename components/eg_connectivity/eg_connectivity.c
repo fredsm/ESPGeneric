@@ -118,6 +118,27 @@ esp_err_t eg_conn_status(const eg_connectivity_t *m, unsigned k, eg_conn_status_
     return ESP_OK;
 }
 
+esp_err_t eg_conn_diagnostic(const eg_connectivity_t *m, unsigned k, eg_conn_diag_t *out)
+{
+    if (!out || k >= EG_CONN_KIND_COUNT) return ESP_ERR_INVALID_ARG;
+    *out = (eg_conn_diag_t){0};
+    if (!m || !m->initialized) return ESP_ERR_INVALID_STATE;
+    const uint8_t bit = EG_CONN_BIT(k);
+    const eg_conn_provider_t *p = provider(m,k);
+    *out = (eg_conn_diag_t){.status=m->slots[k], .policy=m->policy.coexist[k],
+        .priority=m->policy.priority[k], .hardware=p?p->coexist:0,
+        .board=!!(m->board&bit), .compiled=!!(m->compiled&bit),
+        .occupied=!!(m->occupied&bit), .ready=!!(m->ready&bit), .running=m->running};
+    if (eligible(m,k) && p) {
+        for (unsigned j=0;j<EG_CONN_KIND_COUNT;++j) {
+            const eg_conn_provider_t *peer=provider(m,j);
+            if (eligible(m,j) && peer && (peer->coexist&bit) &&
+                (out->policy&out->hardware&EG_CONN_BIT(j))) out->pairwise|=EG_CONN_BIT(j);
+        }
+    }
+    return ESP_OK;
+}
+
 esp_err_t eg_conn_set_policy(eg_connectivity_t *m, const eg_conn_policy_t *p)
 {
     if (!p || !policy_valid(p)) return ESP_ERR_INVALID_ARG;
@@ -216,8 +237,14 @@ esp_err_t eg_conn_release(eg_connectivity_t *m, unsigned k, unsigned owner)
     m->busy = true;
     s->owners &= ~bit;
     esp_err_t err = ESP_OK;
-    if (!s->owners && s->mode != EG_CONN_ON && (m->occupied & EG_CONN_BIT(k))) {
-        err = s->state == EG_CONN_QUARANTINED ? s->cleanup_error : stop(m, k, ESP_OK);
+    if (m->occupied & EG_CONN_BIT(k)) {
+        if (s->state == EG_CONN_QUARANTINED) err=s->cleanup_error;
+        else if (!s->owners && s->mode != EG_CONN_ON) err=stop(m,k,ESP_OK);
+        else {
+            const eg_conn_provider_t *p=provider(m,k);
+            if (p->ops->release && (err=p->ops->release(p->context,owner)))
+                err=stop(m,k,err);
+        }
     }
     m->busy = false;
     return err;

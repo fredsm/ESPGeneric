@@ -84,12 +84,13 @@ def main():
         # Check linked provider symbols separately; do not select SD providers.
         require("spiffs" not in built, "unexpected SPIFFS dependency")
         network = "network" in expected
+        ble = "ble-native" in expected
         net_components = {"esp_netif", "lwip", "esp_event"}
-        require((net_components <= built) if network else not (net_components & built),
+        require((net_components <= built) if network or ble else not (net_components & built),
                 "unexpected native IP stack component membership")
         wifi = "wifi-native" in expected
         hosted = "wifi-hosted" in expected
-        require(("esp_wifi" in built) == (wifi or hosted), "unexpected Wi-Fi component")
+        require(("esp_wifi" in built) == (wifi or hosted or ble), "unexpected Wi-Fi component")
         radio_deps = {"esp_hosted", "esp_wifi_remote"}
         actual_radio = {n.split("__")[-1] for n in built} & radio_deps
         require(actual_radio == (radio_deps if hosted else set()),
@@ -99,7 +100,7 @@ def main():
         # IDF component graph even when their functionality is not selected.
         # Keep the stricter ELF symbol checks for actual linked providers.
         require(("esp_eth" in built) == (ethernet or hosted), "unexpected native Ethernet component")
-        require("bt" not in built or hosted, "unexpected Bluetooth dependency")
+        require(("bt" in built) == (hosted or ble), "unexpected Bluetooth dependency")
         require(("eg_storage_fat" in built) == (flash or removable), "unexpected shared FAT adapter")
         require(("eg_storage_sd_media" in built) == removable, "unexpected shared SD adapter")
         if flash or removable:
@@ -137,8 +138,10 @@ def main():
         require(("esp_eth_driver_install" in symbols) == ethernet, "unexpected native Ethernet symbols")
         require(("esp_eth_mac_new_w5500" in symbols) == ("ethernet-spi" in expected), "unexpected W5500 provider")
         require(("esp_eth_mac_new_esp32" in symbols) == ("ethernet-native" in expected), "unexpected EMAC provider")
-        require(not symbols & {"nimble_port_init", "esp_bluedroid_init",
-                               "esp_bt_controller_init"}, "unexpected radio or Ethernet symbols")
+        ble_symbols = {"nimble_port_init", "esp_bt_controller_init", "ble_gap_disc", "ble_gap_adv_start"}
+        require((ble_symbols <= symbols) if ble else not (ble_symbols & symbols),
+                "unexpected native BLE symbols")
+        require("esp_bluedroid_init" not in symbols, "unexpected Bluedroid stack")
         native_groups = [
             ({"wl_mount", "f_mkfs"}, flash),
             ({"f_mount", "eg_fat_fs_ops"}, flash or removable),

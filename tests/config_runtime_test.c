@@ -164,6 +164,12 @@ static void test_console(void)
 #else
     assert(line(&p,"storage") == EG_CONSOLE_INVALID);
 #endif
+#ifdef EG_CONSOLE_CONNECTIVITY
+    assert(line(&p,"connections") == EG_CONSOLE_CONNECTIONS);
+#else
+    assert(line(&p,"connections") == EG_CONSOLE_INVALID);
+#endif
+    assert(line(&p,"connections on") == EG_CONSOLE_INVALID);
     assert(line(&p,"storage mount") == EG_CONSOLE_INVALID);
     assert(line(&p,"storage format") == EG_CONSOLE_INVALID);
     assert(line(&p,"storage read") == EG_CONSOLE_INVALID);

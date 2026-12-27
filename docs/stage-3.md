@@ -93,13 +93,23 @@ python tools/build.py --board esp32-p4-function-ev-board-v1-5-2 --driver wifi-ho
 python tools/build.py --board esp32-p4-function-ev-board-v1-5-2 --driver wifi-hosted,ethernet-native
 ```
 
+## 3S-3U: native S3 BLE, coexistence and diagnostics
+
+- 3S: optional `ble-native` driver selects the pinned SDK NimBLE controller and host on S3 only. Registration is metadata only; all modes remain OFF. Explicit ON/AUTO lease activates one SDK host worker, no application periodic tasks, queues, or persistent bonds. Host startup and stop/exit observation have bounded deadlines; individual native HCI calls retain SDK blocking semantics. Unconfirmed cleanup quarantines the connection. Reset is reported to the owner, not automatically restarted.
+- 3T: passive legacy scan (20% duty cycle, duplicate filtering) or nonconnectable, nonscannable legacy advertising (250-300 ms interval), one operation at a time, 100 ms to 30 s. New non-resolvable private address on activation. Four-record mailbox, caller-owned maximum 16 scan records, saturating seen/drop counters and operation tokens. Synchronous lease revocation invalidates the operation and buffer before the owner ID can be reused. No GATT, connections, pairing or companion BLE. No autonomous scan, reconnect or retry. The central symmetric policy and immutable provider masks govern BLE/Wi-Fi/Ethernet admission, with the SDK software coexistence enabled for combined native Wi-Fi and BLE. No implicit preemption. Actual RF time-sharing, heap use and shutdown require physical qualification.
+- 3U: read-only per-kind diagnostic snapshot reports declared/compiled/occupied/ready, mode, leases, generation, failure/cleanup, priority and pairwise eligibility (not an aggregate admission guarantee). Optional serial-console command `connections` shows snapshots and, when present, BLE operation counters with no device addresses or payloads. No activation or credential access. P4 reports BLE unavailable, including on the companion board.
+- CI includes standalone BLE, S3 STA + BLE and both S3/P4 connectivity-console builds. BLE-only SDK component graph includes Wi-Fi/IP dependencies, but composition checks require native Wi-Fi and network entry points to remain unlinked unless selected. New size gates are provisional until CI measurement and Stage 3 closure. Current factory partition remains 1 MiB. Larger combined configurations may exceed it; no partition changes here.
+
+```sh
+python tools/build.py --board generic-esp32s3 --driver ble-native
+python tools/build.py --board generic-esp32s3 --driver wifi-native,ble-native
+python tools/build.py --board generic-esp32p4 --feature connectivity,serial-console
+```
+
 ## Remaining implementation plan
 
 | Group | Scope |
 | --- | --- |
-| 3M–3O | Native P4 Ethernet and initial SPI Ethernet provider |
-| 3P–3R | P4 companion architecture, pinned ESP-Hosted integration and failure handling, subject to SDK/hardware compatibility |
-| 3S–3U | Native S3 NimBLE foundation, bounded BLE operations and connection diagnostics |
-| 3V–3X | Cross-provider cleanup, coexistence tests, measured budgets and qualification documentation |
+| 3V-3X | Cross-provider cleanup, coexistence tests, measured budgets and qualification documentation |
 
 External companion BLE, internet sharing, USB networking and advanced power management are later work. No physical compatibility is established by a CI pass.

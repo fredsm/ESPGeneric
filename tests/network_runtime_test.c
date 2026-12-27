@@ -60,7 +60,7 @@ static esp_err_t stop(void *ctx)
     if (!err) a->attached=false;
     return err;
 }
-static const eg_conn_ops_t ops={NULL,start,stop};
+static const eg_conn_ops_t ops={.start=start,.stop=stop};
 static esp_netif_ip_info_t ip(uint32_t address,uint32_t mask,uint32_t gateway)
 {
     return (esp_netif_ip_info_t){{lwip_htonl(address)},{lwip_htonl(mask)},{lwip_htonl(gateway)}};

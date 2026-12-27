@@ -29,6 +29,9 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_DIAGNOSTIC_LOOPBACK
     compiled |= EG_CAP_DIAGNOSTIC_LOOPBACK;
 #endif
+#ifdef EG_BUILD_HAS_BLE_NATIVE
+    compiled |= EG_CAP_BLE;
+#endif
 #ifdef EG_BUILD_HAS_WIFI_NATIVE
     compiled |= EG_CAP_WIFI;
 #endif

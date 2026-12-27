@@ -146,6 +146,36 @@ jobs:
             expect: connectivity,network,wifi-hotspot,wifi-native
           - target: esp32s3
             variant: f4r0
+            case: ble-native
+            mode: generic-configurable
+            preset: minimal
+            drivers: ble-native
+            expect: connectivity,ble-native
+          - target: esp32s3
+            variant: f4r0
+            case: wifi-ble
+            mode: generic-configurable
+            preset: minimal
+            drivers: wifi-native,ble-native
+            expect: connectivity,network,wifi-native,ble-native
+          - target: esp32s3
+            variant: f4r0
+            case: connectivity-console
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,serial-console
+            expect: connectivity,serial-console
+          - target: esp32p4
+            variant: f4r0
+            case: connectivity-console
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,serial-console
+            expect: connectivity,serial-console
+          - target: esp32s3
+            variant: f4r0
             case: network
             mode: generic-configurable
             preset: minimal
@@ -452,6 +482,16 @@ jobs:
               fi
               if [[ "$CASE" == "ethernet-spi" || "$CASE" == "wifi-ethernet" ]]; then
                 grep -Fx "CONFIG_ETH_SPI_ETHERNET_W5500=y" "$out/sdkconfig"
+              fi
+              if [[ "$CASE" == "ble-native" || "$CASE" == "wifi-ble" ]]; then
+                grep -Fx "CONFIG_BT_NIMBLE_ENABLED=y" "$out/sdkconfig"
+                grep -Fx "CONFIG_BT_NIMBLE_ROLE_OBSERVER=y" "$out/sdkconfig"
+                grep -Fx "CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y" "$out/sdkconfig"
+                grep -Fx "# CONFIG_BT_NIMBLE_ROLE_CENTRAL is not set" "$out/sdkconfig"
+                grep -Fx "# CONFIG_BT_NIMBLE_ROLE_PERIPHERAL is not set" "$out/sdkconfig"
+                if [[ "$CASE" == "wifi-ble" ]]; then
+                  grep -Fx "CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y" "$out/sdkconfig"
+                fi
               fi
               if [[ "$CASE" == "wifi-hosted" || "$CASE" == "hosted-ethernet" ]]; then
                 grep -Fx "CONFIG_ESP_HOSTED=y" "$out/sdkconfig"

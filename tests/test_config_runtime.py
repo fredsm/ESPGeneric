@@ -22,7 +22,7 @@ class ConfigRuntimeTests(unittest.TestCase):
             for storage in (False, True):
                 subprocess.run([
                     cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                    *(["-DEG_CONSOLE_STORAGE=1"] if storage else []),
+                    *(["-DEG_CONSOLE_STORAGE=1", "-DEG_CONSOLE_CONNECTIVITY=1"] if storage else []),
                     "-I", str(root / "tests/stubs"),
                     "-I", str(config / "include"), "-I", str(console / "include"),
                     str(config / "eg_config.c"), str(config / "eg_config_store.c"),

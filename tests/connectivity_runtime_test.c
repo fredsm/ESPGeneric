@@ -37,7 +37,7 @@ static esp_err_t stop(void *ctx)
     assert(eg_conn_shutdown(f->m) == ESP_ERR_INVALID_STATE);
     return f->stop_error;
 }
-static const eg_conn_ops_t ops = {admission, start, stop};
+static const eg_conn_ops_t ops = {.admit=admission, .start=start, .stop=stop};
 static void observe(const eg_event_t *ev, void *ctx)
 {
     eg_connectivity_t *m = ctx;
@@ -122,6 +122,9 @@ static void coexistence(void)
     policy.priority[0] = 0;
     assert(eg_conn_set_policy(&m, &policy) == ESP_OK);
     assert(eg_conn_set_mode(&m, 0, EG_CONN_ON) == ESP_OK);
+    eg_conn_diag_t d;
+    assert(!eg_conn_diagnostic(&m,EG_CONN_STA,&d)&&d.occupied&&!d.ready);
+    assert(!(d.pairwise&EG_CONN_BIT(EG_CONN_BLE))&&!(d.pairwise&EG_CONN_BIT(EG_CONN_ETHERNET)));
     assert(eg_conn_set_mode(&m, 2, EG_CONN_ON) == ESP_ERR_INVALID_STATE);
     assert(!f[2].starts && f[0].stops == 0 && status(&m, 2).mode == EG_CONN_OFF);
     policy = eg_conn_default_policy();
@@ -181,6 +184,11 @@ static void declarations(void)
     fake_t f[4]; eg_conn_provider_t p[4];
     setup(&m, &c, &ev, f, p, EG_CONN_BIT(EG_CONN_BLE), false);
     assert(m.compiled == 15 && m.board == EG_CONN_BIT(EG_CONN_BLE));
+    eg_conn_diag_t d;
+    assert(!eg_conn_diagnostic(&m,EG_CONN_STA,&d)&&d.compiled&&!d.board&&!d.pairwise);
+    assert(!eg_conn_diagnostic(&m,EG_CONN_USB,&d)&&!d.compiled&&!d.board);
+    assert(!eg_conn_diagnostic(&m,EG_CONN_BLE,&d)&&d.compiled&&d.board&&!d.occupied&&!d.ready);
+    assert(eg_conn_diagnostic(&m,EG_CONN_KIND_COUNT,&d)==ESP_ERR_INVALID_ARG);
     assert(eg_conn_set_mode(&m, 0, EG_CONN_ON) == ESP_ERR_NOT_SUPPORTED);
     assert(eg_conn_set_mode(&m, 2, EG_CONN_ON) == ESP_OK);
     assert(eg_conn_shutdown(&m) == ESP_OK);

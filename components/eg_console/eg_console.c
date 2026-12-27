@@ -15,6 +15,9 @@ static const struct {
 #ifdef EG_CONSOLE_STORAGE
     {"storage", EG_CONSOLE_STORAGE_STATUS},
 #endif
+#ifdef EG_CONSOLE_CONNECTIVITY
+    {"connections", EG_CONSOLE_CONNECTIONS},
+#endif
 };
 
 eg_console_command_t eg_console_feed(eg_console_parser_t *p, uint8_t byte)

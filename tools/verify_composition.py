@@ -25,7 +25,8 @@ def main():
         require(project["target"] == board["target"] == selection["target"], "target mismatch")
         require(board["fingerprint"] == selection["board_fingerprint"], "board identity mismatch")
         built = set(project["build_components"])
-        require({"eg_board", "eg_platform", "eg_system", "eg_lifecycle", "eg_events"} <= built,
+        require({"eg_board", "eg_platform", "eg_system", "eg_lifecycle", "eg_events",
+                 "eg_resources", "eg_memory", "eg_capabilities"} <= built,
                 "missing core components")
         declared = {m["component"] for m in modules.values()}
         selected_components = {modules[ident]["component"] for ident in expected}
@@ -39,7 +40,8 @@ def main():
                                  str(args.build / "espgeneric.elf")],
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
-        require({"eg_system_init", "eg_lifecycle_boot", "eg_events_dispatch"} <= symbols,
+        require({"eg_system_init", "eg_lifecycle_boot", "eg_events_dispatch",
+                 "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init"} <= symbols,
                 "missing linked core symbols")
         for ident, module in modules.items():
             for symbol in module["link_symbols"]:

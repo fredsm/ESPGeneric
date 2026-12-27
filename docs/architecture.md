@@ -36,3 +36,5 @@ Work on main in small, reviewable staged commits. Run native ESP-IDF CI for both
 Use consistent descriptive identifiers, explicit error handling, short functions, documented ownership and ESP-IDF logging. Keep generated SDK configuration and binary outputs outside source control. Keep processor-specific code behind platform interfaces. Prefer native SDK facilities over duplicating them.
 
 The [core runtime](core-runtime.md) implements immutable manager descriptors, dependency-ordered boot, explicit failure states and a bounded, single-owner event bus. No manager task or event loop is required.
+
+The [resource and capability foundation](resources-capabilities.md) keeps exclusive ownership in a bounded registry, denies unverified routing, and differentiates silicon support, board declarations, compiled providers and runtime readiness. Inspect native heap pools on demand rather than scheduling memory-monitor tasks.

@@ -6,7 +6,7 @@ The same source tree supports separate ESP32-S3 and ESP32-P4 firmware builds. Bo
 
 ## Status
 
-Stage 0M–0O: static system identity, dependency-ordered manager lifecycle and bounded synchronous events, plus the native build frontend, reusable profiles, deterministic build directories, artifact manifests and interactive selection, on top of the processor/board profiles and host-resolved feature/driver manifests. An optional one-shot diagnostic and software-only loopback driver prove component inclusion; the default minimal build excludes both. No optional radios, external peripherals or UI are initialized; generic board routing is intentionally unverified. PlatformIO and Arduino are not required.
+Stage 0P–0R: static resource ownership, native heap diagnostics and runtime capability masks, with static system identity, dependency-ordered manager lifecycle, bounded synchronous events, native build frontend, reusable profiles, deterministic build outputs and host-resolved board/feature/driver manifests. An optional one-shot diagnostic and software-only loopback driver prove component inclusion; the default minimal build excludes both. No optional radios, external peripherals or UI are initialized; generic board routing is intentionally unverified. PlatformIO and Arduino are not required.
 
 ## Build
 
@@ -61,6 +61,7 @@ CI builds both modes and both processors through the frontend with default and r
 - [Build composition](docs/build-composition.md)
 - [Build utility](docs/build-utility.md)
 - [Core runtime](docs/core-runtime.md)
+- [Resources and capabilities](docs/resources-capabilities.md)
 - [Stage 0 implementation roadmap](docs/stage-0.md)
 
 The current branch is `main`. No license has been selected yet.

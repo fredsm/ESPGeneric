@@ -48,6 +48,15 @@ No peripheral pins are assigned in this baseline. Actual hardware boot, RAM cons
 
 See [core runtime](core-runtime.md).
 
+## 0P–0R acceptance
+
+- Static resource ownership for board-approved GPIO and controller instances, atomic multi-resource claims and owner-only release, with no SDK peripheral activation. Generic profiles deny all claims; controller allowlists remain empty until explicit board routing metadata is supported.
+- On-demand native heap snapshots distinguish internal and PSRAM byte-addressable heaps, including total, free, minimum free and largest block. No extra task or PSRAM component dependency in non-PSRAM builds.
+- Four compact capability masks distinguish silicon support, board declaration/configuration, compiled provider and runtime readiness. Actual registered PSRAM heap and successful optional manager initialization determine readiness; no hardware assumptions based on silicon alone.
+- Host C tests validate ownership/rollback/capability transitions; CI checks core linkage, existing feature exclusion and both targets.
+
+See [resources and capabilities](resources-capabilities.md). Hardware allocation, peripheral arbitration and physical measurements remain separate follow-up work.
+
 ## End-of-stage acceptance
 
 Both processor targets and both build modes; validated board/feature/dependency definitions; isolated reproducible build profiles; minimal core services; serial introspection; host tests and CI; measured hardware baselines and explicit outstanding physical tests.

@@ -1,0 +1,19 @@
+#pragma once
+#include "eg_platform.h"
+
+#define EG_CAP_HARDWARE_MASK ((uint32_t)((EG_CAP_PSRAM << 1) - 1u))
+#define EG_CAP_DIAGNOSTICS (UINT32_C(1) << 11)
+#define EG_CAP_DIAGNOSTIC_LOOPBACK (UINT32_C(1) << 12)
+#define EG_CAP_SOFTWARE_MASK (EG_CAP_DIAGNOSTICS | EG_CAP_DIAGNOSTIC_LOOPBACK)
+#define EG_CAP_KNOWN_MASK (EG_CAP_HARDWARE_MASK | EG_CAP_SOFTWARE_MASK)
+
+typedef struct {
+    uint32_t silicon, board, compiled, ready;
+} eg_capabilities_t;
+
+/* Board denotes declared/configured hardware, not physical discovery.
+ * Software capabilities have no silicon or board bit.
+ * Ready is explicitly reported by the owning manager. */
+bool eg_capabilities_init(eg_capabilities_t *caps, uint32_t silicon,
+                          uint32_t board, uint32_t compiled);
+bool eg_capabilities_set_ready(eg_capabilities_t *caps, uint32_t mask, bool ready);

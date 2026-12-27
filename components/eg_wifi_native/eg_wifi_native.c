@@ -196,13 +196,42 @@ static esp_err_t cancel_scan(eg_wifi_t *w,esp_err_t reason)
     /* Some SDK revisions may deliver SCAN_DONE after stop returns. Do not
      * permit a new scan before that terminal event is confirmed. */
     if(!err&&!done)err=ESP_ERR_TIMEOUT;
-    if(done&&!w->barrier_failed)err=esp_wifi_clear_ap_list();
+    if(done&&!w->barrier_failed){esp_err_t clean=esp_wifi_clear_ap_list();if(!err)err=clean;}
     if(err)w->scan_blocked=true;
     else {
         taskENTER_CRITICAL(&w->lock);w->pending&=~P_SCAN;taskEXIT_CRITICAL(&w->lock);
     }
     scan_terminal(w,reason,err);
     return err;
+}
+
+/* Revoke the caller buffer synchronously, even when another owner or ON
+ * retains the radio. Completed scans can be drained without stopping them.
+ * Uncertain scan cleanup blocks future scan/connect, not unrelated leases. */
+static void revoke_scan(eg_wifi_t *w)
+{
+    if(w->scan.state!=EG_WIFI_SCAN_RUNNING)return;
+#if EG_WIFI_HOTSPOT
+    if(w->radio_fault){scan_terminal(w,ESP_ERR_INVALID_STATE,ESP_ERR_INVALID_STATE);w->scan_blocked=true;return;}
+#endif
+#ifdef EG_WIFI_HOSTED
+    taskENTER_CRITICAL(&w->lock);bool broken=w->hosted_fault;taskEXIT_CRITICAL(&w->lock);
+    if(broken){scan_terminal(w,ESP_ERR_INVALID_STATE,ESP_ERR_INVALID_STATE);w->scan_blocked=true;return;}
+#endif
+    taskENTER_CRITICAL(&w->lock);bool done=(w->pending&P_SCAN)!=0;taskEXIT_CRITICAL(&w->lock);
+    if(!done){(void)cancel_scan(w,ESP_ERR_INVALID_STATE);return;}
+    esp_err_t err=esp_wifi_clear_ap_list();
+    if(err)w->scan_blocked=true;
+    else {taskENTER_CRITICAL(&w->lock);w->pending&=~P_SCAN;taskEXIT_CRITICAL(&w->lock);}
+    scan_terminal(w,ESP_ERR_INVALID_STATE,err);
+}
+
+static esp_err_t release(void *ctx,unsigned id)
+{
+    eg_wifi_t *w=ctx;
+    if(!owner(w))return ESP_ERR_INVALID_STATE;
+    if(w->scan_owner==id)revoke_scan(w);
+    return ESP_OK;
 }
 
 /* SDK default handlers are installed before our common event handler. */
@@ -310,7 +339,7 @@ static esp_err_t radio_disable(eg_wifi_t *w,uint8_t bit)
 static void wifi_ready(eg_wifi_t *w,bool sta)
 {
 #if EG_WIFI_HOTSPOT
-    sta=sta||((w->connections->ready & EG_CONN_BIT(EG_CONN_AP)) && w->ap_accepting);
+    sta=!w->radio_fault&&(sta||((w->connections->ready & EG_CONN_BIT(EG_CONN_AP)) && w->ap_accepting));
 #endif
 #ifdef EG_WIFI_HOSTED
     (void)w;(void)sta; /* P4 never reports native Wi-Fi silicon readiness. */
@@ -325,25 +354,19 @@ static esp_err_t stop(void *ctx)
     if(!owner(w))return ESP_ERR_INVALID_STATE;
     w->deadline=0;
     wifi_ready(w,false);
-#ifdef EG_WIFI_HOSTED
-    taskENTER_CRITICAL(&w->lock);bool transport_broken=w->hosted_fault;taskEXIT_CRITICAL(&w->lock);
-    if(w->scan.state==EG_WIFI_SCAN_RUNNING && !transport_broken)(void)cancel_scan(w,ESP_ERR_INVALID_STATE);
-#else
-    if(w->scan.state==EG_WIFI_SCAN_RUNNING)(void)cancel_scan(w,ESP_ERR_INVALID_STATE);
-#endif
+    revoke_scan(w);
     taskENTER_CRITICAL(&w->lock);w->accepting=false;taskEXIT_CRITICAL(&w->lock);
-    /* Cancelled output is no longer borrowed even if native teardown fails. */
-    if(w->scan.state==EG_WIFI_SCAN_RUNNING)scan_terminal(w,ESP_ERR_INVALID_STATE,ESP_OK);
+    esp_err_t err=ESP_OK;
+    if(w->attached&&(err=eg_net_quiesce(w->network,EG_CONN_STA,w->generation)))goto fail;
 #ifdef EG_WIFI_HOSTED
     taskENTER_CRITICAL(&w->lock);
     bool transport_fault=w->hosted_fault;
     w->hosted_stopping=true;
     taskEXIT_CRITICAL(&w->lock);
-    esp_err_t err=ESP_ERR_INVALID_STATE;
-    if(transport_fault)goto fail;
+    if(transport_fault){err=ESP_ERR_INVALID_STATE;goto fail;}
     err=radio_disable(w,RADIO_STA);
 #else
-    esp_err_t err=radio_disable(w,RADIO_STA);
+    err=radio_disable(w,RADIO_STA);
 #endif
     if(err)goto fail;
     if(w->attached) {
@@ -373,7 +396,7 @@ static esp_err_t stop(void *ctx)
     return ESP_OK;
 fail:
 #if EG_WIFI_HOTSPOT
-    w->radio_fault=true;
+    w->radio_fault=true;wifi_ready(w,false);
 #endif
     w->status.state=EG_WIFI_QUARANTINED;w->status.cleanup_error=err;
     return err;
@@ -419,7 +442,7 @@ static bool station_admit(void *ctx,uint8_t proposed)
         (w->radio_modes&RADIO_STA) || (w->connections->ready&EG_CONN_BIT(EG_CONN_AP)));
 }
 #endif
-static const eg_conn_ops_t ops={.start=start,.stop=stop
+static const eg_conn_ops_t ops={.start=start,.stop=stop,.release=release
 #if EG_WIFI_HOTSPOT
     ,.admit=station_admit
 #endif
@@ -506,7 +529,7 @@ esp_err_t eg_wifi_scan_begin(eg_wifi_t *w,unsigned id,eg_wifi_ap_t *out,size_t c
 }
 esp_err_t eg_wifi_scan_cancel(eg_wifi_t *w,unsigned id)
 {
-    if(!mutable(w)||id!=w->scan_owner||w->scan.state!=EG_WIFI_SCAN_RUNNING)return ESP_ERR_INVALID_STATE;
+    if(!mutable(w)||!leased(w,id,false)||id!=w->scan_owner||w->scan.state!=EG_WIFI_SCAN_RUNNING)return ESP_ERR_INVALID_STATE;
     w->busy=true;
     esp_err_t err=cancel_scan(w,ESP_ERR_INVALID_STATE);
     w->busy=false;
@@ -525,7 +548,9 @@ static esp_err_t hotspot_stop(void *ctx)
     w->ap_deadline=0;
     taskENTER_CRITICAL(&w->lock);w->ap_accepting=false;taskEXIT_CRITICAL(&w->lock);
     wifi_ready(w,w->status.state==EG_WIFI_ONLINE);
-    esp_err_t err=radio_disable(w,RADIO_AP);
+    esp_err_t err=ESP_OK;
+    if(w->ap_attached&&(err=eg_net_quiesce(w->network,EG_CONN_AP,w->ap_generation)))goto fail;
+    err=radio_disable(w,RADIO_AP);
     if(err)goto fail;
     if(w->ap_attached){
         err=eg_net_detach(w->network,EG_CONN_AP,w->ap_generation);
@@ -541,7 +566,7 @@ static esp_err_t hotspot_stop(void *ctx)
     w->ap_started=w->ap_stopped=false;
     return ESP_OK;
 fail:
-    w->radio_fault=true;
+    w->radio_fault=true;wifi_ready(w,false);
     return err;
 }
 static bool hotspot_admit(void *ctx,uint8_t proposed)
@@ -602,6 +627,23 @@ esp_err_t eg_wifi_hotspot_start(eg_wifi_t *w,unsigned id,const uint8_t *ssid,siz
     w->ap_configuring=false;w->ap_config=NULL;wipe(&cfg,sizeof(cfg));
     return err;
 }
+/* An uncertain shared-radio mode transition invalidates both logical
+ * interfaces. Do not attempt a second native transition or restart. */
+static esp_err_t shared_fault(eg_wifi_t *w)
+{
+    if(!w->radio_fault)return ESP_OK;
+    esp_err_t err=ESP_OK;
+    for(unsigned k=EG_CONN_STA;k<=EG_CONN_AP;++k){
+        eg_conn_status_t c;
+        if((w->connections->occupied&EG_CONN_BIT(k))&&
+            !eg_conn_status(w->connections,k,&c)&&c.state!=EG_CONN_QUARANTINED){
+            (void)eg_conn_report(w->connections,k,c.generation,EG_CONN_FAILED,ESP_FAIL);
+            err=ESP_FAIL;
+        }
+    }
+    return err;
+}
+
 static esp_err_t hotspot_pump(eg_wifi_t *w)
 {
     if(!w->ap_accepting)return ESP_OK;
@@ -635,10 +677,15 @@ esp_err_t eg_wifi_pump(eg_wifi_t *w,TickType_t wait)
 #if EG_WIFI_HOTSPOT
     ticks=remaining(w->ap_deadline,ticks);
 #endif
+#if EG_WIFI_HOTSPOT
+    esp_err_t fault=shared_fault(w);
+    if(w->radio_fault)ticks=0;
+#endif
     /* Wi-Fi-only hints also use the owner's existing task notification. */
     esp_err_t err=eg_net_pump(w->network,ticks);
     if(err)return err;
 #if EG_WIFI_HOTSPOT
+    if(w->radio_fault)return fault;
     err=hotspot_pump(w);
     if(err)return err;
 #endif

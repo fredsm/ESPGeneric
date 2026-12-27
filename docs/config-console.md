@@ -30,6 +30,7 @@ Use the SDK's **primary** console port (default UART, 115200 baud), not the outp
 | managers | Manager states and errors |
 | resources | Allowed GPIO mask, claims and event drops |
 | storage | Read-only volume status, handles and errors (only when storage is also selected) |
+| connections | Read-only connection ownership, state, policy, errors and BLE counters (only when connectivity is also selected) |
 | config show | Loaded and staged settings, schema and write availability |
 | config boot normal / safe | Stage next boot policy |
 | config report on / off | Stage next boot report setting |

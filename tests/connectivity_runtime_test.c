@@ -201,11 +201,41 @@ static void declarations(void)
     assert(eg_conn_shutdown(&empty) == ESP_OK);
 }
 
+/* Full four-provider admission, independent leases, and no wraparound. */
+static void full_composition(void)
+{
+    eg_connectivity_t m;eg_capabilities_t c;eg_event_bus_t ev;
+    fake_t f[4];eg_conn_provider_t p[4];
+    setup(&m,&c,&ev,f,p,EG_CONN_MASK,false);
+    for(unsigned k=0;k<4;++k){
+        assert(!eg_conn_set_mode(&m,k,EG_CONN_AUTO));
+        assert(!eg_conn_request(&m,k,0)&&!eg_conn_request(&m,k,15));
+        assert(!eg_conn_report(&m,k,f[k].token,EG_CONN_READY,ESP_OK));
+    }
+    assert(m.ready==15&&m.occupied==15&&c.ready==EG_CAP_CONNECTIVITY);
+    for(unsigned k=0;k<4;++k){
+        eg_conn_diag_t d;
+        assert(!eg_conn_diagnostic(&m,k,&d)&&d.pairwise==(15&~EG_CONN_BIT(k))&&d.status.owners==0x8001);
+    }
+    assert(!eg_conn_release(&m,EG_CONN_BLE,0)&&!f[EG_CONN_BLE].stops);
+    assert(!eg_conn_release(&m,EG_CONN_BLE,15)&&f[EG_CONN_BLE].stops==1);
+    assert(m.ready==(15&~EG_CONN_BIT(EG_CONN_BLE)));
+    uint32_t old=f[EG_CONN_BLE].token;
+    m.sequence=UINT32_MAX-1;
+    assert(!eg_conn_request(&m,EG_CONN_BLE,1)&&f[EG_CONN_BLE].token==UINT32_MAX);
+    assert(eg_conn_report(&m,EG_CONN_BLE,old,EG_CONN_READY,ESP_OK)==ESP_ERR_INVALID_STATE);
+    assert(!eg_conn_release(&m,EG_CONN_BLE,1));
+    assert(eg_conn_request(&m,EG_CONN_BLE,1)==ESP_ERR_INVALID_STATE&&!status(&m,EG_CONN_BLE).owners);
+    assert(!eg_conn_shutdown(&m)&&!m.ready&&!m.occupied&&!m.running);
+    assert(stop_count==5&&stop_order[2]==EG_CONN_ETHERNET&&stop_order[3]==EG_CONN_AP&&stop_order[4]==EG_CONN_STA);
+}
+
 int main(void)
 {
     ownership();
     coexistence();
     failures();
     declarations();
+    full_composition();
     return 0;
 }

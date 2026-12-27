@@ -635,15 +635,17 @@
         "connectivity"
       ],
       "baseline": {
-        "image": 168843,
-        "bin": 168960,
-        "diram": 48879
+        "bin": 171536,
+        "diram": 48999,
+        "image": 171427
       },
       "limit": {
-        "image": 177035,
-        "bin": 177152,
-        "diram": 49391
-      }
+        "bin": 175632,
+        "diram": 49391,
+        "image": 175523
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32p4/connectivity": {
       "variant": "f4r0",
@@ -652,15 +654,17 @@
         "connectivity"
       ],
       "baseline": {
-        "image": 176598,
-        "bin": 176912,
-        "diram": 66568
+        "bin": 179952,
+        "diram": 66688,
+        "image": 179628
       },
       "limit": {
-        "image": 184790,
-        "bin": 185104,
-        "diram": 67080
-      }
+        "bin": 184048,
+        "diram": 67080,
+        "image": 183724
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32s3/network": {
       "variant": "f4r0",
@@ -670,15 +674,17 @@
         "network"
       ],
       "baseline": {
-        "image": 168843,
-        "bin": 168960,
-        "diram": 48879
+        "bin": 274016,
+        "diram": 53951,
+        "image": 273895
       },
       "limit": {
-        "image": 430987,
-        "bin": 431104,
-        "diram": 65263
-      }
+        "bin": 290400,
+        "diram": 55999,
+        "image": 290279
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32p4/network": {
       "variant": "f4r0",
@@ -688,15 +694,17 @@
         "network"
       ],
       "baseline": {
-        "image": 176598,
-        "bin": 176912,
-        "diram": 66568
+        "bin": 300672,
+        "diram": 72406,
+        "image": 300312
       },
       "limit": {
-        "image": 438742,
-        "bin": 439056,
-        "diram": 82952
-      }
+        "bin": 317056,
+        "diram": 74454,
+        "image": 316696
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32s3/wifi-native": {
       "variant": "f4r0",
@@ -707,15 +715,17 @@
         "wifi-native"
       ],
       "baseline": {
-        "image": 168843,
-        "bin": 168960,
-        "diram": 48879
+        "bin": 650192,
+        "diram": 84079,
+        "image": 650071
       },
       "limit": {
-        "image": 824203,
-        "bin": 824320,
-        "diram": 114415
-      }
+        "bin": 666576,
+        "diram": 86127,
+        "image": 666455
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32s3/wifi-hotspot": {
       "variant": "f4r0",
@@ -727,15 +737,17 @@
         "wifi-native"
       ],
       "baseline": {
-        "image": 168843,
-        "bin": 168960,
-        "diram": 48879
+        "bin": 697872,
+        "diram": 84319,
+        "image": 697751
       },
       "limit": {
-        "image": 906123,
-        "bin": 906240,
-        "diram": 122607
-      }
+        "bin": 714256,
+        "diram": 86367,
+        "image": 714135
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32s3/ethernet-spi": {
       "variant": "f4r0",
@@ -746,15 +758,17 @@
         "network"
       ],
       "baseline": {
-        "image": 168843,
-        "bin": 168960,
-        "diram": 48879
+        "bin": 351136,
+        "diram": 57691,
+        "image": 351023
       },
       "limit": {
-        "image": 562059,
-        "bin": 562176,
-        "diram": 81647
-      }
+        "bin": 367520,
+        "diram": 59739,
+        "image": 367407
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32p4/ethernet-spi": {
       "variant": "f4r0",
@@ -765,15 +779,17 @@
         "network"
       ],
       "baseline": {
-        "image": 176598,
-        "bin": 176912,
-        "diram": 66568
+        "bin": 393408,
+        "diram": 78264,
+        "image": 393046
       },
       "limit": {
-        "image": 569814,
-        "bin": 570128,
-        "diram": 99336
-      }
+        "bin": 409792,
+        "diram": 80312,
+        "image": 409430
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32p4/ethernet-native": {
       "variant": "f16r0",
@@ -784,16 +800,18 @@
         "network"
       ],
       "baseline": {
-        "image": 176598,
-        "bin": 176912,
-        "diram": 66568
+        "bin": 373792,
+        "diram": 76474,
+        "image": 373420
       },
       "limit": {
-        "image": 569814,
-        "bin": 570128,
-        "diram": 99336
+        "bin": 390176,
+        "diram": 78522,
+        "image": 389804
       },
-      "board": "esp32-p4-function-ev-board-v1-5-2"
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32s3/wifi-ethernet": {
       "variant": "f4r0",
@@ -806,15 +824,17 @@
         "wifi-native"
       ],
       "baseline": {
-        "image": 168843,
-        "bin": 168960,
-        "diram": 48879
+        "bin": 751584,
+        "diram": 86539,
+        "image": 751463
       },
       "limit": {
-        "image": 1037195,
-        "bin": 1037312,
-        "diram": 138991
-      }
+        "bin": 767968,
+        "diram": 88587,
+        "image": 767847
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32p4/wifi-hosted": {
       "board": "esp32-p4-function-ev-board-v1-5-2",
@@ -826,17 +846,17 @@
         "wifi-hosted"
       ],
       "baseline": {
-        "image": 537961,
-        "bin": 538336,
-        "diram": 80754
+        "bin": 538752,
+        "diram": 80754,
+        "image": 538365
       },
       "limit": {
-        "image": 570729,
-        "bin": 571104,
-        "diram": 84850
+        "bin": 555136,
+        "diram": 82802,
+        "image": 554749
       },
-      "reference_commit": "1131b18738bfdcd88fd80bf2fde99cd70090230d",
-      "reference_run": 52181263948
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32p4/hosted-ethernet": {
       "board": "esp32-p4-function-ev-board-v1-5-2",
@@ -849,17 +869,17 @@
         "wifi-hosted"
       ],
       "baseline": {
-        "image": 586421,
-        "bin": 586800,
-        "diram": 82040
+        "bin": 587184,
+        "diram": 82016,
+        "image": 586803
       },
       "limit": {
-        "image": 619189,
-        "bin": 619568,
-        "diram": 86136
+        "bin": 603568,
+        "diram": 84064,
+        "image": 603187
       },
-      "reference_commit": "1131b18738bfdcd88fd80bf2fde99cd70090230d",
-      "reference_run": 52181263948
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32s3/connectivity-console": {
       "variant": "f4r0",
@@ -869,15 +889,17 @@
         "serial-console"
       ],
       "baseline": {
-        "image": 168843,
-        "bin": 168960,
-        "diram": 48879
+        "bin": 190448,
+        "diram": 53615,
+        "image": 190331
       },
       "limit": {
-        "image": 200355,
-        "bin": 200464,
-        "diram": 54615
-      }
+        "bin": 198640,
+        "diram": 54615,
+        "image": 198523
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32p4/connectivity-console": {
       "variant": "f4r0",
@@ -887,15 +909,17 @@
         "serial-console"
       ],
       "baseline": {
-        "image": 176598,
-        "bin": 176912,
-        "diram": 66568
+        "bin": 204048,
+        "diram": 72694,
+        "image": 203716
       },
       "limit": {
-        "image": 213832,
-        "bin": 214160,
-        "diram": 73694
-      }
+        "bin": 212240,
+        "diram": 73694,
+        "image": 211908
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32s3/ble-native": {
       "variant": "f4r0",
@@ -905,15 +929,17 @@
         "connectivity"
       ],
       "baseline": {
-        "image": 168843,
-        "bin": 168960,
-        "diram": 48879
+        "bin": 391184,
+        "diram": 85655,
+        "image": 391075
       },
       "limit": {
-        "image": 750000,
-        "bin": 750400,
-        "diram": 100000
-      }
+        "bin": 407568,
+        "diram": 87703,
+        "image": 407459
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     },
     "esp32s3/wifi-ble": {
       "variant": "f4r0",
@@ -925,15 +951,42 @@
         "wifi-native"
       ],
       "baseline": {
-        "image": 168843,
-        "bin": 168960,
-        "diram": 48879
+        "bin": 786656,
+        "diram": 107035,
+        "image": 786539
       },
       "limit": {
-        "image": 1040000,
-        "bin": 1040400,
-        "diram": 150000
-      }
+        "bin": 803040,
+        "diram": 109083,
+        "image": 802923
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
+    },
+    "esp32s3/connectivity-full": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "ble-native",
+        "connectivity",
+        "ethernet-spi",
+        "network",
+        "serial-console",
+        "wifi-hotspot",
+        "wifi-native"
+      ],
+      "baseline": {
+        "bin": 751584,
+        "diram": 86539,
+        "image": 751463
+      },
+      "limit": {
+        "bin": 939728,
+        "diram": 122303,
+        "image": 939603
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     }
   },
   "stage2_storage_reference": {

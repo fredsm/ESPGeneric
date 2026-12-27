@@ -71,6 +71,10 @@ int eg_net_priority(unsigned kind);
  * rollback. No attach-time hardware activation or dynamic allocation here. */
 esp_err_t eg_net_attach(eg_network_t *m, unsigned kind, uint32_t generation,
                         esp_netif_t *netif, const eg_net_config_t *config);
+/* Call at the beginning of a matching STOPPING callback, before any native
+ * teardown can fail. Withdraw cached IP/route/readiness without releasing the
+ * registered handle; callbacks from a retained generation cannot restore it. */
+esp_err_t eg_net_quiesce(eg_network_t *m, unsigned kind, uint32_t generation);
 /* Adapter must stop native interface and quiesce/unregister callbacks first,
  * then detach, then destroy handle. Failed detach retains registration. */
 esp_err_t eg_net_detach(eg_network_t *m, unsigned kind, uint32_t generation);

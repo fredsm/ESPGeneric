@@ -21,6 +21,7 @@
     "eg_net_start",
     "eg_net_priority",
     "eg_net_attach",
+    "eg_net_quiesce",
     "eg_net_detach",
     "eg_net_signal",
     "eg_net_pump",

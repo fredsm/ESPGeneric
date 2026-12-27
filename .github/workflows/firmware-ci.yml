@@ -160,6 +160,14 @@ jobs:
             expect: connectivity,network,wifi-native,ble-native
           - target: esp32s3
             variant: f4r0
+            case: connectivity-full
+            mode: generic-configurable
+            preset: minimal
+            drivers: wifi-hotspot,ethernet-spi,ble-native
+            features: serial-console
+            expect: connectivity,network,wifi-native,wifi-hotspot,ethernet-spi,ble-native,serial-console
+          - target: esp32s3
+            variant: f4r0
             case: connectivity-console
             mode: generic-configurable
             preset: minimal
@@ -461,13 +469,13 @@ jobs:
                 grep -Fx "CONFIG_FATFS_API_ENCODING_UTF_8=y" "$out/sdkconfig"
                 grep -Fx "# CONFIG_FATFS_PER_FILE_CACHE is not set" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "network" || "$CASE" == "wifi-native" || "$CASE" == "wifi-hotspot" ]]; then
+              if [[ "$CASE" == "network" || "$CASE" == "wifi-native" || "$CASE" == "wifi-hotspot" || "$CASE" == "connectivity-full" ]]; then
                 grep -Fx "CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF=y" "$out/sdkconfig"
                 grep -Fx "# CONFIG_ESP_NETIF_REPORT_DATA_TRAFFIC is not set" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "wifi-native" || "$CASE" == "wifi-hotspot" ]]; then
+              if [[ "$CASE" == "wifi-native" || "$CASE" == "wifi-hotspot" || "$CASE" == "wifi-ble" || "$CASE" == "wifi-ethernet" || "$CASE" == "connectivity-full" ]]; then
                 grep -Fx "# CONFIG_ESP_WIFI_NVS_ENABLED is not set" "$out/sdkconfig"
-                if [[ "$CASE" == "wifi-hotspot" ]]; then
+                if [[ "$CASE" == "wifi-hotspot" || "$CASE" == "wifi-ethernet" || "$CASE" == "connectivity-full" ]]; then
                   grep -Fx "CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y" "$out/sdkconfig"
                 else
                   grep -Fx "# CONFIG_ESP_WIFI_SOFTAP_SUPPORT is not set" "$out/sdkconfig"
@@ -480,16 +488,16 @@ jobs:
                 grep -Fx "CONFIG_ETH_USE_ESP32_EMAC=y" "$out/sdkconfig"
                 grep -Fx "# CONFIG_ETH_USE_SPI_ETHERNET is not set" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "ethernet-spi" || "$CASE" == "wifi-ethernet" ]]; then
+              if [[ "$CASE" == "ethernet-spi" || "$CASE" == "wifi-ethernet" || "$CASE" == "connectivity-full" ]]; then
                 grep -Fx "CONFIG_ETH_SPI_ETHERNET_W5500=y" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "ble-native" || "$CASE" == "wifi-ble" ]]; then
+              if [[ "$CASE" == "ble-native" || "$CASE" == "wifi-ble" || "$CASE" == "connectivity-full" ]]; then
                 grep -Fx "CONFIG_BT_NIMBLE_ENABLED=y" "$out/sdkconfig"
                 grep -Fx "CONFIG_BT_NIMBLE_ROLE_OBSERVER=y" "$out/sdkconfig"
                 grep -Fx "CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y" "$out/sdkconfig"
                 grep -Fx "# CONFIG_BT_NIMBLE_ROLE_CENTRAL is not set" "$out/sdkconfig"
                 grep -Fx "# CONFIG_BT_NIMBLE_ROLE_PERIPHERAL is not set" "$out/sdkconfig"
-                if [[ "$CASE" == "wifi-ble" ]]; then
+                if [[ "$CASE" == "wifi-ble" || "$CASE" == "connectivity-full" ]]; then
                   grep -Fx "CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y" "$out/sdkconfig"
                 fi
               fi

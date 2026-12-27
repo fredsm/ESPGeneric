@@ -68,7 +68,16 @@ int main(void)
     assert(!eg_ble_status(&b,&s)&&s.operation==EG_BLE_NONE&&!s.operation_error);
     assert(!eg_conn_release(&c,EG_CONN_BLE,2));assert(!eg_conn_release(&c,EG_CONN_BLE,1)&&stops==1&&!caps.ready);
     fail_task=1;assert(eg_conn_request(&c,EG_CONN_BLE,1)==ESP_ERR_NO_MEM&&!c.occupied&&stops==2);
-    fail_task=0;assert(!eg_conn_request(&c,EG_CONN_BLE,1));ble_hs_cfg.sync_cb();assert(!eg_ble_pump(&b,0));
+    fail_task=0;assert(!eg_conn_request(&c,EG_CONN_BLE,1));
+    now+=6000000;assert(eg_ble_pump(&b,0)==ESP_ERR_TIMEOUT&&!c.occupied&&stops==3);
+    assert(!eg_conn_request(&c,EG_CONN_BLE,1));ble_hs_cfg.sync_cb();assert(!eg_ble_pump(&b,0));
+    assert(!eg_ble_scan_begin(&b,1,out,2,100));now+=2000000;
+    assert(eg_ble_pump(&b,0)==ESP_ERR_TIMEOUT&&!b.output&&!scanning);
+    assert(!eg_ble_status(&b,&s)&&s.operation_error==ESP_ERR_TIMEOUT);
+    assert(!eg_ble_scan_begin(&b,1,out,2,100));
+    for(unsigned i=0;i<UINT16_MAX+10u;++i)report(token);
+    assert(!eg_ble_pump(&b,0)&&!eg_ble_status(&b,&s)&&s.seen==UINT16_MAX&&s.dropped==UINT16_MAX);
+    assert(!eg_ble_cancel(&b,1));
     fail_stop=1;ble_hs_cfg.reset_cb(42);assert(eg_ble_pump(&b,0)==ESP_FAIL);
     eg_conn_diag_t d;assert(!eg_conn_diagnostic(&c,EG_CONN_BLE,&d)&&d.occupied&&!d.ready&&d.status.state==EG_CONN_QUARANTINED);
     assert(eg_conn_request(&c,EG_CONN_BLE,1)==ESP_ERR_INVALID_STATE);

@@ -208,6 +208,25 @@ static void refresh_route(eg_network_t *m)
     m->native_default=actual;
 }
 
+esp_err_t eg_net_quiesce(eg_network_t *m, unsigned kind, uint32_t generation)
+{
+    if (!kind_valid(kind) || !generation) return ESP_ERR_INVALID_ARG;
+    if (!mutable(m)) return ESP_ERR_INVALID_STATE;
+    eg_net_slot_t *s=find(m,kind);
+    eg_conn_status_t c;
+    if (!s || s->status.generation!=generation ||
+        eg_conn_status(m->connections,kind,&c) || c.generation!=generation ||
+        c.state!=EG_CONN_STOPPING) return ESP_ERR_INVALID_STATE;
+    bool changed=s->status.state!=EG_NET_DOWN || s->status.error;
+    taskENTER_CRITICAL(&m->lock);
+    s->status=(eg_net_status_t){.generation=generation,.kind=(uint8_t)kind,.mode=s->status.mode};
+    s->dirty=false;s->pending=EG_NET_DOWN;
+    taskEXIT_CRITICAL(&m->lock);
+    refresh_route(m);
+    if(changed)event(m,kind,EG_NET_DOWN,ESP_OK);
+    return ESP_OK;
+}
+
 esp_err_t eg_net_detach(eg_network_t *m, unsigned kind, uint32_t generation)
 {
     if (!kind_valid(kind) || !generation) return ESP_ERR_INVALID_ARG;

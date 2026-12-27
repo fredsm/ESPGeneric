@@ -6,7 +6,7 @@ esp_event_base_t WIFI_EVENT="wifi",IP_EVENT="ip";
 extern esp_event_base_t EG_WIFI_BARRIER;
 static int task;
 static int64_t now;
-static bool inited,started,attached,fail_init,fail_stop,fail_clear,fail_scan_stop,fail_fence;
+static bool inited,started,attached,fail_init,fail_stop,fail_clear,fail_scan_stop,fail_fence,fail_mode;
 static unsigned init_calls,stop_calls,deinit_calls,connect_calls,clear_calls,scan_left,scan_total;
 static unsigned native_mode,storage_mode;
 static esp_netif_t netif;
@@ -92,6 +92,7 @@ esp_err_t esp_wifi_init(const wifi_init_config_t *c){++init_calls;assert(!c->nvs
 esp_err_t esp_wifi_deinit(void){++deinit_calls;if(!inited)return ESP_ERR_WIFI_NOT_INIT;assert(!started);inited=false;scan_left=0;return ESP_OK;}
 esp_err_t esp_wifi_set_storage(int s){storage_mode=s;return ESP_OK;}
 esp_err_t esp_wifi_set_mode(int m){
+if(fail_mode)return ESP_FAIL;
 #if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
 if(started){
     if(native_mode==WIFI_MODE_AP&&m==WIFI_MODE_APSTA)fire(WIFI_EVENT,WIFI_EVENT_STA_START,NULL);
@@ -135,6 +136,14 @@ esp_err_t eg_net_attach(eg_network_t *m,unsigned k,uint32_t gen,esp_netif_t *n,c
 if(k==EG_CONN_AP){assert(n==&apif&&cfg->mode==EG_NET_STATIC&&!ap_attached);ap_attached=true;ap_gen=gen;ap_hint=EG_NET_DOWN;return ESP_OK;}
 #endif
 assert(m&&k==EG_CONN_STA&&n==&netif&&cfg->mode==EG_NET_DHCP&&!attached);attached=true;generation=gen;hint=EG_NET_DOWN;return ESP_OK;}
+esp_err_t eg_net_quiesce(eg_network_t *m,unsigned k,uint32_t gen)
+{
+    eg_conn_status_t c;assert(!eg_conn_status(m->connections,k,&c)&&c.state==EG_CONN_STOPPING&&c.generation==gen);
+#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+    if(k==EG_CONN_AP){assert(ap_attached&&ap_gen==gen);ap_hint=EG_NET_DOWN;ap_dirty=false;return ESP_OK;}
+#endif
+    assert(k==EG_CONN_STA&&generation==gen&&attached);hint=EG_NET_DOWN;hint_dirty=false;return ESP_OK;
+}
 esp_err_t eg_net_detach(eg_network_t *m,unsigned k,uint32_t gen)
 {
 #if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
@@ -151,10 +160,11 @@ esp_err_t eg_net_pump(eg_network_t *m,TickType_t ticks)
 {
     (void)ticks;
 #if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
-    if(ap_attached&&ap_dirty){ap_dirty=false;assert(!eg_conn_report(m->connections,EG_CONN_AP,ap_gen,EG_CONN_READY,ESP_OK));}
+    if(ap_attached&&ap_dirty){ap_dirty=false;if(m->connections->slots[EG_CONN_AP].state!=EG_CONN_QUARANTINED)assert(!eg_conn_report(m->connections,EG_CONN_AP,ap_gen,EG_CONN_READY,ESP_OK));}
 #endif
     if(attached&&hint_dirty){
-        hint_dirty=false;return eg_conn_report(m->connections,EG_CONN_STA,generation,
+        hint_dirty=false;if(m->connections->slots[EG_CONN_STA].state==EG_CONN_QUARANTINED)return ESP_OK;
+        return eg_conn_report(m->connections,EG_CONN_STA,generation,
             hint==EG_NET_IP?EG_CONN_READY:hint==EG_NET_LINK?EG_CONN_LINK_UP:EG_CONN_CONNECTING,ESP_OK);
     }
     return ESP_OK;
@@ -173,7 +183,7 @@ static void setup(eg_wifi_t *w,eg_connectivity_t *c,eg_network_t *n,eg_capabilit
 #ifdef EG_WIFI_HOSTED
     hosted_up=fail_hosted=false;
 #endif
-    inited=started=attached=fail_init=fail_stop=fail_clear=fail_scan_stop=fail_fence=hint_dirty=false;
+    inited=started=attached=fail_init=fail_stop=fail_clear=fail_scan_stop=fail_fence=fail_mode=hint_dirty=false;
     init_calls=stop_calls=deinit_calls=connect_calls=clear_calls=scan_left=scan_total=0;
     assert(eg_capabilities_init(caps,EG_CAP_WIFI,EG_CAP_WIFI,EG_CAP_WIFI|EG_CAP_CONNECTIVITY|EG_CAP_NETWORK));
     const eg_conn_provider_t *p=eg_wifi_provider(w,c,n,caps);
@@ -220,14 +230,40 @@ static void normal(void)
     assert(caps.ready&EG_CAP_WIFI);
 #endif
     eg_wifi_ap_t info;assert(!eg_wifi_ap_info(&w,&info)&&info.rssi==-51);
+    assert(!eg_wifi_disconnect(&w,1)&&!eg_wifi_pump(&w,0)&&w.status.state==EG_WIFI_IDLE);
+    connect(&w);
+    /* ON retains the radio even when its last client lease is released. */
+    assert(!eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_ON));
+    memset(ap,0,sizeof(ap));assert(!eg_wifi_scan_begin(&w,1,ap,1,1000));
+    assert(!eg_conn_release(&c,EG_CONN_STA,1)&&started&&!w.scan_output);
+    assert(!eg_conn_request(&c,EG_CONN_STA,1)&&!eg_wifi_pump(&w,0)&&!ap[0].rssi);
+    assert(!eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_AUTO));
     assert(!eg_conn_request(&c,EG_CONN_STA,2));
     assert(eg_wifi_disconnect(&w,1)==ESP_ERR_INVALID_STATE);
     assert(!eg_wifi_scan_begin(&w,1,ap,1,1000));
-    assert(!eg_conn_release(&c,EG_CONN_STA,1));scan_done();
-    assert(eg_wifi_pump(&w,0)==ESP_ERR_INVALID_STATE&&!w.scan_output&&!scan_left);
+    memset(ap,0,sizeof(ap));
+    assert(!eg_conn_release(&c,EG_CONN_STA,1)&&!w.scan_output&&!scan_left);
+    assert(!eg_conn_request(&c,EG_CONN_STA,1));
+    assert(!eg_wifi_pump(&w,0)&&!ap[0].rssi);
+    /* Completed native scan queued before release must be drained, not copied. */
+    assert(!eg_wifi_scan_begin(&w,1,ap,1,1000));scan_done();
+    assert(!eg_conn_release(&c,EG_CONN_STA,1)&&!w.scan_output&&!scan_left);
+    assert(!eg_conn_request(&c,EG_CONN_STA,1));assert(!eg_wifi_pump(&w,0)&&!ap[0].rssi);
+    /* Native cancellation failure still revokes output; retain existing link. */
+    assert(!eg_wifi_scan_begin(&w,1,ap,1,1000));fail_scan_stop=true;
+    assert(!eg_conn_release(&c,EG_CONN_STA,1)&&!w.scan_output&&w.scan_blocked);
+    assert(w.scan.cleanup_error==ESP_FAIL);
+    assert(!eg_conn_request(&c,EG_CONN_STA,1));
+    assert(eg_wifi_scan_begin(&w,1,ap,1,1000)==ESP_ERR_INVALID_STATE);
+    scan_done();assert(!eg_wifi_pump(&w,0)&&!ap[0].rssi&&!scan_left);
+    assert(!eg_conn_release(&c,EG_CONN_STA,1));
     assert(started&&w.status.state==EG_WIFI_ONLINE);
-    assert(!eg_wifi_disconnect(&w,2)&&!eg_wifi_pump(&w,0)&&w.status.state==EG_WIFI_IDLE);
+    /* A blocked scan deliberately prevents disconnect until clean teardown. */
+    assert(eg_wifi_disconnect(&w,2)==ESP_ERR_INVALID_STATE);
     assert(!eg_conn_release(&c,EG_CONN_STA,2)&&!inited&&!attached&&!caps.ready&&deinit_calls==1);
+    fail_scan_stop=false;assert(!eg_conn_request(&c,EG_CONN_STA,2)&&!eg_wifi_pump(&w,0));
+    assert(!w.scan_blocked);
+    assert(!eg_conn_release(&c,EG_CONN_STA,2)&&!inited&&!attached&&!caps.ready&&deinit_calls==2);
 }
 static void failures(void)
 {
@@ -272,6 +308,20 @@ static void hotspot(void)
     assert(eg_wifi_hotspot_start(&w,1,(const uint8_t*)"test",4,"password",8,1,2)==ESP_ERR_INVALID_STATE);
     assert(!eg_conn_release(&c,EG_CONN_STA,1)&&!started&&!inited&&deinit_calls==1);
 }
+static void shared_mode_fault(void)
+{
+    eg_wifi_t w;eg_connectivity_t c;eg_network_t n;eg_capabilities_t caps;setup(&w,&c,&n,&caps);
+    assert(!eg_conn_set_mode(&c,EG_CONN_AP,EG_CONN_AUTO));
+    assert(!eg_wifi_hotspot_start(&w,1,(const uint8_t*)"test",4,"password",8,1,2));
+    assert(!eg_wifi_pump(&w,0)&&!eg_wifi_pump(&w,0));
+    assert(!eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_AUTO));
+    assert(!eg_conn_request(&c,EG_CONN_STA,1)&&!eg_wifi_pump(&w,0));connect(&w);
+    fail_mode=true;assert(eg_conn_release(&c,EG_CONN_AP,1)==ESP_FAIL);
+    assert(!(caps.ready&EG_CAP_WIFI)&&c.slots[EG_CONN_AP].state==EG_CONN_QUARANTINED);
+    assert(eg_wifi_pump(&w,0)==ESP_FAIL);
+    assert(c.slots[EG_CONN_STA].state==EG_CONN_QUARANTINED&&!c.ready&&!caps.ready);
+    assert(started&&!deinit_calls&&!stop_calls&&eg_conn_shutdown(&c)==ESP_ERR_INVALID_STATE);
+}
 #endif
 #ifdef EG_WIFI_HOSTED
 static void hosted_failures(void)
@@ -292,6 +342,6 @@ int main(void){normal();failures();profiles();
 hosted_failures();
 #endif
 #if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
-hotspot();
+hotspot();shared_mode_fault();
 #endif
 return 0;}

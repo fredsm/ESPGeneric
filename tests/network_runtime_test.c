@@ -54,6 +54,8 @@ static esp_err_t stop(void *ctx)
 {
     adapter_t *a=ctx;
     if (!a->attached) return ESP_OK;
+    esp_err_t revoked=eg_net_quiesce(a->m,a->kind,a->token);
+    if(revoked)return revoked;
     if (a->fail_stop) return ESP_FAIL;
     a->n.up=false;
     esp_err_t err=eg_net_detach(a->m,a->kind,a->token);
@@ -174,4 +176,26 @@ static void configuration_and_failure(void)
     assert(eg_net_start(&m)==ESP_FAIL&&eg_net_start(&m)==ESP_FAIL&&stack_calls==1&&!loop_calls);
     assert(!eg_net_shutdown(&m));
 }
-int main(void){routing_and_bridge();configuration_and_failure();return 0;}
+static void quarantine_route(void)
+{
+    eg_network_t m;eg_connectivity_t c;eg_capabilities_t caps;eg_event_bus_t ev;
+    adapter_t a[4];eg_conn_provider_t p[4];setup(&m,&c,&caps,&ev,a,p);
+    assert(!eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_ON));
+    assert(!eg_conn_set_mode(&c,EG_CONN_ETHERNET,EG_CONN_ON));
+    a[0].n.up=a[1].n.up=true;
+    a[0].n.ip=ip(0xC0A80102,0xFFFFFF00,0xC0A80101);
+    a[1].n.ip=ip(0x0A000002,0xFFFFFF00,0x0A000001);
+    native_default=&a[1].n;signal(&a[0],EG_NET_IP);signal(&a[1],EG_NET_IP);
+    assert(!eg_net_pump(&m,0));route(&m,EG_CONN_ETHERNET,EG_CONN_ETHERNET);
+    assert(eg_net_quiesce(&m,EG_CONN_STA,a[0].token)==ESP_ERR_INVALID_STATE);
+    a[1].fail_stop=true;assert(eg_conn_set_mode(&c,EG_CONN_ETHERNET,EG_CONN_OFF)==ESP_FAIL);
+    /* Before any further pump, fallback is visible; failed native handle stays owned. */
+    assert(status(&m,EG_CONN_ETHERNET).state==EG_NET_DOWN&&a[1].attached);
+    route(&m,EG_CONN_STA,EG_NET_NONE);assert(caps.ready&EG_CAP_NETWORK);
+    signal(&a[1],EG_NET_IP);assert(!eg_net_pump(&m,0));
+    route(&m,EG_CONN_STA,EG_NET_NONE);
+    assert(!eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_OFF));
+    route(&m,EG_NET_NONE,EG_NET_NONE);assert(!caps.ready);
+    assert(eg_conn_shutdown(&c)==ESP_FAIL&&eg_net_shutdown(&m)==ESP_ERR_INVALID_STATE);
+}
+int main(void){routing_and_bridge();configuration_and_failure();quarantine_route();return 0;}

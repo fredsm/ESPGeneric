@@ -40,6 +40,8 @@ esp_err_t esp_event_post(esp_event_base_t b,int32_t id,const void *data,size_t n
 esp_err_t eg_net_start(eg_network_t *m){(void)m;++stack;return ESP_OK;}
 esp_err_t eg_net_attach(eg_network_t *m,unsigned k,uint32_t g,esp_netif_t *n,const eg_net_config_t *c)
 {(void)m;assert(k==EG_CONN_ETHERNET&&g&&n==&netif&&c->mode==EG_NET_DHCP);generation=g;return ESP_OK;}
+esp_err_t eg_net_quiesce(eg_network_t *m,unsigned k,uint32_t g)
+{(void)m;assert(k==EG_CONN_ETHERNET&&g==generation);return ESP_OK;}
 esp_err_t eg_net_detach(eg_network_t *m,unsigned k,uint32_t g)
 {(void)m;assert(k==EG_CONN_ETHERNET&&g==generation&&!netif.up);return ESP_OK;}
 bool eg_net_signal(eg_network_t *m,unsigned k,uint32_t g,eg_net_state_t s)

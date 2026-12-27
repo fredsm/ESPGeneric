@@ -125,10 +125,11 @@ static esp_err_t stop(void *arg)
 {
     eth_t *e=arg;
     esp_err_t err;
-    if(e->uncertain)return e->uncertain;
 #if !EG_ETH_SPI
     (void)eg_capabilities_set_ready(e->network->capabilities,EG_CAP_ETHERNET_MAC,false);
 #endif
+    if(e->attached&&(err=eg_net_quiesce(e->network,EG_CONN_ETHERNET,e->generation)))return err;
+    if(e->uncertain)return e->uncertain;
     if(e->start_attempted){
         err=esp_eth_stop(e->driver);
         if(err && (e->started || err!=ESP_ERR_INVALID_STATE))return err;

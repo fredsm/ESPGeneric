@@ -82,8 +82,9 @@ esp_err_t eg_wifi_connect(eg_wifi_t *w, unsigned owner_id, const uint8_t *ssid, 
                           const char *password, size_t password_len,
                           eg_wifi_security_t security, uint32_t timeout_ms);
 esp_err_t eg_wifi_disconnect(eg_wifi_t *w, unsigned owner_id);
-/* One caller-owned array, valid until completion/cancel/stop; cancel before
- * releasing its lease. The pump also detects a released scan owner. Only IDLE or
+/* One caller-owned array, valid until completion/cancel/stop or lease release.
+ * Synchronous lease release revokes output even if the radio remains active.
+ * Inspect scan cleanup status; uncertain cancellation blocks further scans. Only IDLE or
  * ONLINE radio; no scan while associating or disconnecting. */
 esp_err_t eg_wifi_scan_begin(eg_wifi_t *w, unsigned owner_id, eg_wifi_ap_t *output, size_t capacity,
                              uint32_t timeout_ms);

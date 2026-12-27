@@ -6,6 +6,7 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u eg_net_start"
     "-u eg_net_priority"
     "-u eg_net_attach"
+    "-u eg_net_quiesce"
     "-u eg_net_detach"
     "-u eg_net_signal"
     "-u eg_net_pump"

@@ -10,6 +10,9 @@
 #include "eg_capabilities.h"
 #include "eg_config.h"
 #include "sdkconfig.h"
+#if !defined(CONFIG_PARTITION_TABLE_CUSTOM)
+#error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
+#endif
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
 #include "eg_console.h"
@@ -177,7 +180,7 @@ static void observe(const eg_event_t *event, void *context)
     (void)context;
     if (event->type == EG_EVENT_MANAGER_STATE &&
         (event->detail == EG_MANAGER_FAILED || event->detail == EG_MANAGER_BLOCKED ||
-         event->detail == EG_MANAGER_CLEANUP_FAILED)) {
+         event->detail == EG_MANAGER_CLEANUP_FAILED || event->detail == EG_MANAGER_RETAINED)) {
         const char *name = "unknown";
         for (unsigned i = 0; i < sizeof(managers) / sizeof(managers[0]); ++i)
             if (managers[i].id == event->source) name = managers[i].name;
@@ -287,7 +290,7 @@ void app_main(void)
     const eg_boot_mode_t mode = eg_lifecycle_boot(&lifecycle, eg_config_safe_requested(&config));
     report_runtime();
     if (mode == EG_BOOT_SAFE) {
-        ESP_LOGE(TAG, "Safe boot: peripheral activation suppressed");
+        ESP_LOGE(TAG, "Safe boot: optional activation halted; check manager cleanup states");
     } else {
         ESP_LOGI(TAG, "Boot %s; free heap: %" PRIu32 " bytes; uptime: %" PRIu64 " us",
                  mode == EG_BOOT_NORMAL ? "complete" : "degraded",

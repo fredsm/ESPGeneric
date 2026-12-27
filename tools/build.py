@@ -149,7 +149,7 @@ def check_existing_identity(build, board, composition):
     for path, expected in ((build / "generated/board/selection.json", board),
                            (build / "generated/composition/selection.json", composition)):
         if path.exists():
-            require(read_json(path).get("fingerprint") == expected["fingerprint"],
+            require(read_json(path) == expected,
                     "existing build has a different identity; use native clean/fresh directory")
         elif (build / "sdkconfig").exists():
             raise ProfileError("existing SDK configuration lacks selection identity; use a fresh build directory")

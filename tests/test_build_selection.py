@@ -27,6 +27,28 @@ class BuildSelectionTests(unittest.TestCase):
                 board = resolve_board(self.boards, target=target)
                 self.assertEqual(resolve(self.modules, self.presets, board, mode)["selected"], [])
 
+    def test_all_reference_variants_and_module_combinations(self):
+        fingerprints = set()
+        for definition in self.boards.values():
+            for variant in definition["memory_variants"]:
+                board = resolve_board(self.boards, definition["id"], variant["id"])
+                for mode in ("board-specific", "generic-configurable"):
+                    for preset in ("minimal", "diagnostics"):
+                        for bits in range(8):
+                            features = [name for bit, name in ((1, "diagnostics"), (2, "serial-console"))
+                                        if bits & bit]
+                            drivers = ["diagnostic-loopback"] if bits & 4 else []
+                            result = resolve(self.modules, self.presets, board, mode, preset,
+                                             features, drivers)
+                            expected = set(features + drivers)
+                            if preset == "diagnostics":
+                                expected.update(("diagnostics", "diagnostic-loopback"))
+                            if "diagnostic-loopback" in expected:
+                                expected.add("diagnostics")
+                            self.assertEqual(set(result["selected"]), expected)
+                            self.assertNotIn(result["fingerprint"], fingerprints)
+                            fingerprints.add(result["fingerprint"])
+
     def test_driver_deps(self):
         result = self.select(drivers=["diagnostic-loopback"])
         self.assertEqual(result["selected"], ["diagnostics", "diagnostic-loopback"])

@@ -40,3 +40,5 @@ The [core runtime](core-runtime.md) implements immutable manager descriptors, de
 The [resource and capability foundation](resources-capabilities.md) keeps exclusive ownership in a bounded registry, denies unverified routing, and differentiates silicon support, board declarations, compiled providers and runtime readiness. Inspect native heap pools on demand rather than scheduling memory-monitor tasks.
 
 The [settings and serial console](config-console.md) hold only versioned core runtime flags in an isolated NVS partition. Invalid or unavailable settings request safe boot, and unknown records are not overwritten. Serial management is a build-time opt-in; it blocks on the SDK primary console using the existing main task.
+
+Stage 0 closes with [CI resource gates and physical qualification](stage-0-validation.md). Resource ownership and initialization remain single-owner-task contracts. A failed stop must not tear down dependencies that may still be in use. All public C interfaces have C++ linkage guards. Size growth beyond a measured limit requires an explicit review rather than automatic rebasing.

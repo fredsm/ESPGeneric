@@ -2,6 +2,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define EG_CONSOLE_LINE_SIZE 64
 
 typedef enum {
@@ -25,3 +29,7 @@ typedef void (*eg_console_handler_t)(eg_console_command_t command, void *context
 /* Blocks in the existing main task on the primary SDK console RX driver.
  * Returns on exit/error; installs no task and never changes pin routing. */
 int32_t eg_console_run(eg_console_handler_t handler, void *context);
+
+#ifdef __cplusplus
+}
+#endif

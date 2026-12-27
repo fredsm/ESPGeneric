@@ -104,6 +104,7 @@ jobs:
               python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
               python tools/build.py --profile "$out/build-profile.json" --size | tee "$out/size.txt"
               test -s "$out/artifacts.json"
+              python -m tools.verify_stage0 "$out" --case="$CASE"
               wc -c "$out/espgeneric.bin"
               printf "%s\n" "$out" > build/ci-output-dir.txt
             '
@@ -121,6 +122,7 @@ jobs:
             ${{ steps.build.outputs.dir }}/flasher_args.json
             ${{ steps.build.outputs.dir }}/sdkconfig
             ${{ steps.build.outputs.dir }}/size.txt
+            ${{ steps.build.outputs.dir }}/budget-report.json
             ${{ steps.build.outputs.dir }}/build-profile.json
             ${{ steps.build.outputs.dir }}/artifacts.json
             ${{ steps.build.outputs.dir }}/generated/board/selection.json

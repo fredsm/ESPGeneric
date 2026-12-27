@@ -6,7 +6,7 @@ The same source tree supports separate ESP32-S3 and ESP32-P4 firmware builds. Bo
 
 ## Status
 
-Stage 0S–0U: versioned core settings, isolated NVS persistence and opt-in serial console; static resource ownership, native heap diagnostics and runtime capability masks, with static system identity, dependency-ordered manager lifecycle, bounded synchronous events, native build frontend, reusable profiles, deterministic build outputs and host-resolved board/feature/driver manifests. An optional one-shot diagnostic and software-only loopback driver prove component inclusion; the default minimal build excludes both and the interactive serial console. No optional radios, external peripherals or UI are initialized; generic board routing is intentionally unverified. PlatformIO and Arduino are not required.
+**Stage 0 foundation implemented (0A–0X).** Shared native runtime with board and feature selection, dependency-ordered managers, bounded events, static resource ownership, capability masks, native heap diagnostics, versioned isolated NVS settings and an opt-in local serial console. Default minimal builds exclude optional diagnostics, loopback and console. Generic routing is unverified; no real peripherals or optional radios are initialized. Physical qualification is pending. PlatformIO and Arduino are not required.
 
 ## Build
 
@@ -52,7 +52,7 @@ idf.py -B build/generic-esp32s3/f4r0/diagnostics -DIDF_TARGET=esp32s3 -DESPGENER
 
 The dependency resolver automatically includes the diagnostics feature. Build options also include `ESPGENERIC_PRESET` (`minimal` or `diagnostics`), `ESPGENERIC_FEATURES`, and `ESPGENERIC_EXCLUDE` (comma-separated module IDs). See [firmware composition](docs/build-composition.md).
 
-CI builds both modes and both processors through the frontend with default and representative PSRAM variants, runs host tests, verifies actual component and ELF symbol inclusion/exclusion, and publishes the firmware, reusable profile and checked artifact manifest.
+CI builds both modes and both processors through the frontend with default and representative PSRAM variants, runs host tests, verifies actual component and ELF symbol inclusion/exclusion, verifies actual partition/flash maps and artifact digests, enforces per-variant measured size budgets, and publishes firmware, reusable profiles, artifact manifests and budget reports.
 
 ## Design
 
@@ -63,6 +63,7 @@ CI builds both modes and both processors through the frontend with default and r
 - [Core runtime](docs/core-runtime.md)
 - [Resources and capabilities](docs/resources-capabilities.md)
 - [Core settings and serial console](docs/config-console.md)
-- [Stage 0 implementation roadmap](docs/stage-0.md)
+- [Stage 0 implementation roadmap and closure](docs/stage-0.md)
+- [Stage 0 validation and hardware qualification](docs/stage-0-validation.md)
 
 The current branch is `main`. No license has been selected yet.

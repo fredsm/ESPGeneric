@@ -1,0 +1,77 @@
+"""Stage 0 release gate regressions, without invoking ESP-IDF."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from tools.board_profiles import ROOT, ProfileError, load_registry, read_json
+from tools.build import REQUIRED_ARTIFACTS, report_artifacts, resolve_request
+from tools.build_selection import load_modules, load_presets
+from tools.verify_stage0 import parse_size_report, evaluate_budget, verify_artifacts, verify_flash_args
+
+
+class Stage0VerificationTests(unittest.TestCase):
+    def setUp(self):
+        boards, modules = load_registry(), load_modules()
+        self.request = {"schema_version": 1, "board": "generic-esp32s3", "variant": "f4r0",
+                        "mode": "board-specific", "preset": "minimal",
+                        "features": [], "drivers": [], "exclude": []}
+        self.board, self.selection = resolve_request(boards, modules, load_presets(modules), self.request)
+        self.budgets = read_json(ROOT / "profiles/stage-0-budgets.json")
+
+    def test_size_parser_and_budget(self):
+        text = "│ DIRAM │ 48,879 │ 14.3 │ 292881 │ 341760 │\nTotal image size: 168843 bytes (.bin may be padded larger)\n"
+        actual = parse_size_report(text)
+        actual["bin"] = 168960
+        self.assertTrue(evaluate_budget(self.budgets, self.board, self.selection, "minimal", actual)["passed"])
+        actual["diram"] += 2049
+        self.assertFalse(evaluate_budget(self.budgets, self.board, self.selection, "minimal", actual)["passed"])
+        for invalid in ("", text + text, text.replace("DIRAM", "IRAM")):
+            with self.assertRaises(ProfileError):
+                parse_size_report(invalid)
+        with self.assertRaises(ProfileError):
+            evaluate_budget(self.budgets, self.board, self.selection, "configurable", actual)
+
+    def test_flash_map_guards(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = {"flash_files": {"0x0": "bootloader/bootloader.bin",
+                                    "0x8000": "partition_table/partition-table.bin",
+                                    "0x10000": "espgeneric.bin"},
+                    "flash_settings": {"flash_mode": "dio", "flash_size": "4MB"},
+                    "extra_esptool_args": {"chip": "esp32s3"}}
+            path = root / "flasher_args.json"
+            path.write_text(json.dumps(args))
+            verify_flash_args(root, self.board)
+            args["flash_files"]["0x110000"] = "settings.bin"
+            path.write_text(json.dumps(args))
+            with self.assertRaises(ProfileError):
+                verify_flash_args(root, self.board)
+            args["flash_files"].pop("0x110000")
+            args["extra_esptool_args"]["chip"] = "esp32p4"
+            path.write_text(json.dumps(args))
+            with self.assertRaises(ProfileError):
+                verify_flash_args(root, self.board)
+
+    def test_manifest_digest_and_duplicate_rejection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            for relative in REQUIRED_ARTIFACTS:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if relative == "generated/board/selection.json":
+                    path.write_text(json.dumps(self.board))
+                elif relative == "generated/composition/selection.json":
+                    path.write_text(json.dumps(self.selection))
+                else:
+                    path.write_bytes(b"test")
+            report = report_artifacts(root, self.board, self.selection, self.request)
+            verify_artifacts(root, self.board, self.selection)
+            (root / "espgeneric.bin").write_bytes(b"TEST")
+            with self.assertRaises(ProfileError):
+                verify_artifacts(root, self.board, self.selection)
+            (root / "espgeneric.bin").write_bytes(b"test")
+            report["artifacts"].append(report["artifacts"][0])
+            (root / "artifacts.json").write_text(json.dumps(report))
+            with self.assertRaises(ProfileError):
+                verify_artifacts(root, self.board, self.selection)

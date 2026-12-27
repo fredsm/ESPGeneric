@@ -1,6 +1,10 @@
 #pragma once
 #include "eg_platform.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define EG_CAP_HARDWARE_MASK ((uint32_t)((EG_CAP_PSRAM << 1) - 1u))
 #define EG_CAP_DIAGNOSTICS (UINT32_C(1) << 11)
 #define EG_CAP_DIAGNOSTIC_LOOPBACK (UINT32_C(1) << 12)
@@ -18,3 +22,7 @@ typedef struct {
 bool eg_capabilities_init(eg_capabilities_t *caps, uint32_t silicon,
                           uint32_t board, uint32_t compiled);
 bool eg_capabilities_set_ready(eg_capabilities_t *caps, uint32_t mask, bool ready);
+
+#ifdef __cplusplus
+}
+#endif

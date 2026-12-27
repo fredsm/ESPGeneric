@@ -22,6 +22,12 @@
 
 No peripheral pins are assigned in this baseline. Actual hardware boot, RAM consumption and flash/console configuration require board-specific validation. Board profiles, full feature selection, manager lifecycle and recovery are deliberately deferred.
 
+## 0D–0F acceptance
+
+- Versioned board registry with processor and memory variants, immutable generated board metadata, verified-routing and pin allowlist policy.
+- Processor capabilities derived from native SDK silicon definitions; native radio/PSRAM compatibility checked before configuration.
+- Generic boards deny arbitrary pin assignments until actual routing is verified.
+
 ## 0G–0I acceptance
 
 - Versioned feature, driver and preset definitions; deterministic host dependency closure.
@@ -66,6 +72,12 @@ See [resources and capabilities](resources-capabilities.md). Hardware allocation
 
 See [core settings and console](config-console.md).
 
-## End-of-stage acceptance
+## 0V–0X acceptance
 
-Both processor targets and both build modes; validated board/feature/dependency definitions; isolated reproducible build profiles; minimal core services; serial introspection; host tests and CI; measured hardware baselines and explicit outstanding physical tests.
+- Consolidated host validation covers every declared memory variant and module combination, malformed selection identities, C/C++ interop, failed-stop dependency retention, event-dispatch re-entry, resource conflicts, settings/NVS failures and UART/USB transport contracts.
+- CI validates six native builds, actual components and ELF symbols, partition and flash maps, artifact SHA-256/size integrity, and per-variant linked-image, binary-size and DIRAM limits against the measured 0U reference. Each job publishes a budget report.
+- Physical qualification procedure and result template are documented. Generic profiles are not promoted to verified boards on compilation alone; real boot/flash/console/NVS/heap evidence is still required.
+
+## Stage 0 closure
+
+All 24 engineering checkpoints are implemented. Software acceptance requires the final host suite and six native CI variants to pass. Physical hardware qualification remains explicitly open; no actual device boot, wiring, PSRAM behavior, flash persistence or real runtime memory budget is certified by CI. See [Stage 0 validation and qualification](stage-0-validation.md) for the closure criteria, measured baseline and hardware checklist.

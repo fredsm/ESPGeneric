@@ -2,6 +2,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define EG_CONFIG_SCHEMA 1
 #define EG_CONFIG_WIRE_SIZE 8
 
@@ -31,3 +35,7 @@ bool eg_config_safe_requested(const eg_config_state_t *state);
  * no implicit write, erase, reformat, retry or automatic migration. */
 void eg_config_load(eg_config_state_t *state);
 eg_config_save_result_t eg_config_save(eg_config_state_t *state, eg_config_t value);
+
+#ifdef __cplusplus
+}
+#endif

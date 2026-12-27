@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "sdk": "v5.5.2",
+  "reference_commit": "0a88572988b0f3f85cb76cb6cccc1e17aa4deaf5",
+  "reference_run": 52041870870,
+  "cases": {
+    "esp32s3/minimal": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 177035,
+        "bin": 177152,
+        "diram": 50927
+      }
+    },
+    "esp32p4/minimal": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 184790,
+        "bin": 185104,
+        "diram": 68616
+      }
+    },
+    "esp32s3/configurable": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "diagnostic-loopback",
+        "diagnostics",
+        "serial-console"
+      ],
+      "baseline": {
+        "image": 187619,
+        "bin": 187728,
+        "diram": 53495
+      },
+      "limit": {
+        "image": 195811,
+        "bin": 195920,
+        "diram": 55543
+      }
+    },
+    "esp32p4/configurable": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "diagnostic-loopback",
+        "diagnostics",
+        "serial-console"
+      ],
+      "baseline": {
+        "image": 200520,
+        "bin": 200848,
+        "diram": 72574
+      },
+      "limit": {
+        "image": 208712,
+        "bin": 209040,
+        "diram": 74622
+      }
+    },
+    "esp32s3/preset": {
+      "variant": "f8r8-octal",
+      "mode": "board-specific",
+      "selected": [
+        "diagnostic-loopback",
+        "diagnostics"
+      ],
+      "baseline": {
+        "image": 175127,
+        "bin": 175248,
+        "diram": 51947
+      },
+      "limit": {
+        "image": 183319,
+        "bin": 183440,
+        "diram": 53995
+      }
+    },
+    "esp32p4/preset": {
+      "variant": "f16r16-hex",
+      "mode": "board-specific",
+      "selected": [
+        "diagnostic-loopback",
+        "diagnostics"
+      ],
+      "baseline": {
+        "image": 188990,
+        "bin": 189328,
+        "diram": 75362
+      },
+      "limit": {
+        "image": 197182,
+        "bin": 197520,
+        "diram": 77410
+      }
+    }
+  }
+}

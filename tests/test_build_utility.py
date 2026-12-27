@@ -121,6 +121,18 @@ class BuildUtilityTests(unittest.TestCase):
             with self.assertRaises(ProfileError):
                 check_existing_identity(build, self.board, self.selection)
 
+    def test_identity_rejects_altered_or_malformed_stamp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build = Path(directory)
+            path = build / "generated/board/selection.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(dict(self.board, target="wrong")))
+            with self.assertRaises(ProfileError):
+                check_existing_identity(build, self.board, self.selection)
+            path.write_text("[]")
+            with self.assertRaises(ProfileError):
+                check_existing_identity(build, self.board, self.selection)
+
     def test_cli_validate_without_idf(self):
         with patch("tools.build.native_idf") as native, contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(["--board", "generic-esp32p4", "--driver", "diagnostic-loopback", "--validate"]), 0)

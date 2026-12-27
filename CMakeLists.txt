@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 
+# Guard direct native idf.py builds as well as the Python frontend.
+include("$ENV{IDF_PATH}/tools/cmake/version.cmake")
+if(NOT "${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}.${IDF_VERSION_PATCH}" STREQUAL "5.5.2")
+    message(FATAL_ERROR "ESPGeneric requires ESP-IDF v5.5.2")
+endif()
+
 # Resolve the physical profile before ESP-IDF resolves component dependencies.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(ESPGENERIC_BOARD "" CACHE STRING "Board profile ID")

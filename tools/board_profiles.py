@@ -143,7 +143,7 @@ def generate(selection, output):
     output.mkdir(parents=True, exist_ok=True)
     stamp = output / "selection.json"
     if stamp.exists():
-        require(read_json(stamp).get("fingerprint") == selection["fingerprint"],
+        require(read_json(stamp) == selection,
                 "build directory belongs to another board/memory configuration; use a new -B directory")
     elif (output.parent.parent / "sdkconfig").exists():
         raise ProfileError("existing SDK configuration has no board identity; use a fresh -B directory")

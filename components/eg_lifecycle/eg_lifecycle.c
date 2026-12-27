@@ -19,7 +19,7 @@ bool eg_lifecycle_init(eg_lifecycle_t *r, const eg_manager_t *m,
     uint16_t known = 0, required = 0, enabled = 0;
     for (size_t i = 0; i < count; ++i) {
         const eg_manager_t *d = &m[i];
-        if (d->id >= EG_MANAGER_LIMIT || !d->name ||
+        if (d->id >= EG_MANAGER_LIMIT || !d->name || !d->name[0] ||
             (d->flags & ~(EG_MANAGER_REQUIRED | EG_MANAGER_BOOT)) ||
             (known & EG_MANAGER_BIT(d->id))) return false;
         const uint16_t bit = EG_MANAGER_BIT(d->id);
@@ -43,8 +43,8 @@ bool eg_lifecycle_init(eg_lifecycle_t *r, const eg_manager_t *m,
         if (i == count) return false; /* self-dependency or cycle */
         r->order[n] = (uint8_t)i;
         placed |= EG_MANAGER_BIT(m[i].id);
-        r->states[m[i].id] = EG_MANAGER_IDLE;
     }
+    for (size_t i = 0; i < count; ++i) r->states[m[i].id] = EG_MANAGER_IDLE;
     r->managers = m;
     r->count = (uint8_t)count;
     r->valid = true;
@@ -54,12 +54,30 @@ bool eg_lifecycle_init(eg_lifecycle_t *r, const eg_manager_t *m,
 static bool stop_active(eg_lifecycle_t *r)
 {
     bool ok = true;
+    uint16_t retained = 0;
+    /* Reverse topological traversal propagates the protection mask before
+     * reaching any dependency. Failed cleanup may still be using resources. */
     for (unsigned n = r->count; n > 0; --n) {
         const eg_manager_t *d = &r->managers[r->order[n - 1]];
-        if (r->states[d->id] != EG_MANAGER_ACTIVE) continue;
+        const uint8_t state = r->states[d->id];
+        if (state == EG_MANAGER_CLEANUP_FAILED || state == EG_MANAGER_RETAINED) {
+            retained |= d->dependencies;
+            ok = false;
+            continue;
+        }
+        if (state != EG_MANAGER_ACTIVE) continue;
+        if (retained & EG_MANAGER_BIT(d->id)) {
+            retained |= d->dependencies;
+            transition(r, d->id, EG_MANAGER_RETAINED, 0);
+            ok = false;
+            continue;
+        }
         const int32_t error = d->stop ? d->stop() : 0;
         transition(r, d->id, error ? EG_MANAGER_CLEANUP_FAILED : EG_MANAGER_STOPPED, error);
-        if (error) ok = false;
+        if (error) {
+            retained |= d->dependencies;
+            ok = false;
+        }
     }
     return ok;
 }
@@ -74,7 +92,7 @@ static bool dependencies_active(const eg_lifecycle_t *r, uint16_t deps)
 
 eg_boot_mode_t eg_lifecycle_boot(eg_lifecycle_t *r, bool safe_requested)
 {
-    if (r->busy || r->attempted) return r->mode;
+    if (r->busy || r->attempted || (r->events && r->events->dispatching)) return r->mode;
     r->attempted = true;
     r->busy = true;
     r->mode = safe_requested || !r->valid ? EG_BOOT_SAFE : EG_BOOT_NORMAL;
@@ -127,11 +145,10 @@ done:
 
 bool eg_lifecycle_shutdown(eg_lifecycle_t *r)
 {
-    if (!r->valid || r->busy || !r->attempted) return false;
+    if (!r->valid || r->busy || !r->attempted ||
+        (r->events && r->events->dispatching)) return false;
     r->busy = true;
     bool ok = stop_active(r);
-    for (unsigned id = 0; id < EG_MANAGER_LIMIT; ++id)
-        if (r->states[id] == EG_MANAGER_CLEANUP_FAILED) ok = false;
     if (!ok) r->mode = EG_BOOT_SAFE;
     r->busy = false;
     return ok;

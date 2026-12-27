@@ -31,7 +31,8 @@ eg_config_status_t eg_config_decode(const uint8_t wire[EG_CONFIG_WIRE_SIZE],
 
 bool eg_config_writable(const eg_config_state_t *state)
 {
-    return state->status == EG_CONFIG_LOADED || state->status == EG_CONFIG_DEFAULTS;
+    return eg_config_valid(state->value) &&
+           (state->status == EG_CONFIG_LOADED || state->status == EG_CONFIG_DEFAULTS);
 }
 
 bool eg_config_safe_requested(const eg_config_state_t *state)

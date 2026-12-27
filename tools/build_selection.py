@@ -204,7 +204,7 @@ def generate(selection, out):
     out.mkdir(parents=True, exist_ok=True)
     stamp = out / "selection.json"
     if stamp.exists():
-        require(read_json(stamp).get("fingerprint") == selection["fingerprint"],
+        require(read_json(stamp) == selection,
                 "build directory belongs to another feature configuration; use a new -B directory")
     elif (out.parent.parent / "sdkconfig").exists():
         raise ProfileError("existing SDK configuration has no composition identity; use a fresh -B directory")
@@ -248,11 +248,11 @@ def main():
         selection = resolve(modules, presets, board, args.mode, args.preset,
                             csv(args.features), csv(args.drivers), csv(args.exclude))
         out = args.out
-        for directory, fingerprint in ((out / "board", board["fingerprint"]),
-                                       (out / "composition", selection["fingerprint"])):
+        for directory, expected in ((out / "board", board),
+                                    (out / "composition", selection)):
             stamp = directory / "selection.json"
             if stamp.exists():
-                require(read_json(stamp).get("fingerprint") == fingerprint,
+                require(read_json(stamp) == expected,
                         "build directory identity changed; use a new -B directory")
             elif (out.parent / "sdkconfig").exists():
                 raise ProfileError("existing SDK configuration has no selection identity; use a fresh -B directory")

@@ -129,8 +129,51 @@ static void test_failures(void)
     assert(eg_lifecycle_init(&r, m, 4, NULL));
     assert(eg_lifecycle_boot(&r, false) == EG_BOOT_SAFE);
     assert(r.states[2] == EG_MANAGER_CLEANUP_FAILED && r.errors[2] == -8);
-    assert(trace[5] == 21 && trace[6] == 20 && !eg_lifecycle_shutdown(&r));
+    assert(calls == 5 && r.states[1] == EG_MANAGER_RETAINED && r.states[0] == EG_MANAGER_RETAINED);
+    assert(!eg_lifecycle_shutdown(&r) && calls == 5);
 }
+static void test_shutdown_failure(void)
+{
+    eg_lifecycle_t r;
+    eg_manager_t m[4];
+    for (unsigned i=0; i<4; ++i) m[i]=good[i];
+    m[0].stop = badstop;
+    m[3].flags = EG_MANAGER_BOOT;
+    m[3].stop = stop2;
+    calls = 0;
+    assert(eg_lifecycle_init(&r, m, 4, NULL));
+    assert(eg_lifecycle_boot(&r, false) == EG_BOOT_NORMAL);
+    assert(!eg_lifecycle_shutdown(&r));
+    assert(r.mode == EG_BOOT_SAFE && calls == 6);
+    assert(r.states[3] == EG_MANAGER_STOPPED && r.states[2] == EG_MANAGER_CLEANUP_FAILED);
+    assert(r.states[1] == EG_MANAGER_RETAINED && r.states[0] == EG_MANAGER_RETAINED);
+    assert(!eg_lifecycle_shutdown(&r) && calls == 6);
+}
+
+static void try_lifecycle(const eg_event_t *e, void *ctx)
+{
+    eg_lifecycle_t *r = ctx;
+    (void)e;
+    assert(!eg_lifecycle_shutdown(r));
+    assert(eg_lifecycle_boot(r, false) == r->mode);
+}
+
+static void test_dispatch_guard(void)
+{
+    eg_lifecycle_t r;
+    eg_event_bus_t b;
+    eg_events_init(&b);
+    assert(eg_lifecycle_init(&r, good, 4, &b));
+    assert(eg_events_subscribe(&b, 9, try_lifecycle, &r));
+    calls = 0;
+    assert(eg_events_post(&b, (eg_event_t){9, 0, 0, 0}));
+    assert(eg_events_dispatch(&b, 1) == 1 && calls == 0 && !r.attempted);
+    assert(eg_lifecycle_boot(&r, false) == EG_BOOT_NORMAL && calls == 3);
+    assert(eg_events_post(&b, (eg_event_t){9, 0, 0, 0}));
+    assert(eg_events_dispatch(&b, 1) == 1 && calls == 3);
+    assert(eg_lifecycle_shutdown(&r) && calls == 6);
+}
+
 static void test_invalid(void)
 {
     eg_lifecycle_t r;
@@ -139,6 +182,7 @@ static void test_invalid(void)
     calls = 0;
     m[2].dependencies = EG_MANAGER_BIT(1);
     assert(!eg_lifecycle_init(&r, m, 4, NULL));
+    for (unsigned id = 0; id < EG_MANAGER_LIMIT; ++id) assert(r.states[id] == EG_MANAGER_ABSENT);
     assert(eg_lifecycle_boot(&r, false) == EG_BOOT_SAFE && calls == 0);
     m[2] = good[2];
     m[1].dependencies = EG_MANAGER_BIT(9);
@@ -158,6 +202,8 @@ int main(void)
     test_events();
     test_lifecycle();
     test_failures();
+    test_shutdown_failure();
+    test_dispatch_guard();
     test_invalid();
     puts("Core runtime event and lifecycle tests passed");
     return 0;

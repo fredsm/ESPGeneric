@@ -3,6 +3,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define EG_RESOURCE_LIMIT 32
 #define EG_RESOURCE_OWNER_LIMIT 16
 #define EG_RESOURCE_NO_OWNER UINT8_MAX
@@ -43,3 +47,7 @@ bool eg_resources_release(eg_resources_t *r, uint8_t owner,
                           const eg_resource_key_t *keys, size_t count);
 /* Release only after hardware has been stopped successfully. */
 unsigned eg_resources_release_all(eg_resources_t *r, uint8_t owner);
+
+#ifdef __cplusplus
+}
+#endif

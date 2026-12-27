@@ -35,9 +35,15 @@ def main():
             magic, typ, subtype, offset, size, label, flags = struct.unpack_from("<HBBII16sI", table, start)
             if magic != 0x50AA:
                 break
-            entries[label.rstrip(b"\x00").decode("ascii")] = (typ, subtype, offset, size, flags)
+            name = label.rstrip(b"\x00").decode("ascii")
+            require(name not in entries, "duplicate partition label")
+            entries[name] = (typ, subtype, offset, size, flags)
         require(entries.get("nvs") == (1, 2, 0x9000, 0x6000, 0),
                 "default NVS layout changed")
+        require(entries.get("phy_init") == (1, 1, 0xf000, 0x1000, 0),
+                "PHY layout changed")
+        require(set(entries) == {"nvs", "phy_init", "factory", "eg_config"},
+                "unexpected stage 0 partition layout")
         require(entries.get("factory") == (0, 0, 0x10000, 0x100000, 0),
                 "factory layout changed")
         require(entries.get("eg_config") == (1, 2, 0x110000, 0x3000, 0),

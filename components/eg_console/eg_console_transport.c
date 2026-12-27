@@ -1,6 +1,12 @@
 #include "eg_console.h"
 #include "esp_err.h"
 #include "sdkconfig.h"
+#if defined(CONFIG_ESP_MAIN_TASK_AFFINITY_NO_AFFINITY)
+#error "The local console requires a pinned main task for native interrupt-driver cleanup"
+#endif
+#if !defined(CONFIG_ESP_CONSOLE_UART) && !defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
+#error "serial-console requires a primary UART or USB Serial/JTAG console"
+#endif
 #include "freertos/FreeRTOS.h"
 #if defined(CONFIG_ESP_CONSOLE_UART)
 #include "driver/uart.h"

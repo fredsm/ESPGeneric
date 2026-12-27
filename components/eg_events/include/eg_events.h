@@ -2,6 +2,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define EG_EVENT_CAPACITY 8
 #define EG_EVENT_SUBSCRIBERS 4
 #define EG_EVENT_ANY 0
@@ -37,3 +41,7 @@ bool eg_events_unsubscribe(eg_event_bus_t *bus, uint16_t filter,
                            eg_event_handler_t handler, void *context);
 bool eg_events_post(eg_event_bus_t *bus, eg_event_t event);
 unsigned eg_events_dispatch(eg_event_bus_t *bus, unsigned budget);
+
+#ifdef __cplusplus
+}
+#endif

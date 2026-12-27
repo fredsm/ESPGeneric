@@ -89,6 +89,35 @@
         "type": "string",
         "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
       }
+    },
+    "binding_kinds": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "gpio",
+          "i2c",
+          "spi",
+          "uart"
+        ]
+      }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "binding_kinds"
+        ]
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "driver"
+          }
+        }
+      }
+    }
+  ]
 }

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "gpio",
+  "kind": "driver",
+  "component": "eg_gpio",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "gpio"
+  ],
+  "link_symbols": [
+    "eg_gpio_open",
+    "eg_gpio_close",
+    "eg_gpio_read",
+    "eg_gpio_write"
+  ]
+}

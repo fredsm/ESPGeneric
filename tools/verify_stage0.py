@@ -97,7 +97,7 @@ def evaluate_budget(budgets, board, selection, case, actual):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
-    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset"))
+    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset", "gpio"))
     args = parser.parse_args()
     try:
         build = args.build.resolve()

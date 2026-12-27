@@ -74,6 +74,20 @@ jobs:
             preset: diagnostics
             drivers: ''
             expect: diagnostics,diagnostic-loopback
+          - target: esp32s3
+            variant: f4r0
+            case: gpio
+            mode: generic-configurable
+            preset: minimal
+            drivers: gpio
+            expect: gpio
+          - target: esp32p4
+            variant: f4r0
+            case: gpio
+            mode: generic-configurable
+            preset: minimal
+            drivers: gpio
+            expect: gpio
     steps:
       - uses: actions/checkout@v4
       - name: Build through native ESPGeneric frontend

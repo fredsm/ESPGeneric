@@ -22,6 +22,16 @@ Resource registry and bus managers are declared dependencies. Drivers with possi
 
 Caller-owned handles must be initially zeroed and must not be copied, moved, reinitialized, or used from another task/ISR while bound. Callbacks must not manipulate claims directly or re-enter lifecycle operations. Shared-bus drivers perform actual transfers via their parent bus implementation under a successful begin/end guard; the framework does not configure SDK buses or perform transfers. Callbacks may use the guard during start and stop. A callback must complete its transaction before returning; abandoned transactions quarantine the binding and bus until reboot/recovery. No automatic hardware probing or reset.
 
+## 1G–1I: native logical GPIO driver
+
+- **1G:** Opt-in `gpio` driver component wraps the pinned ESP-IDF GPIO API on S3 and P4. Selecting it compiles and links the callable API without opening any pins. Existing builds omit this module.
+- **1H:** Resolve GPIO by board logical device ID only, acquire its exclusive pin via `eg_driver`, apply board-approved direction and pull configuration, preload the physical initial level before enabling output, and provide synchronous input reads/output writes with active-low conversion. No raw-pin API, runtime direction changes, polling, interrupts, or debouncing.
+- **1I:** Check SDK pin validity, verified v2 routing, matching driver kind and active resource ownership before SDK access. Return native errors, roll back partial initialization, disable pin direction/pulls/interrupts on close and retain claims if cleanup fails. Tests inject SDK failures, check operation order, duplicate claims, invalid direction/identity, stale ownership and generic denial.
+
+The adapter does not guarantee electrical glitch freedom during silicon boot or across special pin multiplexing/hold states. Board profiles must verify actual reset levels, external pulls, straps, flash/PSRAM pins, and peripheral safety before qualification. Closing leaves the pin disabled and floating (external circuitry determines its level); it intentionally does not use the SDK reset helper, which may enable internal pull-up. Output write failure is surfaced without releasing the claim; callers may explicitly retry or close. `gpio_get_level` exposes a digital sample, not a hardware error status or output-latch readback. Capability readiness remains separate from software inclusion.
+
+Compile-only GPIO selection on unverified generic profiles is allowed for explicit development builds, but no logical GPIO can be opened. The two new native matrix cases use the existing minimal measured baseline and its limits as a conservative budget for the selected GPIO API, without changing any existing budget. No actual pin is activated by the generic app or CI; fake SDK C tests verify behavior on both target definitions.
+
 ## Verification
 
 Run `python -m unittest discover -s tests -v` and the existing native CI matrix for ESP32-S3 and ESP32-P4. Synthetic host C tests compile and exercise the same board component with populated and empty tables. Native builds and size checks are separate from testing physical wiring; do not flash synthetic fixtures.

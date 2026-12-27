@@ -109,7 +109,8 @@ class BoardBindingsTests(unittest.TestCase):
         board = select(fixture("esp32s3"))
         with self.assertRaises(ValueError):
             build_selection.resolve(modules, presets, board)
-        modules["fixture-driver"] = dict(modules["diagnostic-loopback"], id="fixture-driver")
+        modules["fixture-driver"] = dict(modules["diagnostic-loopback"], id="fixture-driver",
+                                         binding_kinds=["gpio", "i2c", "spi", "uart"])
         self.assertNotIn("fixture-driver", build_selection.resolve(modules, presets, board)["selected"])
         self.assertIn("fixture-driver", build_selection.resolve(
             modules, presets, board, mode="generic-configurable", drivers=["fixture-driver"])["selected"])

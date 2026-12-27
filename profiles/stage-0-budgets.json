@@ -107,6 +107,40 @@
         "bin": 197520,
         "diram": 77410
       }
+    },
+    "esp32s3/gpio": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gpio"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 177035,
+        "bin": 177152,
+        "diram": 50927
+      }
+    },
+    "esp32p4/gpio": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gpio"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 184790,
+        "bin": 185104,
+        "diram": 68616
+      }
     }
   }
 }

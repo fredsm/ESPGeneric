@@ -27,7 +27,7 @@ def main():
         require(board["fingerprint"] == selection["board_fingerprint"], "board identity mismatch")
         built = set(project["build_components"])
         require({"eg_board", "eg_platform", "eg_system", "eg_lifecycle", "eg_events",
-                 "eg_resources", "eg_memory", "eg_capabilities", "eg_config", "nvs_flash"} <= built,
+                 "eg_resources", "eg_driver", "eg_memory", "eg_capabilities", "eg_config", "nvs_flash"} <= built,
                 "missing core components")
         table = (args.build / "partition_table/partition-table.bin").read_bytes()
         entries = {}

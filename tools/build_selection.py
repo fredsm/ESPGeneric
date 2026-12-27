@@ -18,6 +18,7 @@ COMPONENT = re.compile(r"eg_[a-z][a-z0-9_]{0,62}", re.ASCII)
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}", re.ASCII)
 MODULE_KEYS = {"schema_version", "id", "kind", "component", "targets",
                "modes", "requires", "conflicts", "hardware", "link_symbols"}
+BINDING_KINDS = {"gpio", "i2c", "spi", "uart"}
 PRESET_KEYS = {"schema_version", "id", "features", "drivers"}
 
 
@@ -32,7 +33,8 @@ def valid_member(value, allowed):
 
 
 def validate_module(module, kind, root):
-    exact_keys(module, MODULE_KEYS, "module")
+    exact_keys(module, MODULE_KEYS | ({"binding_kinds"} if isinstance(module, dict) and
+                "binding_kinds" in module else set()), "module")
     require(type(module["schema_version"]) is int and module["schema_version"] == 1,
             "unsupported module schema")
     require(slug(module["id"]), "invalid module id")
@@ -48,6 +50,10 @@ def validate_module(module, kind, root):
     validate_list(module["requires"], slug, "requires")
     validate_list(module["conflicts"], slug, "conflicts")
     validate_list(module["hardware"], lambda x: valid_member(x, HARDWARE), "hardware")
+    if "binding_kinds" in module:
+        require(kind == "driver", "only drivers may declare physical binding kinds")
+        validate_list(module["binding_kinds"], lambda x: valid_member(x, BINDING_KINDS),
+                      "binding kinds", True)
     validate_list(module["link_symbols"],
                   lambda x: isinstance(x, str) and SYMBOL.fullmatch(x), "link symbols")
     require(module["id"] not in module["requires"] + module["conflicts"],
@@ -150,6 +156,8 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
                 f"unknown board device driver: {ident}")
         require(board["target"] in modules[ident]["targets"],
                 f"board device driver {ident} does not support {board['target']}")
+        require(device["kind"] in modules[ident].get("binding_kinds", []),
+                f"board device driver {ident} does not support {device['kind']} bindings")
     mandatory = set(board["required_drivers"])
     for ident in mandatory:
         require(ident in modules and modules[ident]["kind"] == "driver",

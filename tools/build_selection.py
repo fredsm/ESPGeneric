@@ -13,7 +13,7 @@ from tools.board_profiles import (
 )
 
 MODES = {"board-specific", "generic-configurable"}
-HARDWARE = {"native-radio", "verified-routing", "psram"}
+HARDWARE = {"native-radio", "verified-routing", "psram", "companion-radio"}
 COMPONENT = re.compile(r"eg_[a-z][a-z0-9_]{0,62}", re.ASCII)
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}", re.ASCII)
 MODULE_KEYS = {"schema_version", "id", "kind", "component", "targets",
@@ -43,7 +43,8 @@ def validate_module(module, kind, root):
     require(isinstance(name, str) and COMPONENT.fullmatch(name),
             "invalid ESPGeneric component name")
     require(name not in {"eg_board", "eg_platform", "eg_system", "eg_events", "eg_lifecycle", "eg_resources", "eg_driver", "eg_memory", "eg_capabilities", "eg_config"}, "core component cannot be optional")
-    require((root / "components" / name / "CMakeLists.txt").is_file(),
+    require(any((root / folder / name / "CMakeLists.txt").is_file()
+                for folder in ("components", "optional_components")),
             f"missing implementation component: {name}")
     validate_list(module["targets"], lambda x: valid_member(x, TARGETS), "targets", True)
     validate_list(module["modes"], lambda x: valid_member(x, MODES), "modes", True)
@@ -169,6 +170,8 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
     roots = mandatory | explicit | ((set(presets[preset]["features"]) |
                                     set(presets[preset]["drivers"])) - excluded)
     available = set()
+    if board.get("companion"):
+        available.add("companion-radio")
     if board["native_radio"]:
         available.add("native-radio")
     if board["routing_verified"]:

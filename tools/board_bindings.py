@@ -50,6 +50,14 @@ def validate_bindings(board, require, exact_keys, slug):
         require(CONSOLE_PINS[target] <= set(board["reserved_pins"]),
                 "reserve default SDK UART and USB debug GPIOs")
 
+    if "companion" in board:
+        require(verified and target == "esp32p4" and
+                board["companion"] == "esp32c6-sdio-slot1" and
+                {14, 15, 16, 17, 18, 19, 54} <= set(board["reserved_pins"]),
+                "companion requires verified P4 C6 SDIO routing and reserved pins")
+        require(not any(i.get("kind") == "sdmmc" for i in board["interfaces"]),
+                "companion requires exclusive SDMMC controller")
+
     names, pins, controllers, interfaces = set(), set(), set(), {}
     addresses, uart_devices = set(), set()
 

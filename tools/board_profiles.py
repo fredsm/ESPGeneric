@@ -60,7 +60,7 @@ def read_json(path):
 def validate_board(board):
     require(isinstance(board, dict) and type(board.get("schema_version")) is int and
             board["schema_version"] in (1, 2), "unsupported board schema version")
-    exact_keys(board, BOARD_KEYS | ((V2_KEYS | ({"ethernet"} if "ethernet" in board else set())) if board["schema_version"] == 2 else set()), "board")
+    exact_keys(board, BOARD_KEYS | ((V2_KEYS | ({"ethernet", "companion"} & set(board))) if board["schema_version"] == 2 else set()), "board")
     require(slug(board["id"]), "invalid board id")
     require(isinstance(board["name"], str) and 0 < len(board["name"]) <= 80,
             "invalid board name")
@@ -191,6 +191,7 @@ def generate(selection, output):
         f"#define EG_BOARD_ASSIGNABLE_GPIO_MASK UINT64_C(0x{allowed_mask:x})",
         f"#define EG_BOARD_ROUTING_VERIFIED {int(selection['routing_verified'])}",
         f"#define EG_BOARD_NATIVE_RADIO {int(selection['native_radio'])}",
+        f"#define EG_BOARD_HAS_COMPANION {int('companion' in selection)}",
     ] + checks
     cmake = [f'set(EG_RESOLVED_TARGET "{target}")',
              f'set(EG_RESOLVED_BOARD "{board}")',

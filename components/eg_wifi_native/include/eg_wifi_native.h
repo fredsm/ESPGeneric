@@ -4,6 +4,13 @@
 #include "esp_wifi.h"
 #include "sdkconfig.h"
 
+#ifdef EG_WIFI_HOSTED
+#define EG_WIFI_HOTSPOT 0
+#define eg_wifi_provider eg_hosted_wifi_provider
+#else
+#define EG_WIFI_HOTSPOT CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -29,7 +36,7 @@ typedef struct {
 } eg_wifi_status_t;
 typedef struct {
     eg_conn_provider_t provider;
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
     eg_conn_provider_t ap_provider;
     esp_netif_t *ap_netif;
     wifi_config_t *ap_config; /* borrowed only during synchronous activation */
@@ -38,6 +45,10 @@ typedef struct {
     uint32_t ap_generation;
     bool ap_attached, ap_driver, ap_accepting, ap_started, ap_stopped, ap_configuring;
     bool radio_fault;
+#endif
+#ifdef EG_WIFI_HOSTED
+    esp_event_handler_instance_t hosted_handler;
+    bool hosted_attempted, hosted_fault, hosted_stopping;
 #endif
     uint8_t radio_modes;
     const eg_net_config_t *sta_config; /* synchronous profile request only */
@@ -84,7 +95,7 @@ esp_err_t eg_wifi_scan_status(const eg_wifi_t *w, eg_wifi_scan_status_t *out);
 /* On-demand diagnostics, no cached RSSI or background scans. */
 esp_err_t eg_wifi_ap_info(eg_wifi_t *w, eg_wifi_ap_t *out);
 
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
 /* Registration returns the second logical provider; same physical radio. */
 const eg_conn_provider_t *eg_wifi_hotspot_provider(eg_wifi_t *w);
 /* Secure, explicit synchronous activation with an AUTO lease. No credential

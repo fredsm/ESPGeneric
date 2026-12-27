@@ -174,5 +174,6 @@
       "clock": 50,
       "reset": 51
     }
-  }
+  },
+  "companion": "esp32c6-sdio-slot1"
 }

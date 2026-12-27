@@ -108,6 +108,15 @@ const eg_board_device_t *eg_board_find_device(const char *id)
     return NULL;
 }
 
+bool eg_board_has_companion(void)
+{
+#ifdef EG_BOARD_HAS_COMPANION
+    return EG_BOARD_HAS_COMPANION;
+#else
+    return false;
+#endif
+}
+
 const eg_board_ethernet_t *eg_board_ethernet(void)
 {
 #if defined(EG_BOARD_HAS_ETHERNET) && EG_BOARD_HAS_ETHERNET

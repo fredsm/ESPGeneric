@@ -18,7 +18,7 @@
 #if defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
 #include "eg_ethernet.h"
 #endif
-#ifdef EG_BUILD_HAS_WIFI_NATIVE
+#if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
 #include "eg_wifi_native.h"
 #endif
 #ifdef EG_BUILD_HAS_NETWORK
@@ -58,7 +58,7 @@ static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
-#ifdef EG_BUILD_HAS_WIFI_NATIVE
+#if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
 static eg_wifi_t wifi;
 #endif
 #ifdef EG_BUILD_HAS_NETWORK
@@ -230,7 +230,8 @@ static int32_t storage_stop(void)
 static uint8_t connectivity_board_mask(void)
 {
     return eg_conn_native_board_mask(eg_board_declared_capabilities()) |
-        (eg_board_ethernet()?EG_CONN_BIT(EG_CONN_ETHERNET):0);
+        (eg_board_ethernet()?EG_CONN_BIT(EG_CONN_ETHERNET):0) |
+        (eg_board_has_companion()?EG_CONN_BIT(EG_CONN_STA):0);
 }
 static int32_t connectivity_init(void)
 {
@@ -239,7 +240,7 @@ static int32_t connectivity_init(void)
     static eg_conn_provider_t providers[EG_CONN_PROVIDER_LIMIT];
     size_t count=0;
     uint8_t board=connectivity_board_mask();
-#ifdef EG_BUILD_HAS_WIFI_NATIVE
+#if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
     const eg_conn_provider_t *wifi_provider=eg_wifi_provider(&wifi,&connectivity,&network,&capabilities);
     if(!wifi_provider)return ESP_ERR_INVALID_STATE;
     providers[count++]=*wifi_provider;
@@ -258,7 +259,7 @@ static int32_t connectivity_init(void)
     providers[count++]=*eth;
     return eg_conn_init(&connectivity,providers,count,board,&capabilities,&events);
 #else
-#ifdef EG_BUILD_HAS_WIFI_NATIVE
+#if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
     const eg_conn_provider_t *p=eg_wifi_provider(&wifi,&connectivity,&network,&capabilities);
     if(!p)return ESP_ERR_INVALID_STATE;
 #ifdef EG_BUILD_HAS_WIFI_HOTSPOT

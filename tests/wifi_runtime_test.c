@@ -18,7 +18,17 @@ static eg_net_state_t ap_hint;
 #endif
 static eg_net_state_t hint;
 static uint32_t generation;
-static struct {esp_event_base_t base;esp_event_handler_t cb;void *ctx;} handlers[3];
+static struct {esp_event_base_t base;esp_event_handler_t cb;void *ctx;} handlers[4];
+#ifdef EG_WIFI_HOSTED
+#include "esp_hosted.h"
+#include "eg_board.h"
+const char *const ESP_HOSTED_EVENT="hosted";
+static bool hosted_up,fail_hosted;
+bool eg_board_has_companion(void){return true;}
+int esp_hosted_init(void){assert(!hosted_up);hosted_up=true;return ESP_OK;}
+int esp_hosted_connect_to_slave(void){assert(hosted_up);return fail_hosted?ESP_FAIL:ESP_OK;}
+int esp_hosted_deinit(void){assert(hosted_up);hosted_up=false;return ESP_OK;}
+#endif
 static bool hint_dirty;
 static void fire(esp_event_base_t b,int32_t id,void *data)
 {
@@ -30,7 +40,7 @@ static void fire(esp_event_base_t b,int32_t id,void *data)
         if(id==WIFI_EVENT_STA_CONNECTED)netif.up=true;
         if(id==WIFI_EVENT_STA_DISCONNECTED||id==WIFI_EVENT_STA_STOP)netif.up=false;
     }
-    for(unsigned i=0;i<3;++i)if(handlers[i].cb&&handlers[i].base==b)
+    for(unsigned i=0;i<4;++i)if(handlers[i].cb&&handlers[i].base==b)
         handlers[i].cb(handlers[i].ctx,b,id,data);
 }
 TaskHandle_t xTaskGetCurrentTaskHandle(void){return &task;}
@@ -40,7 +50,7 @@ int64_t esp_timer_get_time(void){return now;}
 esp_err_t esp_event_handler_instance_register(esp_event_base_t b,int32_t id,esp_event_handler_t cb,void *ctx,esp_event_handler_instance_t *out)
 {
     (void)id;
-    for(unsigned i=0;i<3;++i)if(!handlers[i].cb){
+    for(unsigned i=0;i<4;++i)if(!handlers[i].cb){
         handlers[i].base=b;handlers[i].cb=cb;handlers[i].ctx=ctx;*out=&handlers[i];return ESP_OK;
     }
     return ESP_ERR_NO_MEM;
@@ -48,7 +58,7 @@ esp_err_t esp_event_handler_instance_register(esp_event_base_t b,int32_t id,esp_
 esp_err_t esp_event_handler_instance_unregister(esp_event_base_t b,int32_t id,esp_event_handler_instance_t instance)
 {
     (void)id;
-    for(unsigned i=0;i<3;++i)if(instance==&handlers[i]&&handlers[i].base==b){
+    for(unsigned i=0;i<4;++i)if(instance==&handlers[i]&&handlers[i].base==b){
         handlers[i].cb=NULL;return ESP_OK;
     }
     return ESP_FAIL;
@@ -160,6 +170,9 @@ static void setup(eg_wifi_t *w,eg_connectivity_t *c,eg_network_t *n,eg_capabilit
 {
     *w=(eg_wifi_t){0};*c=(eg_connectivity_t){0};*n=(eg_network_t){.connections=c};
     memset(handlers,0,sizeof(handlers));netif=(esp_netif_t){0};now=0;
+#ifdef EG_WIFI_HOSTED
+    hosted_up=fail_hosted=false;
+#endif
     inited=started=attached=fail_init=fail_stop=fail_clear=fail_scan_stop=fail_fence=hint_dirty=false;
     init_calls=stop_calls=deinit_calls=connect_calls=clear_calls=scan_left=scan_total=0;
     assert(eg_capabilities_init(caps,EG_CAP_WIFI,EG_CAP_WIFI,EG_CAP_WIFI|EG_CAP_CONNECTIVITY|EG_CAP_NETWORK));
@@ -200,7 +213,12 @@ static void normal(void)
     assert(ap[0].rssi==-45&&!w.scan_output);
     assert(!eg_wifi_scan_begin(&w,1,ap,1,1000));
     assert(!eg_wifi_scan_cancel(&w,1)&&w.scan.state==EG_WIFI_SCAN_FAILED&&!scan_left);
-    connect(&w);assert(caps.ready&EG_CAP_WIFI);
+    connect(&w);
+#ifdef EG_WIFI_HOSTED
+    assert(!(caps.ready&EG_CAP_WIFI)&&hosted_up);
+#else
+    assert(caps.ready&EG_CAP_WIFI);
+#endif
     eg_wifi_ap_t info;assert(!eg_wifi_ap_info(&w,&info)&&info.rssi==-51);
     assert(!eg_conn_request(&c,EG_CONN_STA,2));
     assert(eg_wifi_disconnect(&w,1)==ESP_ERR_INVALID_STATE);
@@ -255,7 +273,24 @@ static void hotspot(void)
     assert(!eg_conn_release(&c,EG_CONN_STA,1)&&!started&&!inited&&deinit_calls==1);
 }
 #endif
+#ifdef EG_WIFI_HOSTED
+static void hosted_failures(void)
+{
+    eg_wifi_t w;eg_connectivity_t c;eg_network_t n;eg_capabilities_t caps;
+    setup(&w,&c,&n,&caps);assert(!hosted_up);activate(&w,&c);
+    connect(&w);fire(ESP_HOSTED_EVENT,ESP_HOSTED_EVENT_TRANSPORT_FAILURE,NULL);
+    assert(eg_wifi_pump(&w,0)!=ESP_OK && w.status.state==EG_WIFI_QUARANTINED);
+    assert(!c.ready && hosted_up);
+    setup(&w,&c,&n,&caps);fail_hosted=true;
+    assert(!eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_AUTO));
+    assert(eg_conn_request(&c,EG_CONN_STA,1)!=ESP_OK);
+    assert(w.status.state==EG_WIFI_QUARANTINED&&init_calls==0);
+}
+#endif
 int main(void){normal();failures();profiles();
+#ifdef EG_WIFI_HOSTED
+hosted_failures();
+#endif
 #if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
 hotspot();
 #endif

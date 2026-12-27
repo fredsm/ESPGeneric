@@ -815,6 +815,47 @@
         "bin": 1037312,
         "diram": 138991
       }
+    },
+    "esp32p4/wifi-hosted": {
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "connectivity",
+        "network",
+        "wifi-hosted"
+      ],
+      "baseline": {
+        "image": 0,
+        "bin": 0,
+        "diram": 0
+      },
+      "limit": {
+        "image": 950000,
+        "bin": 960000,
+        "diram": 150000
+      }
+    },
+    "esp32p4/hosted-ethernet": {
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "connectivity",
+        "ethernet-native",
+        "network",
+        "wifi-hosted"
+      ],
+      "baseline": {
+        "image": 0,
+        "bin": 0,
+        "diram": 0
+      },
+      "limit": {
+        "image": 950000,
+        "bin": 960000,
+        "diram": 150000
+      }
     }
   },
   "stage2_storage_reference": {

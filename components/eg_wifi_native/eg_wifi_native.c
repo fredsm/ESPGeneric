@@ -4,13 +4,24 @@
 #include "sdkconfig.h"
 #include <string.h>
 
-#if !CONFIG_IDF_TARGET_ESP32S3
+#ifdef EG_WIFI_HOSTED
+#include "esp_hosted.h"
+#include "eg_board.h"
+#if !CONFIG_IDF_TARGET_ESP32P4 || CONFIG_ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN || CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE
+#error "Hosted Wi-Fi requires explicit P4 transport activation without automatic restart"
+#endif
+_Static_assert(CONFIG_ESP_HOSTED_HOST_SDIO_SLOT == 1 && CONFIG_ESP_HOSTED_HOST_SDIO_BUS_WIDTH == 4 &&
+    CONFIG_ESP_HOSTED_HOST_SDIO_PIN_CLK == 18 && CONFIG_ESP_HOSTED_HOST_SDIO_PIN_CMD == 19 &&
+    CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D0 == 14 && CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D1 == 15 &&
+    CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D2 == 16 && CONFIG_ESP_HOSTED_HOST_SDIO_PIN_D3 == 17 &&
+    CONFIG_ESP_HOSTED_HOST_RESET_GPIO == 54, "Hosted routing must match reserved board pins");
+#elif !CONFIG_IDF_TARGET_ESP32S3
 #error "Native Wi-Fi station is currently S3 only"
 #endif
-#if CONFIG_ESP_WIFI_NVS_ENABLED
+#if !defined(EG_WIFI_HOSTED) && CONFIG_ESP_WIFI_NVS_ENABLED
 #error "Native Wi-Fi must use volatile SDK configuration"
 #endif
-#if UINTPTR_MAX == UINT32_MAX && !CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if UINTPTR_MAX == UINT32_MAX && !EG_WIFI_HOTSPOT && !defined(EG_WIFI_HOSTED)
 _Static_assert(sizeof(eg_wifi_t) <= 176, "native Wi-Fi context must remain compact");
 #endif
 
@@ -29,7 +40,7 @@ static bool owner(const eg_wifi_t *w)
 static bool mutable(const eg_wifi_t *w)
 {
     return owner(w) && !w->busy && !w->connections->busy &&
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
            !w->radio_fault &&
 #endif
            !(w->connections->events && w->connections->events->dispatching);
@@ -63,17 +74,28 @@ static void handler(void *arg,esp_event_base_t base,int32_t id,void *data)
     eg_net_state_t state=EG_NET_DOWN;
     uint32_t token=0;
     taskENTER_CRITICAL(&w->lock);
+#ifdef EG_WIFI_HOSTED
+    if(base==ESP_HOSTED_EVENT && !w->hosted_stopping &&
+       (id==ESP_HOSTED_EVENT_TRANSPORT_FAILURE || (w->accepting && id==ESP_HOSTED_EVENT_TRANSPORT_DOWN))){
+        w->hosted_fault=true;w->linked=false;wake=true;
+        token=w->generation;notify_net=w->accepting;
+    } else
+#endif
     if (base==EG_WIFI_BARRIER) {
         w->barrier_done=true;wake=true;
     }
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
     else if(base==WIFI_EVENT && w->ap_accepting && (id==WIFI_EVENT_AP_START||id==WIFI_EVENT_AP_STOP)){
         w->ap_started=id==WIFI_EVENT_AP_START;
         w->ap_stopped=id==WIFI_EVENT_AP_STOP;
         wake=true;
     }
 #endif
-    else if (w->accepting) {
+    else if (w->accepting
+#ifdef EG_WIFI_HOSTED
+             && !w->hosted_fault
+#endif
+             ) {
         token=w->generation;
         if (base==WIFI_EVENT) {
             switch(id) {
@@ -190,6 +212,16 @@ static esp_err_t radio_prepare(eg_wifi_t *w)
     if(w->init_attempted)return ESP_OK;
     esp_err_t err=eg_net_start(w->network);
     if(err)return err;
+#ifdef EG_WIFI_HOSTED
+    if(w->hosted_attempted || w->hosted_fault)return ESP_ERR_INVALID_STATE;
+    err=esp_event_handler_instance_register(ESP_HOSTED_EVENT,ESP_EVENT_ANY_ID,handler,w,&w->hosted_handler);
+    if(err)return err;
+    w->hosted_attempted=true;
+    if((err=esp_hosted_init()) || (err=esp_hosted_connect_to_slave())){
+        taskENTER_CRITICAL(&w->lock);w->hosted_fault=true;taskEXIT_CRITICAL(&w->lock);
+        return err;
+    }
+#endif
     wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();
     cfg.nvs_enable=0;
     w->init_attempted=true;
@@ -200,7 +232,7 @@ static esp_err_t radio_enable(eg_wifi_t *w,uint8_t bit)
 {
     uint8_t old=w->radio_modes;
     int mode=bit==RADIO_STA?WIFI_MODE_STA:
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
         WIFI_MODE_AP;
     if(old)mode=WIFI_MODE_APSTA;
 #else
@@ -208,14 +240,14 @@ static esp_err_t radio_enable(eg_wifi_t *w,uint8_t bit)
 #endif
     esp_err_t err=esp_wifi_set_mode(mode);
     if(err){
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
         if(old)w->radio_fault=true;
 #endif
         return err;
     }
     w->radio_modes=old|bit;
     if(old)return ESP_OK;
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
     if(bit==RADIO_AP && (err=esp_wifi_set_config(WIFI_IF_AP,w->ap_config)))return err;
 #endif
     w->start_attempted=true;
@@ -224,7 +256,7 @@ static esp_err_t radio_enable(eg_wifi_t *w,uint8_t bit)
 static esp_err_t radio_disable(eg_wifi_t *w,uint8_t bit)
 {
     esp_err_t err;
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
     if(w->radio_fault)return ESP_ERR_INVALID_STATE;
     if(w->radio_modes & ~bit){
         if(w->radio_modes & bit){
@@ -270,10 +302,14 @@ static esp_err_t radio_disable(eg_wifi_t *w,uint8_t bit)
 }
 static void wifi_ready(eg_wifi_t *w,bool sta)
 {
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
     sta=sta||((w->connections->ready & EG_CONN_BIT(EG_CONN_AP)) && w->ap_accepting);
 #endif
+#ifdef EG_WIFI_HOSTED
+    (void)w;(void)sta; /* P4 never reports native Wi-Fi silicon readiness. */
+#else
     (void)eg_capabilities_set_ready(w->caps,EG_CAP_WIFI,sta);
+#endif
 }
 
 static esp_err_t stop(void *ctx)
@@ -282,11 +318,26 @@ static esp_err_t stop(void *ctx)
     if(!owner(w))return ESP_ERR_INVALID_STATE;
     w->deadline=0;
     wifi_ready(w,false);
+#ifdef EG_WIFI_HOSTED
+    taskENTER_CRITICAL(&w->lock);bool transport_broken=w->hosted_fault;taskEXIT_CRITICAL(&w->lock);
+    if(w->scan.state==EG_WIFI_SCAN_RUNNING && !transport_broken)(void)cancel_scan(w,ESP_ERR_INVALID_STATE);
+#else
     if(w->scan.state==EG_WIFI_SCAN_RUNNING)(void)cancel_scan(w,ESP_ERR_INVALID_STATE);
+#endif
     taskENTER_CRITICAL(&w->lock);w->accepting=false;taskEXIT_CRITICAL(&w->lock);
     /* Cancelled output is no longer borrowed even if native teardown fails. */
     if(w->scan.state==EG_WIFI_SCAN_RUNNING)scan_terminal(w,ESP_ERR_INVALID_STATE,ESP_OK);
+#ifdef EG_WIFI_HOSTED
+    taskENTER_CRITICAL(&w->lock);
+    bool transport_fault=w->hosted_fault;
+    w->hosted_stopping=true;
+    taskEXIT_CRITICAL(&w->lock);
+    esp_err_t err=ESP_ERR_INVALID_STATE;
+    if(transport_fault)goto fail;
+    err=radio_disable(w,RADIO_STA);
+#else
     esp_err_t err=radio_disable(w,RADIO_STA);
+#endif
     if(err)goto fail;
     if(w->attached) {
         err=eg_net_detach(w->network,EG_CONN_STA,w->generation);
@@ -299,11 +350,22 @@ static esp_err_t stop(void *ctx)
         w->driver_attempted=false;
     }
     if(w->netif){esp_netif_destroy(w->netif);w->netif=NULL;}
+#ifdef EG_WIFI_HOSTED
+    if(w->hosted_attempted){
+        if((err=esp_hosted_deinit()))goto fail;
+        w->hosted_attempted=false;
+    }
+    if(w->hosted_handler){
+        if((err=esp_event_handler_instance_unregister(ESP_HOSTED_EVENT,ESP_EVENT_ANY_ID,w->hosted_handler)))goto fail;
+        w->hosted_handler=NULL;
+    }
+    taskENTER_CRITICAL(&w->lock);w->hosted_stopping=false;taskEXIT_CRITICAL(&w->lock);
+#endif
     w->status.state=EG_WIFI_STOPPED;w->status.cleanup_error=ESP_OK;
     w->pending=0;w->linked=false;w->scan_blocked=false;
     return ESP_OK;
 fail:
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
     w->radio_fault=true;
 #endif
     w->status.state=EG_WIFI_QUARANTINED;w->status.cleanup_error=err;
@@ -314,7 +376,7 @@ static esp_err_t start(void *ctx,uint32_t generation)
 {
     eg_wifi_t *w=ctx;
     if(!owner(w) || w->netif || w->barrier_failed
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
         || w->radio_fault
 #endif
        )
@@ -342,7 +404,7 @@ failed:
     w->status.error=err;
     return err; /* central manager invokes stop for partial rollback */
 }
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
 static bool station_admit(void *ctx,uint8_t proposed)
 {
     eg_wifi_t *w=ctx;
@@ -351,7 +413,7 @@ static bool station_admit(void *ctx,uint8_t proposed)
 }
 #endif
 static const eg_conn_ops_t ops={.start=start,.stop=stop
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
     ,.admit=station_admit
 #endif
 };
@@ -359,11 +421,15 @@ static const eg_conn_ops_t ops={.start=start,.stop=stop
 const eg_conn_provider_t *eg_wifi_provider(eg_wifi_t *w,eg_connectivity_t *c,
                                           eg_network_t *n,eg_capabilities_t *caps)
 {
-    if(!w||!c||!n||!caps||w->initialized||!(caps->board&EG_CAP_WIFI)||
-       !(caps->compiled&EG_CAP_WIFI))return NULL;
+    if(!w||!c||!n||!caps||w->initialized)return NULL;
+#ifdef EG_WIFI_HOSTED
+    if(!eg_board_has_companion())return NULL;
+#else
+    if(!(caps->board&EG_CAP_WIFI)||!(caps->compiled&EG_CAP_WIFI))return NULL;
+#endif
     *w=(eg_wifi_t){.provider={.ops=&ops,.context=w,.kind=EG_CONN_STA,
         .coexist=EG_CONN_MASK&~(EG_CONN_BIT(EG_CONN_STA)
-#if !CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if !EG_WIFI_HOTSPOT
             |EG_CONN_BIT(EG_CONN_AP)
 #endif
         )},
@@ -444,7 +510,7 @@ static esp_err_t failure(eg_wifi_t *w,esp_err_t err)
     w->status.error=err;w->deadline=0;
     return eg_conn_report(w->connections,EG_CONN_STA,w->generation,EG_CONN_FAILED,err);
 }
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
 static esp_err_t hotspot_stop(void *ctx)
 {
     eg_wifi_t *w=ctx;
@@ -559,21 +625,27 @@ esp_err_t eg_wifi_pump(eg_wifi_t *w,TickType_t wait)
     if(!owner(w)||w->busy||w->connections->busy||(w->connections->events&&w->connections->events->dispatching))return ESP_ERR_INVALID_STATE;
     TickType_t ticks=remaining(w->deadline,wait);
     ticks=remaining(w->scan_deadline,ticks);
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
     ticks=remaining(w->ap_deadline,ticks);
 #endif
     /* Wi-Fi-only hints also use the owner's existing task notification. */
     esp_err_t err=eg_net_pump(w->network,ticks);
     if(err)return err;
-#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if EG_WIFI_HOTSPOT
     err=hotspot_pump(w);
     if(err)return err;
 #endif
     if(w->status.state==EG_WIFI_STOPPED||w->status.state==EG_WIFI_QUARANTINED)return ESP_OK;
     taskENTER_CRITICAL(&w->lock);
+#ifdef EG_WIFI_HOSTED
+    bool transport_fault=w->hosted_fault;
+#endif
     uint8_t pending=w->pending;w->pending=0;
     uint8_t reason=w->reason;bool scan_ok=w->scan_ok;
     taskEXIT_CRITICAL(&w->lock);
+#ifdef EG_WIFI_HOSTED
+    if(transport_fault)return failure(w,ESP_FAIL);
+#endif
     if(pending&P_STOP)return failure(w,ESP_FAIL);
     if((pending&P_START)&&w->status.state==EG_WIFI_STARTING){
         w->status.state=EG_WIFI_IDLE;w->deadline=0;

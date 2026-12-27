@@ -88,10 +88,15 @@ def main():
         require((net_components <= built) if network else not (net_components & built),
                 "unexpected native IP stack component membership")
         wifi = "wifi-native" in expected
-        require(("esp_wifi" in built) == wifi, "unexpected native Wi-Fi component")
+        hosted = "wifi-hosted" in expected
+        require(("esp_wifi" in built) == (wifi or hosted), "unexpected Wi-Fi component")
+        radio_deps = {"esp_hosted", "esp_wifi_remote"}
+        actual_radio = {n.split("__")[-1] for n in built} & radio_deps
+        require(actual_radio == (radio_deps if hosted else set()),
+                "unexpected companion dependencies")
         ethernet = bool({"ethernet-native", "ethernet-spi"} & expected)
         require(("esp_eth" in built) == ethernet, "unexpected native Ethernet component")
-        require(not built & {"bt", "esp_hosted", "esp_wifi_remote"},
+        require("bt" not in built,
                 "unexpected radio or Ethernet dependency")
         require(("eg_storage_fat" in built) == (flash or removable), "unexpected shared FAT adapter")
         require(("eg_storage_sd_media" in built) == removable, "unexpected shared SD adapter")
@@ -103,7 +108,7 @@ def main():
             if sdmmc:
                 require({"sdmmc", "esp_driver_sdmmc"} <= built, "missing native SDMMC dependencies")
         else:
-            require(not (built & native_storage), "unexpected native storage dependency")
+            require(not (built & (native_storage - ({"sdmmc", "esp_driver_sdmmc", "esp_driver_sdspi"} if hosted else set()))), "unexpected native storage dependency")
         require(("esp_psram" in built) == bool(board["memory"]["psram_mb"]),
                 "unexpected PSRAM component inclusion")
         compiler = Path(project["c_compiler"])
@@ -122,11 +127,11 @@ def main():
                 "unexpected native network symbols")
         wifi_symbols = {"esp_wifi_init", "esp_wifi_start", "esp_wifi_connect", "esp_wifi_scan_start",
                         "esp_wifi_scan_get_ap_record", "esp_wifi_clear_ap_list"}
-        require((wifi_symbols <= symbols) if wifi else not (wifi_symbols & symbols),
+        require((wifi_symbols <= symbols) if wifi or hosted else not (wifi_symbols & symbols),
                 "unexpected Wi-Fi provider symbols")
         hotspot = "wifi-hotspot" in expected
         require(("eg_wifi_hotspot_start" in symbols) == hotspot, "unexpected hotspot adapter")
-        require(("esp_netif_attach_wifi_ap" in symbols) == hotspot, "unexpected native AP adapter")
+        require(hosted or ("esp_netif_attach_wifi_ap" in symbols) == hotspot, "unexpected native AP adapter")
         require(("esp_eth_driver_install" in symbols) == ethernet, "unexpected native Ethernet symbols")
         require(("esp_eth_mac_new_w5500" in symbols) == ("ethernet-spi" in expected), "unexpected W5500 provider")
         require(("esp_eth_mac_new_esp32" in symbols) == ("ethernet-native" in expected), "unexpected EMAC provider")
@@ -142,14 +147,21 @@ def main():
               "sdmmc_host_get_state"}, sdmmc),
         ]
         for group, enabled in native_groups:
+            if hosted and ("sdmmc_host_init" in group or "sdmmc_card_init" in group):
+                if not removable:
+                    require(not symbols & {"eg_sd_media_mount", "eg_sd_media_detach"}, "unexpected SD storage adapter")
+                continue
             require((group <= symbols) if enabled else not (group & symbols),
                     f"unexpected native storage symbols: {sorted(group)}")
-        require(not (symbols & {"esp_vfs_fat_sdmmc_mount", "esp_vfs_fat_sdspi_mount",
-                                "sdmmc_host_deinit", "ff_diskio_register_sdmmc"}),
+        forbidden_sd = {"esp_vfs_fat_sdmmc_mount", "esp_vfs_fat_sdspi_mount", "ff_diskio_register_sdmmc"}
+        if not hosted:
+            forbidden_sd.add("sdmmc_host_deinit")
+        require(not (symbols & forbidden_sd),
                 "unexpected linked VFS, global SDMMC deinit, or SDK SD diskio provider")
         for ident, module in modules.items():
             for symbol in module["link_symbols"]:
-                require((symbol in symbols) == (ident in expected),
+                enabled = ident in expected or (hosted and ident == "wifi-native" and symbol != "eg_wifi_provider")
+                require((symbol in symbols) == enabled,
                         f"unexpected ELF symbol state: {symbol}")
         print(f"Verified {args.mode}: {', '.join(sorted(expected)) or 'no optional components'}")
         return 0

@@ -71,6 +71,7 @@ typedef struct {
     } pins;
 } eg_board_ethernet_t;
 const eg_board_ethernet_t *eg_board_ethernet(void);
+bool eg_board_has_companion(void);
 
 /* Legacy v1 profiles have no logical bindings or controller permission.
  * Empty tables return NULL and count zero; records remain in flash. */

@@ -704,6 +704,9 @@
           }
         }
       ]
+    },
+    "companion": {
+      "const": "esp32c6-sdio-slot1"
     }
   }
 }

@@ -39,10 +39,27 @@ class WifiTests(unittest.TestCase):
             with self.assertRaises(ProfileError):
                 select(modules, presets, s3, mode, drivers=["wifi-hotspot"], excludes=["wifi-native"])
 
+    def test_hosted_selection(self):
+        modules, boards = load_modules(), load_registry()
+        presets = load_presets(modules)
+        ref = resolve(boards, "esp32-p4-function-ev-board-v1-5-2")
+        self.assertEqual(select(modules, presets, ref, drivers=["wifi-hosted"])["selected"],
+                         ["connectivity", "network", "wifi-hosted"])
+        self.assertEqual(set(select(modules, presets, ref,
+                         drivers=["wifi-hosted", "ethernet-native"])["selected"]),
+                         {"connectivity", "network", "wifi-hosted", "ethernet-native"})
+        for target in ("esp32s3", "esp32p4"):
+            with self.assertRaises(ProfileError):
+                select(modules, presets, resolve(boards, target=target), drivers=["wifi-hosted"])
+        with self.assertRaises(ProfileError):
+            select(modules, presets, ref, drivers=["wifi-hosted", "storage-sdmmc"])
+        with self.assertRaises(ProfileError):
+            select(modules, presets, ref, "generic-configurable", drivers=["wifi-hosted"])
+
     def test_wifi_runtime(self):
         cc = shutil.which(os.environ.get("CC", "cc"))
         self.assertIsNotNone(cc)
-        components = ["eg_wifi_native", "eg_connectivity", "eg_capabilities", "eg_events", "eg_network", "eg_platform"]
+        components = ["eg_wifi_native", "eg_connectivity", "eg_capabilities", "eg_events", "eg_network", "eg_platform", "eg_board"]
         includes = ["-I" + str(ROOT / "tests" / p) for p in ("wifi_stubs", "network_stubs", "stubs")]
         includes += ["-I" + str(ROOT / "components" / p / "include") for p in components]
         sources = [ROOT / "tests/wifi_runtime_test.c"] + [
@@ -54,3 +71,7 @@ class WifiTests(unittest.TestCase):
                                 f"-DCONFIG_ESP_WIFI_SOFTAP_SUPPORT={hotspot}",
                                 *includes, *map(str, sources), "-o", str(binary)], check=True)
                 subprocess.run([str(binary)], check=True)
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                            "-DEG_WIFI_HOSTED=1", "-DCONFIG_ESP_WIFI_SOFTAP_SUPPORT=0",
+                            *includes, *map(str, sources), "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True)

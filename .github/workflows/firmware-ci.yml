@@ -366,6 +366,22 @@ jobs:
             preset: minimal
             drivers: wifi-hotspot,ethernet-spi
             expect: connectivity,ethernet-spi,network,wifi-hotspot,wifi-native
+          - target: esp32p4
+            board: esp32-p4-function-ev-board-v1-5-2
+            variant: f16r0
+            case: wifi-hosted
+            mode: board-specific
+            preset: minimal
+            drivers: wifi-hosted
+            expect: connectivity,network,wifi-hosted
+          - target: esp32p4
+            board: esp32-p4-function-ev-board-v1-5-2
+            variant: f16r0
+            case: hosted-ethernet
+            mode: board-specific
+            preset: minimal
+            drivers: wifi-hosted,ethernet-native
+            expect: connectivity,ethernet-native,network,wifi-hosted
     steps:
       - uses: actions/checkout@v4
       - name: Build through native ESPGeneric frontend
@@ -436,6 +452,13 @@ jobs:
               fi
               if [[ "$CASE" == "ethernet-spi" || "$CASE" == "wifi-ethernet" ]]; then
                 grep -Fx "CONFIG_ETH_SPI_ETHERNET_W5500=y" "$out/sdkconfig"
+              fi
+              if [[ "$CASE" == "wifi-hosted" || "$CASE" == "hosted-ethernet" ]]; then
+                grep -Fx "CONFIG_ESP_HOSTED=y" "$out/sdkconfig"
+                grep -Fx "CONFIG_ESP_HOSTED_HOST_SDIO_SLOT=1" "$out/sdkconfig"
+                grep -Fx "CONFIG_ESP_HOSTED_HOST_SDIO_CLK_KHZ=20000" "$out/sdkconfig"
+                grep -Fx "# CONFIG_ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN is not set" "$out/sdkconfig"
+                grep -Fx "# CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE is not set" "$out/sdkconfig"
               fi
               python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
               python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "wifi-hosted",
+  "kind": "driver",
+  "component": "eg_wifi_hosted",
+  "targets": [
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific"
+  ],
+  "requires": [
+    "network"
+  ],
+  "conflicts": [
+    "storage-sdmmc",
+    "wifi-native"
+  ],
+  "hardware": [
+    "companion-radio"
+  ],
+  "link_symbols": [
+    "eg_hosted_wifi_provider"
+  ]
+}

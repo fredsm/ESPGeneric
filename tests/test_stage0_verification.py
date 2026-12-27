@@ -32,6 +32,22 @@ class Stage0VerificationTests(unittest.TestCase):
         with self.assertRaises(ProfileError):
             evaluate_budget(self.budgets, self.board, self.selection, "configurable", actual)
 
+    def test_budget_identity_and_reference_psram(self):
+        actual = {"image": 169000, "bin": 169128, "diram": 48879}
+        wrong = dict(self.board, id="not-the-generic-board")
+        with self.assertRaises(ProfileError):
+            evaluate_budget(self.budgets, wrong, self.selection, "minimal", actual)
+        request = dict(self.request, board="esp32-s3-devkitc-1-v1-1-n16r8",
+                       variant="f16r8-octal")
+        boards, modules = load_registry(), load_modules()
+        board, selection = resolve_request(boards, modules, load_presets(modules), request)
+        self.assertTrue(evaluate_budget(self.budgets, board, selection, "reference-psram", actual)["passed"])
+        with self.assertRaises(ProfileError):
+            evaluate_budget(self.budgets, board, selection, "reference-minimal", actual)
+        with self.assertRaises(ProfileError):
+            evaluate_budget(self.budgets, dict(board, id="generic-esp32s3"),
+                            selection, "reference-psram", actual)
+
     def test_flash_map_guards(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

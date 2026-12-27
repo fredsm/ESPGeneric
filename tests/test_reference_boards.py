@@ -70,14 +70,15 @@ class ReferenceBoardTests(unittest.TestCase):
                         "#define CONFIG_ESP_CONSOLE_UART_DEFAULT 1\n")
                     (out / "esp_err.h").write_text(
                         "#pragma once\ntypedef int esp_err_t;\n#define ESP_OK 0\n"
-                        "#define ESP_ERR_INVALID_STATE 1\n")
+                        "#define ESP_ERR_INVALID_STATE 1\n#define ESP_ERR_INVALID_ARG 2\n"
+                        "#define ESP_ERR_NOT_FOUND 3\n")
                     exe = out / "test"
                     command = ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                                "-I", str(out), "-I", str(out / "composition"), "-I", str(ROOT / "main"),
                                f"-DTEST_BOUND={int(bound)}", f"-DTEST_SELECTED={int(selected)}"]
-                    for c in ("eg_board", "eg_platform", "eg_capabilities"):
+                    for c in ("eg_board", "eg_platform", "eg_capabilities", "eg_resources", "eg_driver"):
                         command += ["-I", str(ROOT / "components" / c / "include")]
-                    for c in ("eg_board", "eg_capabilities"):
+                    for c in ("eg_board", "eg_capabilities", "eg_resources", "eg_driver"):
                         command += [str(ROOT / "components" / c / (c + ".c"))]
                     command += [str(ROOT / "tests/reference_boards_test.c"), "-o", str(exe)]
                     subprocess.run(command, check=True)

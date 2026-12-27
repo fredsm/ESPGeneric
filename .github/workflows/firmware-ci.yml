@@ -141,6 +141,15 @@ jobs:
             expect: ''
           - target: esp32s3
             board: esp32-s3-devkitc-1-v1-1-n16r8
+            variant: f16r8-octal
+            case: reference-psram
+            mode: board-specific
+            preset: minimal
+            drivers: ''
+            features: ''
+            expect: ''
+          - target: esp32s3
+            board: esp32-s3-devkitc-1-v1-1-n16r8
             variant: f16r0
             case: reference-integrated
             mode: board-specific
@@ -194,6 +203,10 @@ jobs:
               fi
               python tools/build.py --profile build/ci-profile.json
               grep -Fx "CONFIG_IDF_TARGET=\"$TARGET\"" "$out/sdkconfig"
+              if [[ "$CASE" == "reference-psram" ]]; then
+                grep -Fx "CONFIG_SPIRAM=y" "$out/sdkconfig"
+                grep -Fx "CONFIG_SPIRAM_MODE_OCT=y" "$out/sdkconfig"
+              fi
               if [[ "$CASE" == "spi" || "$CASE" == "reference-integrated" ]]; then
                 grep -Fx "# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set" "$out/sdkconfig"
               fi

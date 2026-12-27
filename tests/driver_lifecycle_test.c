@@ -221,8 +221,45 @@ static void abandoned_transaction(void)
     assert(eg_driver_start_bus(&bus, &r, 0, "display-bus", &ops, &b) == ESP_OK);
     assert(eg_driver_start_device(&child, &r, 1, "display-one", DEV, &bus, &ops, &c) != ESP_OK);
     assert(child.state == EG_DRIVER_CLEANUP_FAILED && bus.transaction && bus.clients && r.count == 5);
+    assert(c.stops == 0 && child.cleanup_error == ESP_ERR_INVALID_STATE);
     assert(eg_driver_start_device(&other, &r, 2, "display-two", DEV, &bus, &ops, &o) != ESP_OK);
     assert(eg_driver_stop(&bus) != ESP_OK);
+}
+
+/* Common callbacks must not bypass stale ownership, even for transports
+ * which do not yet have their own native SDK checks. */
+static void stale_claims(void)
+{
+    eg_resources_t r;
+    setup(&r);
+    eg_driver_t bus = {0}, child = {0}, other = {0};
+    fake_t b = {.driver=&bus, .resources=&r, .expected=KEY(EG_RESOURCE_SPI, 1)};
+    fake_t c = {.driver=&child, .resources=&r, .expected=KEY(EG_RESOURCE_GPIO, 11)};
+    fake_t o = {.driver=&other, .resources=&r, .expected=KEY(EG_RESOURCE_GPIO, 12)};
+    assert(eg_driver_start_bus(&bus, &r, 0, "display-bus", &ops, &b) == ESP_OK);
+    assert(eg_driver_start_device(&child, &r, 1, "display-one", DEV, &bus, &ops, &c) == ESP_OK);
+    const eg_resource_key_t cs = KEY(EG_RESOURCE_GPIO, 11);
+    assert(eg_resources_release(&r, 1, &cs, 1));
+    assert(eg_resources_claim(&r, 3, &cs, 1));
+    assert(!eg_driver_bus_begin(&child));
+    assert(eg_driver_stop(&child) == ESP_ERR_INVALID_STATE);
+    assert(c.stops == 0 && bus.quarantined && child.state == EG_DRIVER_CLEANUP_FAILED);
+    assert(eg_resources_owner(&r, cs) == 3);
+    assert(eg_driver_stop(&child) == ESP_ERR_INVALID_STATE && c.stops == 0);
+
+    /* Separate scenario: parent claims disappear while a child is live. */
+    setup(&r);
+    bus = (eg_driver_t){0};
+    child = (eg_driver_t){0};
+    assert(eg_driver_start_bus(&bus, &r, 0, "display-bus", &ops, &b) == ESP_OK);
+    assert(eg_driver_start_device(&child, &r, 1, "display-one", DEV, &bus, &ops, &c) == ESP_OK);
+    const eg_resource_key_t pin = KEY(EG_RESOURCE_GPIO, 4);
+    assert(eg_resources_release(&r, 0, &pin, 1));
+    assert(!eg_driver_bus_begin(&child));
+    assert(eg_driver_start_device(&other, &r, 2, "display-two", DEV, &bus, &ops, &o) != ESP_OK);
+    assert(o.starts == 0 && o.stops == 0);
+    assert(eg_driver_stop(&child) == ESP_ERR_INVALID_STATE && c.stops == 0);
+    assert(bus.quarantined && bus.clients && r.count == 4);
 }
 
 static eg_resources_t integration_resources;
@@ -294,6 +331,7 @@ int main(void)
     shared();
     shared_failure();
     abandoned_transaction();
+    stale_claims();
     shutdown_failure();
     denied_policy();
     manager_integration();

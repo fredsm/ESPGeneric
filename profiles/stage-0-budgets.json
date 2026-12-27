@@ -277,9 +277,9 @@
         "diram": 48879
       },
       "limit": {
-        "image": 291723,
-        "bin": 291840,
-        "diram": 61167
+        "image": 253275,
+        "bin": 253392,
+        "diram": 54547
       }
     },
     "esp32p4/reference-minimal": {
@@ -315,9 +315,25 @@
         "diram": 66568
       },
       "limit": {
-        "image": 324054,
-        "bin": 324368,
-        "diram": 82952
+        "image": 283098,
+        "bin": 283408,
+        "diram": 74848
+      }
+    },
+    "esp32s3/reference-psram": {
+      "board": "esp32-s3-devkitc-1-v1-1-n16r8",
+      "variant": "f16r8-octal",
+      "mode": "board-specific",
+      "selected": [],
+      "baseline": {
+        "image": 175127,
+        "bin": 175248,
+        "diram": 51947
+      },
+      "limit": {
+        "image": 183319,
+        "bin": 183440,
+        "diram": 53995
       }
     }
   }

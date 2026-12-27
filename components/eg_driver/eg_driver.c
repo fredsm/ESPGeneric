@@ -69,6 +69,20 @@ static bool binding_keys(const eg_driver_t *d, key_batch_t *batch)
     }
 }
 
+/* Revalidate the complete binding rather than trusting an active handle.
+ * This detects missing or reassigned claims, including common bus pins.
+ * Registry mutation during a live binding remains forbidden. */
+static bool owns(const eg_driver_t *d)
+{
+    key_batch_t batch = {0};
+    if (!d || !d->resources || d->owner >= EG_RESOURCE_OWNER_LIMIT ||
+        !binding_keys(d, &batch)) return false;
+    for (size_t n = 0; n < batch.count; ++n)
+        if (eg_resources_owner(d->resources, batch.keys[n]) != d->owner)
+            return false;
+    return true;
+}
+
 static bool startable(const eg_driver_t *d)
 {
     return d && (d->state == EG_DRIVER_IDLE || d->state == EG_DRIVER_STOPPED ||
@@ -99,7 +113,8 @@ static bool attached(const eg_driver_t *d)
 
 bool eg_driver_bus_begin(eg_driver_t *d)
 {
-    if (!attached(d) || d->bus->quarantined || d->bus->transaction) return false;
+    if (!attached(d) || d->bus->quarantined || d->bus->transaction ||
+        !owns(d) || !owns(d->bus)) return false;
     d->bus->transaction = d->device_index + 1;
     return true;
 }
@@ -139,7 +154,12 @@ static bool release(eg_driver_t *d, const key_batch_t *batch)
 static esp_err_t cleanup(eg_driver_t *d, const key_batch_t *batch, uint8_t final_state)
 {
     d->state = EG_DRIVER_STOPPING;
-    esp_err_t result = d->ops->stop(d->context);
+    /* An abandoned callback transaction may still own native storage.
+     * Never invoke cleanup while that transaction or stale claims make
+     * hardware access unsafe. Retain the remaining claims and quarantine. */
+    esp_err_t result = ESP_ERR_INVALID_STATE;
+    if (!transaction_open(d) && owns(d) && (!d->bus || owns(d->bus)))
+        result = d->ops->stop(d->context);
     if (result == ESP_OK && !release(d, batch)) result = ESP_ERR_INVALID_STATE;
     d->cleanup_error = result;
     if (result != ESP_OK && d->bus) d->bus->quarantined = true;
@@ -202,6 +222,7 @@ esp_err_t eg_driver_start_device(eg_driver_t *d, eg_resources_t *r, uint8_t owne
     if (shared) {
         if (!bus || bus == d || bus->state != EG_DRIVER_ACTIVE || bus->device ||
             bus->resources != r || bus->interface != i || bus->quarantined || bus->transaction ||
+            !owns(bus) ||
             (bus->clients & (UINT32_C(1) << index))) return ESP_ERR_INVALID_STATE;
     } else if (bus) return ESP_ERR_INVALID_ARG;
     eg_driver_t candidate = {.ops=ops, .context=context, .resources=r, .interface=i,

@@ -56,7 +56,9 @@ esp_err_t eg_driver_start_device(eg_driver_t *driver, eg_resources_t *resources,
 /* Stop hardware before releasing exactly this binding's claims. An active
  * bus cannot stop while any client (including failed-cleanup clients) remains.
  * A stopped/failed-cleanly handle may be explicitly restarted. A cleanup-
- * failed handle returns its saved cleanup error without invoking stop again. */
+ * failed handle returns its saved cleanup error without invoking stop again.
+ * Missing/reassigned claims or an abandoned callback transaction suppress
+ * unsafe cleanup callbacks. Manual registry mutation remains prohibited. */
 esp_err_t eg_driver_stop(eg_driver_t *driver);
 
 /* Nonblocking logical transaction guard; no scheduling or SDK bus transfer.

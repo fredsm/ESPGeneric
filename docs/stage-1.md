@@ -70,6 +70,12 @@ Use board driver ID `uart` directly or a selected device driver declaring the UA
 
 See [reference boards](reference-boards.md) for exact schematic sources, routing and qualification limits. CI adds board-specific minimal and explicit all-four-driver + diagnostics builds on both reference boards (F16R0), with board-identity-checked size budgets. The new minimal cases inherit the generic measured reference ceilings; integrated cases initially allow +120 KiB image/bin and +12 KiB linked DIRAM on S3, +144 KiB and +16 KiB on P4. Existing case limits remain unchanged. S3's optional PSRAM variant is host-validated; physical hardware qualification remains pending.
 
+## 1V–1X: consolidated validation and closure
+
+- **1V:** Exercise real board bindings together using host callbacks: all nine approved GPIOs and three controller claims, duplicate rejection, independent buses, reverse teardown and reuse. Strengthen the common driver guard to check complete parent and client ownership before beginning a transaction or attaching a client. Stale claims or an abandoned callback transaction suppress unsafe cleanup callbacks and retain the failure state and any remaining claims. No new persistent state; native transport checks remain in place.
+- **1W:** Keep all previous native build cases, add the S3 N16R8 physical-profile octal PSRAM minimal case, and require explicit board identity for every budget (generic cases are pinned to the corresponding generic board). Tighten the integrated size ceilings using the Stage 1S–1U measured builds plus 8 KiB image/bin and 2 KiB linked DIRAM. No prior generic or minimal ceiling is loosened.
+- **1X:** Record the completed hardware abstraction contract, qualification procedure, measured reference and remaining limitations in [Stage 1 validation](stage-1-validation.md). Physical hardware sign-off is a separate gate, not implied by CI or host simulation.
+
 ## Verification
 
 Run `python -m unittest discover -s tests -v` and the existing native CI matrix for ESP32-S3 and ESP32-P4. Synthetic host C tests compile and exercise the same board component with populated and empty tables. Native builds and size checks are separate from testing physical wiring; do not flash synthetic fixtures.

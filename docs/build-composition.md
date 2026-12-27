@@ -38,3 +38,5 @@ The optional `i2c` transport similarly permits explicit compile/link verificatio
 The optional `spi` transport likewise links only when selected or required as a dependency. Verified SPI bindings may use `spi` directly or a selected device driver declaring `binding_kinds: ["spi"]` and depending on it. Separate SPI-only CI cases check linked symbols, isolation, artifacts and size budgets against the minimal reference. DMA and automatic activation are not included.
 
 The optional `uart` transport likewise links only when selected or required. Use a verified device driver ID `uart`, or a selected device driver declaring `binding_kinds: ["uart"]` and depending on the transport. UART-only matrix builds check linked symbols, isolation, artifacts and size limits; no UART port is automatically opened.
+
+The exact reference profiles introduced in 1S–1U retain empty mandatory driver lists. Both minimal and explicitly integrated GPIO/I2C/SPI/UART + diagnostics board-specific builds are verified by CI. Selecting the optional modules affects compiled capability bits but does not mark hardware ready or activate it.

@@ -1,0 +1,36 @@
+#pragma once
+#include "eg_capabilities.h"
+#include "sdkconfig.h"
+#include "eg_features_generated.h"
+
+/* Only the host-resolved providers are compiled, independent of board
+ * declarations and of runtime readiness. No table or dynamic discovery. */
+static inline uint32_t eg_build_compiled_capabilities(void)
+{
+    uint32_t compiled = 0;
+#if defined(CONFIG_SPIRAM) && CONFIG_SPIRAM
+    compiled |= EG_CAP_PSRAM;
+#endif
+#ifdef EG_BUILD_HAS_GPIO
+    compiled |= EG_CAP_GPIO;
+#endif
+#ifdef EG_BUILD_HAS_I2C
+    compiled |= EG_CAP_I2C;
+#endif
+#ifdef EG_BUILD_HAS_SPI
+    compiled |= EG_CAP_SPI;
+#endif
+#ifdef EG_BUILD_HAS_UART
+    compiled |= EG_CAP_UART;
+#endif
+#ifdef EG_BUILD_HAS_DIAGNOSTICS
+    compiled |= EG_CAP_DIAGNOSTICS;
+#endif
+#ifdef EG_BUILD_HAS_DIAGNOSTIC_LOOPBACK
+    compiled |= EG_CAP_DIAGNOSTIC_LOOPBACK;
+#endif
+#ifdef EG_BUILD_HAS_SERIAL_CONSOLE
+    compiled |= EG_CAP_SERIAL_CONSOLE;
+#endif
+    return compiled;
+}

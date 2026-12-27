@@ -130,12 +130,49 @@ jobs:
             preset: minimal
             drivers: uart
             expect: uart
+          - target: esp32s3
+            board: esp32-s3-devkitc-1-v1-1-n16r8
+            variant: f16r0
+            case: reference-minimal
+            mode: board-specific
+            preset: minimal
+            drivers: ''
+            features: ''
+            expect: ''
+          - target: esp32s3
+            board: esp32-s3-devkitc-1-v1-1-n16r8
+            variant: f16r0
+            case: reference-integrated
+            mode: board-specific
+            preset: minimal
+            drivers: 'gpio,i2c,spi,uart'
+            features: 'diagnostics'
+            expect: 'diagnostics,gpio,i2c,spi,uart'
+          - target: esp32p4
+            board: esp32-p4-function-ev-board-v1-5-2
+            variant: f16r0
+            case: reference-minimal
+            mode: board-specific
+            preset: minimal
+            drivers: ''
+            features: ''
+            expect: ''
+          - target: esp32p4
+            board: esp32-p4-function-ev-board-v1-5-2
+            variant: f16r0
+            case: reference-integrated
+            mode: board-specific
+            preset: minimal
+            drivers: 'gpio,i2c,spi,uart'
+            features: 'diagnostics'
+            expect: 'diagnostics,gpio,i2c,spi,uart'
     steps:
       - uses: actions/checkout@v4
       - name: Build through native ESPGeneric frontend
         id: build
         env:
           TARGET: ${{ matrix.target }}
+          BOARD: ${{ matrix.board }}
           VARIANT: ${{ matrix.variant }}
           CASE: ${{ matrix.case }}
           MODE: ${{ matrix.mode }}
@@ -145,9 +182,9 @@ jobs:
           EXPECT: ${{ matrix.expect }}
         run: |
           docker run --rm -v "$PWD:/project" -w /project \
-            -e TARGET -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e FEATURES -e EXPECT espressif/idf:v5.5.2 bash -c '
+            -e TARGET -e BOARD -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e FEATURES -e EXPECT espressif/idf:v5.5.2 bash -c '
               set -euo pipefail
-              args=(--board "generic-$TARGET" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
+              args=(--board "${BOARD:-generic-$TARGET}" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
               if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
               if [[ -n "$FEATURES" ]]; then args+=(--feature "$FEATURES"); fi
               python tools/build.py "${args[@]}" --validate --save-profile build/ci-profile.json
@@ -157,10 +194,10 @@ jobs:
               fi
               python tools/build.py --profile build/ci-profile.json
               grep -Fx "CONFIG_IDF_TARGET=\"$TARGET\"" "$out/sdkconfig"
-              if [[ "$CASE" == "spi" ]]; then
+              if [[ "$CASE" == "spi" || "$CASE" == "reference-integrated" ]]; then
                 grep -Fx "# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "uart" ]]; then
+              if [[ "$CASE" == "uart" || "$CASE" == "reference-integrated" ]]; then
                 grep -Fx "CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y" "$out/sdkconfig"
                 grep -Fx "CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y" "$out/sdkconfig"
               fi

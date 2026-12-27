@@ -1,0 +1,148 @@
+{
+  "schema_version": 2,
+  "id": "esp32-s3-devkitc-1-v1-1-n16r8",
+  "name": "Espressif ESP32-S3-DevKitC-1 v1.1 N16R8",
+  "target": "esp32s3",
+  "routing_verified": true,
+  "native_radio": true,
+  "reserved_pins": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    7,
+    14,
+    15,
+    16,
+    19,
+    20,
+    21,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48
+  ],
+  "assignable_pins": [
+    4,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    17,
+    18
+  ],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f16r0",
+  "memory_variants": [
+    {
+      "id": "f16r0",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f16r8-octal",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    }
+  ],
+  "identity": {
+    "manufacturer": "Espressif",
+    "model": "ESP32-S3-DevKitC-1-N16R8",
+    "revision": "1.1"
+  },
+  "routing_reference": "https://dl.espressif.com/dl/schematics/SCH_ESP32-S3-DevKitC-1_V1.1_20221130.pdf (sheet 2; N16R8 module per official user guide)",
+  "input_only_pins": [
+    4,
+    13,
+    18
+  ],
+  "interfaces": [
+    {
+      "id": "header-i2c",
+      "kind": "i2c",
+      "instance": 0,
+      "pins": {
+        "sda": 8,
+        "scl": 9
+      },
+      "rate": 100000
+    },
+    {
+      "id": "header-spi",
+      "kind": "spi",
+      "instance": 1,
+      "pins": {
+        "sclk": 12,
+        "mosi": 11,
+        "miso": 13
+      },
+      "rate": 1000000
+    },
+    {
+      "id": "header-uart",
+      "kind": "uart",
+      "instance": 1,
+      "pins": {
+        "tx": 17,
+        "rx": 18
+      },
+      "rate": 115200
+    }
+  ],
+  "devices": [
+    {
+      "id": "header-input",
+      "kind": "gpio",
+      "driver": "gpio",
+      "pin": 4,
+      "direction": "input",
+      "initial": null,
+      "pull": "none",
+      "active_low": false
+    },
+    {
+      "id": "header-spi-slot",
+      "kind": "spi",
+      "driver": "spi",
+      "interface": "header-spi",
+      "cs": 10,
+      "mode": 0,
+      "clock_hz": 1000000,
+      "cs_active_high": false
+    },
+    {
+      "id": "header-uart-slot",
+      "kind": "uart",
+      "driver": "uart",
+      "interface": "header-uart"
+    }
+  ]
+}

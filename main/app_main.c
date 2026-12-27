@@ -14,6 +14,7 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#include "eg_build_capabilities.h"
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
 #include "eg_console.h"
 #include <stdio.h>
@@ -82,27 +83,9 @@ static int32_t resources_init(void)
 
 static int32_t capabilities_init(void)
 {
-    const eg_board_info_t *board = eg_board_info();
-    const uint32_t silicon = eg_platform_info()->capabilities;
-    uint32_t declared = board->native_radio ? silicon & (EG_CAP_WIFI | EG_CAP_BLE) : 0;
-    if (board->configured_psram_mb) declared |= EG_CAP_PSRAM;
-    if (eg_board_controller_mask(EG_BOARD_I2C)) declared |= EG_CAP_I2C;
-    if (eg_board_controller_mask(EG_BOARD_SPI)) declared |= EG_CAP_SPI;
-    if (eg_board_controller_mask(EG_BOARD_UART)) declared |= EG_CAP_UART;
-    uint32_t compiled = 0;
-#if defined(CONFIG_SPIRAM) && CONFIG_SPIRAM
-    compiled |= EG_CAP_PSRAM;
-#endif
-#ifdef EG_BUILD_HAS_DIAGNOSTICS
-    compiled |= EG_CAP_DIAGNOSTICS;
-#endif
-#ifdef EG_BUILD_HAS_DIAGNOSTIC_LOOPBACK
-    compiled |= EG_CAP_DIAGNOSTIC_LOOPBACK;
-#endif
-#ifdef EG_BUILD_HAS_SERIAL_CONSOLE
-    compiled |= EG_CAP_SERIAL_CONSOLE;
-#endif
-    return eg_capabilities_init(&capabilities, silicon, declared, compiled)
+    return eg_capabilities_init(&capabilities, eg_platform_info()->capabilities,
+                                eg_board_declared_capabilities(),
+                                eg_build_compiled_capabilities())
         ? ESP_OK : ESP_ERR_INVALID_STATE;
 }
 
@@ -283,7 +266,7 @@ static void console_command(eg_console_command_t command, void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 1A-1R; target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 1A-1U; target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

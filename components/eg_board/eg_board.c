@@ -105,3 +105,34 @@ const eg_board_device_t *eg_board_find_device(const char *id)
             if (strcmp(entries[i].id, id) == 0) return &entries[i];
     return NULL;
 }
+
+uint32_t eg_board_declared_capabilities(void)
+{
+    uint32_t declared = 0;
+#if EG_BOARD_NATIVE_RADIO
+    declared |= eg_platform_info()->capabilities & (EG_CAP_WIFI | EG_CAP_BLE);
+#endif
+#if EG_BOARD_PSRAM_MB
+    declared |= EG_CAP_PSRAM;
+#endif
+#if EG_BOARD_ROUTING_VERIFIED
+#if EG_BOARD_I2C_MASK
+    declared |= EG_CAP_I2C;
+#endif
+#if EG_BOARD_SPI_MASK
+    declared |= EG_CAP_SPI;
+#endif
+#if EG_BOARD_UART_MASK
+    declared |= EG_CAP_UART;
+#endif
+#if EG_BOARD_DEVICE_COUNT
+    for (size_t i = 0; i < EG_BOARD_DEVICE_COUNT; ++i) {
+        if (board_devices[i].kind == EG_BOARD_GPIO) {
+            declared |= EG_CAP_GPIO;
+            break;
+        }
+    }
+#endif
+#endif
+    return declared;
+}

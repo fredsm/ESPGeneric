@@ -62,6 +62,14 @@ The SDK allocates its required RX ring, FIFO scratch storage, interrupt and sync
 
 Use board driver ID `uart` directly or a selected device driver declaring the UART binding kind and depending on this transport. Generic profiles cannot open any UART. CI adds SPI-independent UART-only linked selections and host native-contract tests on both SoCs. UART-only budget: +32 KiB S3 / +40 KiB P4 image/bin (P4 native SDK measured 213,998 bytes before ring-buffer placement optimization), and +4 KiB linked DIRAM versus measured minimal reference, with all pre-existing case limits preserved.
 
+## 1S–1U: schematic-reviewed board integration
+
+- **1S:** Register the exact Espressif ESP32-S3-DevKitC-1 v1.1 N16R8 reference profile. Allow only a conservative documented header subset, reserve all other GPIOs, and leave the addressable RGB LED, buttons, USB, radio and unrelated peripherals untouched. Header SPI/UART slots are proposed wiring contracts, not fitted devices; no I2C address is invented for a bare board.
+- **1T:** Register the exact Espressif ESP32-P4-Function-EV-Board v1.5.2 profile. Declare reviewed header GPIO/ SPI/UART routing and the shared I2C control connection to the fitted ES8311 (0x18); no codec or other hardware activation. Protect console, boot straps, JTAG, display/accessory lines, SD, Ethernet, C6 and other unused GPIOs. No compatible PSRAM capacity is assumed. Both defaults configure 16 MiB flash with PSRAM disabled, and S3 also has an explicit N16R8 PSRAM variant.
+- **1U:** Derive board capability bits from verified declarations and compiled provider bits from selected module flags, including new GPIO hardware bit 14 without renumbering existing bits. Existing 16-byte registry retains separate silicon, board, compiled and ready masks. Optional diagnostics enumerate declared binding IDs, controller indices/rates and device driver IDs without accessing hardware. No automatic transport activation or inferred readiness. Real-profile host tests exercise both selected/unselected and generic/verified combinations.
+
+See [reference boards](reference-boards.md) for exact schematic sources, routing and qualification limits. CI adds board-specific minimal and explicit all-four-driver + diagnostics builds on both reference boards (F16R0), with board-identity-checked size budgets. The new minimal cases inherit the generic measured reference ceilings; integrated cases initially allow +120 KiB image/bin and +12 KiB linked DIRAM on S3, +144 KiB and +16 KiB on P4. Existing case limits remain unchanged. S3's optional PSRAM variant is host-validated; physical hardware qualification remains pending.
+
 ## Verification
 
 Run `python -m unittest discover -s tests -v` and the existing native CI matrix for ESP32-S3 and ESP32-P4. Synthetic host C tests compile and exercise the same board component with populated and empty tables. Native builds and size checks are separate from testing physical wiring; do not flash synthetic fixtures.

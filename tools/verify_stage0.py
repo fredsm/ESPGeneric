@@ -78,6 +78,8 @@ def evaluate_budget(budgets, board, selection, case, actual):
     key = f"{board['target']}/{case}"
     entry = budgets["cases"].get(key)
     require(entry is not None, f"missing explicit size budget: {key}")
+    if "board" in entry:
+        require(entry["board"] == board["id"], "budget does not match board identity")
     require(entry["variant"] == board["memory"]["id"] and entry["mode"] == selection["mode"] and
             entry["selected"] == sorted(selection["selected"]), "budget does not match composition")
     require(set(actual) == METRICS and set(entry["baseline"]) == METRICS and
@@ -97,7 +99,7 @@ def evaluate_budget(budgets, board, selection, case, actual):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
-    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset", "gpio", "i2c", "spi", "uart"))
+    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset", "gpio", "i2c", "spi", "uart", "reference-minimal", "reference-integrated"))
     args = parser.parse_args()
     try:
         build = args.build.resolve()

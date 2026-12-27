@@ -12,7 +12,8 @@ typedef enum {
     EG_CAP_MIPI_DSI = 1u << 4, EG_CAP_MIPI_CSI = 1u << 5,
     EG_CAP_SPI = 1u << 6, EG_CAP_I2C = 1u << 7,
     EG_CAP_UART = 1u << 8, EG_CAP_SDMMC = 1u << 9,
-    EG_CAP_PSRAM = 1u << 10
+    EG_CAP_PSRAM = 1u << 10,
+    EG_CAP_GPIO = 1u << 14 /* preserve existing software bits 11–13 */
 } eg_platform_capability_t;
 
 typedef struct {

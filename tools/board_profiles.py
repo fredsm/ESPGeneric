@@ -179,6 +179,7 @@ def generate(selection, output):
     else:
         checks += ["#ifdef CONFIG_SPIRAM", '#error "PSRAM must be disabled for this memory variant"', "#endif"]
     if selection["schema_version"] == 2 and selection["routing_verified"]:
+        sdk += ["CONFIG_ESP_CONSOLE_UART_DEFAULT=y"]
         checks += ["#if !defined(CONFIG_ESP_CONSOLE_UART_DEFAULT)",
                    '#error "Verified v2 routing currently requires the default SDK UART console"', "#endif"]
     header = [

@@ -1,0 +1,158 @@
+{
+  "schema_version": 2,
+  "id": "esp32-p4-function-ev-board-v1-5-2",
+  "name": "Espressif ESP32-P4-Function-EV-Board v1.5.2",
+  "target": "esp32p4",
+  "routing_verified": true,
+  "native_radio": false,
+  "reserved_pins": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54
+  ],
+  "assignable_pins": [
+    6,
+    7,
+    8,
+    20,
+    21,
+    22,
+    23,
+    32,
+    33
+  ],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f16r0",
+  "memory_variants": [
+    {
+      "id": "f16r0",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    }
+  ],
+  "identity": {
+    "manufacturer": "Espressif",
+    "model": "ESP32-P4-Function-EV-Board",
+    "revision": "1.5.2"
+  },
+  "routing_reference": "https://dl.espressif.com/dl/schematics/esp32-p4-function-ev-board-schematics_v1.52.pdf (sheets 2-4; ES8311 CE=0, 7-bit 0x18)",
+  "input_only_pins": [
+    6,
+    22,
+    33
+  ],
+  "interfaces": [
+    {
+      "id": "board-i2c",
+      "kind": "i2c",
+      "instance": 0,
+      "pins": {
+        "sda": 7,
+        "scl": 8
+      },
+      "rate": 100000
+    },
+    {
+      "id": "header-spi",
+      "kind": "spi",
+      "instance": 1,
+      "pins": {
+        "sclk": 20,
+        "mosi": 21,
+        "miso": 22
+      },
+      "rate": 1000000
+    },
+    {
+      "id": "header-uart",
+      "kind": "uart",
+      "instance": 2,
+      "pins": {
+        "tx": 32,
+        "rx": 33
+      },
+      "rate": 115200
+    }
+  ],
+  "devices": [
+    {
+      "id": "header-input",
+      "kind": "gpio",
+      "driver": "gpio",
+      "pin": 6,
+      "direction": "input",
+      "initial": null,
+      "pull": "none",
+      "active_low": false
+    },
+    {
+      "id": "audio-codec-control",
+      "kind": "i2c",
+      "driver": "i2c",
+      "interface": "board-i2c",
+      "address": 24
+    },
+    {
+      "id": "header-spi-slot",
+      "kind": "spi",
+      "driver": "spi",
+      "interface": "header-spi",
+      "cs": 23,
+      "mode": 0,
+      "clock_hz": 1000000,
+      "cs_active_high": false
+    },
+    {
+      "id": "header-uart-slot",
+      "kind": "uart",
+      "driver": "uart",
+      "interface": "header-uart"
+    }
+  ]
+}

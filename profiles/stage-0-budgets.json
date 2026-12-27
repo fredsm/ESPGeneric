@@ -243,6 +243,82 @@
         "bin": 217872,
         "diram": 70664
       }
+    },
+    "esp32s3/reference-minimal": {
+      "board": "esp32-s3-devkitc-1-v1-1-n16r8",
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 177035,
+        "bin": 177152,
+        "diram": 50927
+      }
+    },
+    "esp32s3/reference-integrated": {
+      "board": "esp32-s3-devkitc-1-v1-1-n16r8",
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "diagnostics",
+        "gpio",
+        "i2c",
+        "spi",
+        "uart"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 291723,
+        "bin": 291840,
+        "diram": 61167
+      }
+    },
+    "esp32p4/reference-minimal": {
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 184790,
+        "bin": 185104,
+        "diram": 68616
+      }
+    },
+    "esp32p4/reference-integrated": {
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "diagnostics",
+        "gpio",
+        "i2c",
+        "spi",
+        "uart"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 324054,
+        "bin": 324368,
+        "diram": 82952
+      }
     }
   }
 }

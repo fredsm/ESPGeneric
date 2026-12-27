@@ -5,7 +5,7 @@
 extern "C" {
 #endif
 
-#define EG_CAP_HARDWARE_MASK ((uint32_t)((EG_CAP_PSRAM << 1) - 1u))
+#define EG_CAP_HARDWARE_MASK ((uint32_t)(((EG_CAP_PSRAM << 1) - 1u) | EG_CAP_GPIO))
 #define EG_CAP_DIAGNOSTICS (UINT32_C(1) << 11)
 #define EG_CAP_DIAGNOSTIC_LOOPBACK (UINT32_C(1) << 12)
 #define EG_CAP_SERIAL_CONSOLE (UINT32_C(1) << 13)

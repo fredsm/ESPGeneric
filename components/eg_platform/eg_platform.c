@@ -15,7 +15,7 @@ static const eg_platform_info_t info = {
     .target = CONFIG_IDF_TARGET,
     .architecture = EG_ARCHITECTURE,
     .silicon_gpio_mask = SOC_GPIO_VALID_GPIO_MASK,
-    .capabilities = 0u
+    .capabilities = EG_CAP_GPIO
 #if defined(SOC_WIFI_SUPPORTED) && SOC_WIFI_SUPPORTED
         | EG_CAP_WIFI
 #endif

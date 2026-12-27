@@ -66,6 +66,8 @@ const eg_board_interface_t *eg_board_find_interface(const char *id);
 const eg_board_device_t *eg_board_find_device(const char *id);
 uint16_t eg_board_controller_mask(eg_board_kind_t kind);
 bool eg_board_gpio_output_assignable(unsigned gpio);
+/* Declared/configured hardware only; never implies compiled or ready. */
+uint32_t eg_board_declared_capabilities(void);
 
 #ifdef __cplusplus
 }

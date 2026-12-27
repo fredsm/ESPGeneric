@@ -50,14 +50,16 @@ jobs:
             mode: generic-configurable
             preset: minimal
             drivers: diagnostic-loopback
-            expect: diagnostics,diagnostic-loopback
+            features: serial-console
+            expect: diagnostics,diagnostic-loopback,serial-console
           - target: esp32p4
             variant: f4r0
             case: configurable
             mode: generic-configurable
             preset: minimal
             drivers: diagnostic-loopback
-            expect: diagnostics,diagnostic-loopback
+            features: serial-console
+            expect: diagnostics,diagnostic-loopback,serial-console
           - target: esp32s3
             variant: f8r8-octal
             case: preset
@@ -83,13 +85,15 @@ jobs:
           MODE: ${{ matrix.mode }}
           PRESET: ${{ matrix.preset }}
           DRIVERS: ${{ matrix.drivers }}
+          FEATURES: ${{ matrix.features }}
           EXPECT: ${{ matrix.expect }}
         run: |
           docker run --rm -v "$PWD:/project" -w /project \
-            -e TARGET -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e EXPECT espressif/idf:v5.5.2 bash -c '
+            -e TARGET -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e FEATURES -e EXPECT espressif/idf:v5.5.2 bash -c '
               set -euo pipefail
               args=(--board "generic-$TARGET" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
               if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
+              if [[ -n "$FEATURES" ]]; then args+=(--feature "$FEATURES"); fi
               python tools/build.py "${args[@]}" --validate --save-profile build/ci-profile.json
               out=$(python tools/build.py --profile build/ci-profile.json --print-build-dir)
               if [[ "$CASE" == "minimal" ]]; then

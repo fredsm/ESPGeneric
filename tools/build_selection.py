@@ -40,7 +40,7 @@ def validate_module(module, kind, root):
     name = module["component"]
     require(isinstance(name, str) and COMPONENT.fullmatch(name),
             "invalid ESPGeneric component name")
-    require(name not in {"eg_board", "eg_platform", "eg_system", "eg_events", "eg_lifecycle", "eg_resources", "eg_memory", "eg_capabilities"}, "core component cannot be optional")
+    require(name not in {"eg_board", "eg_platform", "eg_system", "eg_events", "eg_lifecycle", "eg_resources", "eg_memory", "eg_capabilities", "eg_config"}, "core component cannot be optional")
     require((root / "components" / name / "CMakeLists.txt").is_file(),
             f"missing implementation component: {name}")
     validate_list(module["targets"], lambda x: valid_member(x, TARGETS), "targets", True)

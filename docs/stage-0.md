@@ -57,6 +57,15 @@ See [core runtime](core-runtime.md).
 
 See [resources and capabilities](resources-capabilities.md). Hardware allocation, peripheral arbitration and physical measurements remain separate follow-up work.
 
+## 0S–0U acceptance
+
+- Fixed, versioned 8-byte settings record with validation, safe-boot policy and boot-report control. Invalid/unsupported/unavailable settings force safe boot and remain read-only; absent settings use defaults.
+- Native NVS in a dedicated 12 KiB partition preserving the existing default NVS/PHY/factory layout. Mount only during load or an explicit changed-value save; no automatic erase, migration or reformat.
+- Opt-in local serial console with bounded parsing, core status/heap/capability/manager/resource diagnostics and staged settings with explicit save/discard. No new application task or background polling; minimal builds exclude the console.
+- Host tests cover settings, mocked NVS error paths and parser bounds; CI verifies actual partition table and feature inclusion on both targets. Physical flash, persistence and console interaction remain pending.
+
+See [core settings and console](config-console.md).
+
 ## End-of-stage acceptance
 
 Both processor targets and both build modes; validated board/feature/dependency definitions; isolated reproducible build profiles; minimal core services; serial introspection; host tests and CI; measured hardware baselines and explicit outstanding physical tests.

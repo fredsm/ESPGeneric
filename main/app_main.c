@@ -8,8 +8,13 @@
 #include "eg_resources.h"
 #include "eg_memory.h"
 #include "eg_capabilities.h"
+#include "eg_config.h"
 #include "sdkconfig.h"
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_SERIAL_CONSOLE
+#include "eg_console.h"
+#include <stdio.h>
+#endif
 #ifdef EG_BUILD_HAS_DIAGNOSTICS
 #include "eg_diagnostics.h"
 #endif
@@ -24,6 +29,7 @@ static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
+static eg_config_state_t config;
 
 static int32_t system_init(void)
 {
@@ -84,8 +90,28 @@ static int32_t capabilities_init(void)
 #ifdef EG_BUILD_HAS_DIAGNOSTIC_LOOPBACK
     compiled |= EG_CAP_DIAGNOSTIC_LOOPBACK;
 #endif
+#ifdef EG_BUILD_HAS_SERIAL_CONSOLE
+    compiled |= EG_CAP_SERIAL_CONSOLE;
+#endif
     return eg_capabilities_init(&capabilities, silicon, declared, compiled)
         ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+
+static void report_capabilities(void)
+{
+    ESP_LOGI(TAG, "Capabilities: silicon=0x%" PRIx32 " board=0x%" PRIx32
+             " compiled=0x%" PRIx32 " ready=0x%" PRIx32,
+             capabilities.silicon, capabilities.board, capabilities.compiled, capabilities.ready);
+}
+
+static void report_memory(const eg_memory_info_t *memory)
+{
+    ESP_LOGI(TAG, "Internal heap: total=%zu free=%zu min=%zu largest=%zu",
+             memory->internal.total, memory->internal.free,
+             memory->internal.minimum_free, memory->internal.largest_free);
+    ESP_LOGI(TAG, "PSRAM heap: total=%zu free=%zu min=%zu largest=%zu",
+             memory->psram.total, memory->psram.free,
+             memory->psram.minimum_free, memory->psram.largest_free);
 }
 
 /* Use authoritative lifecycle state, not best-effort event delivery. */
@@ -101,15 +127,10 @@ static void report_runtime(void)
         if (lifecycle.states[M_LOOPBACK] == EG_MANAGER_ACTIVE)
             eg_capabilities_set_ready(&capabilities, EG_CAP_DIAGNOSTIC_LOOPBACK, true);
     }
-    ESP_LOGI(TAG, "Capabilities: silicon=0x%" PRIx32 " board=0x%" PRIx32
-             " compiled=0x%" PRIx32 " ready=0x%" PRIx32,
-             capabilities.silicon, capabilities.board, capabilities.compiled, capabilities.ready);
-    ESP_LOGI(TAG, "Internal heap: total=%zu free=%zu min=%zu largest=%zu",
-             memory.internal.total, memory.internal.free,
-             memory.internal.minimum_free, memory.internal.largest_free);
-    ESP_LOGI(TAG, "PSRAM heap: total=%zu free=%zu min=%zu largest=%zu",
-             memory.psram.total, memory.psram.free,
-             memory.psram.minimum_free, memory.psram.largest_free);
+    if (config.value.boot_report) {
+        report_capabilities();
+        report_memory(&memory);
+    }
     if (eg_board_info()->configured_psram_mb && !memory.psram.total)
         ESP_LOGW(TAG, "Configured PSRAM has no registered byte-addressable heap");
 }
@@ -165,22 +186,117 @@ static void observe(const eg_event_t *event, void *context)
     }
 }
 
+#ifdef EG_BUILD_HAS_SERIAL_CONSOLE
+static void console_config(const eg_config_t *pending)
+{
+    printf("schema=%u status=%u nvs_error=%" PRId32 " writable=%s\n",
+           (unsigned)EG_CONFIG_SCHEMA, (unsigned)config.status, config.error,
+           eg_config_writable(&config) ? "yes" : "no");
+    printf("loaded: boot=%s report=%s; staged: boot=%s report=%s\n",
+           config.value.safe_boot ? "safe" : "normal", config.value.boot_report ? "on" : "off",
+           pending->safe_boot ? "safe" : "normal", pending->boot_report ? "on" : "off");
+}
+
+static void console_command(eg_console_command_t command, void *context)
+{
+    eg_config_t *pending = context;
+    switch (command) {
+    case EG_CONSOLE_STARTED:
+        if (lifecycle.states[M_CAPABILITIES] == EG_MANAGER_ACTIVE)
+            eg_capabilities_set_ready(&capabilities, EG_CAP_SERIAL_CONSOLE, true);
+        puts("ESPGeneric local console. Type help.");
+        break;
+    case EG_CONSOLE_STOPPED:
+        eg_capabilities_set_ready(&capabilities, EG_CAP_SERIAL_CONSOLE, false);
+        return;
+    case EG_CONSOLE_HELP:
+        puts("help | status | memory | capabilities | managers | resources\n"
+             "config show | config boot normal | config boot safe\n"
+             "config report on | config report off | config save | config discard | exit");
+        break;
+    case EG_CONSOLE_STATUS:
+        printf("board=%s target=%s boot=%u uptime_us=%" PRIu64 "\n",
+               eg_board_info()->id, eg_platform_info()->target,
+               (unsigned)lifecycle.mode, eg_system_uptime_us());
+        console_config(pending);
+        break;
+    case EG_CONSOLE_MEMORY: {
+        eg_memory_info_t memory;
+        eg_memory_snapshot(&memory);
+        report_memory(&memory);
+        break;
+    }
+    case EG_CONSOLE_CAPABILITIES: report_capabilities(); break;
+    case EG_CONSOLE_MANAGERS:
+        for (unsigned i = 0; i < sizeof(managers) / sizeof(managers[0]); ++i) {
+            const eg_manager_t *m = &managers[i];
+            printf("%s state=%u error=%" PRId32 "\n", m->name,
+                   (unsigned)lifecycle.states[m->id], lifecycle.errors[m->id]);
+        }
+        break;
+    case EG_CONSOLE_RESOURCES:
+        printf("gpio_mask=0x%" PRIx64 " claims=%u/%u event_drops=%" PRIu32 "\n",
+               resources.policy.gpio, (unsigned)resources.count, (unsigned)EG_RESOURCE_LIMIT,
+               events.dropped);
+        break;
+    case EG_CONSOLE_CONFIG_SHOW: console_config(pending); break;
+    case EG_CONSOLE_BOOT_NORMAL:
+    case EG_CONSOLE_BOOT_SAFE:
+    case EG_CONSOLE_REPORT_ON:
+    case EG_CONSOLE_REPORT_OFF:
+        if (!eg_config_writable(&config)) { puts("Settings read-only"); break; }
+        if (command == EG_CONSOLE_BOOT_NORMAL || command == EG_CONSOLE_BOOT_SAFE)
+            pending->safe_boot = command == EG_CONSOLE_BOOT_SAFE;
+        else pending->boot_report = command == EG_CONSOLE_REPORT_ON;
+        puts("Staged only; config save applies on next boot");
+        console_config(pending);
+        break;
+    case EG_CONSOLE_SAVE: {
+        const eg_config_save_result_t result = eg_config_save(&config, *pending);
+        if (result == EG_SAVE_OK) puts("Saved; changes apply next boot");
+        else if (result == EG_SAVE_UNCHANGED) puts("Unchanged; no write");
+        else printf("Save refused/failed: %u\n", (unsigned)result);
+        console_config(pending);
+        break;
+    }
+    case EG_CONSOLE_DISCARD:
+        *pending = config.value;
+        puts("Staged changes discarded");
+        break;
+    case EG_CONSOLE_EXIT: puts("Console closed"); fflush(stdout); return;
+    default: puts("Invalid command; type help"); break;
+    }
+    fputs("> ", stdout);
+    fflush(stdout);
+}
+#endif
+
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 0P-0R; target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 0S-0U; target %s (%s)",
              platform->target, platform->architecture);
+    eg_config_load(&config);
+    ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",
+             (unsigned)EG_CONFIG_SCHEMA, (unsigned)config.status, config.error,
+             eg_config_safe_requested(&config) ? "yes" : "no");
     eg_events_init(&events);
     eg_events_subscribe(&events, EG_EVENT_MANAGER_STATE, observe, NULL);
     if (!eg_lifecycle_init(&lifecycle, managers, sizeof(managers) / sizeof(managers[0]), &events))
         ESP_LOGE(TAG, "Invalid manager registry");
-    const eg_boot_mode_t mode = eg_lifecycle_boot(&lifecycle, false);
+    const eg_boot_mode_t mode = eg_lifecycle_boot(&lifecycle, eg_config_safe_requested(&config));
     report_runtime();
     if (mode == EG_BOOT_SAFE) {
         ESP_LOGE(TAG, "Safe boot: peripheral activation suppressed");
-        return;
+    } else {
+        ESP_LOGI(TAG, "Boot %s; free heap: %" PRIu32 " bytes; uptime: %" PRIu64 " us",
+                 mode == EG_BOOT_NORMAL ? "complete" : "degraded",
+                 esp_get_free_heap_size(), eg_system_uptime_us());
     }
-    ESP_LOGI(TAG, "Boot %s; free heap: %" PRIu32 " bytes; uptime: %" PRIu64 " us",
-             mode == EG_BOOT_NORMAL ? "complete" : "degraded",
-             esp_get_free_heap_size(), eg_system_uptime_us());
+#ifdef EG_BUILD_HAS_SERIAL_CONSOLE
+    /* Explicit build opt-in; usable even after a safe boot. No new task. */
+    eg_config_t pending = config.value;
+    const int32_t error = eg_console_run(console_command, &pending);
+    if (error) ESP_LOGE(TAG, "Console unavailable: %" PRId32, error);
+#endif
 }

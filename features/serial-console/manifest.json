@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "id": "serial-console",
+  "kind": "feature",
+  "component": "eg_console",
+  "requires": [],
+  "link_symbols": [
+    "eg_console_run",
+    "eg_console_feed"
+  ]
+}

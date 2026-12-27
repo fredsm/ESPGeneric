@@ -38,3 +38,5 @@ Use consistent descriptive identifiers, explicit error handling, short functions
 The [core runtime](core-runtime.md) implements immutable manager descriptors, dependency-ordered boot, explicit failure states and a bounded, single-owner event bus. No manager task or event loop is required.
 
 The [resource and capability foundation](resources-capabilities.md) keeps exclusive ownership in a bounded registry, denies unverified routing, and differentiates silicon support, board declarations, compiled providers and runtime readiness. Inspect native heap pools on demand rather than scheduling memory-monitor tasks.
+
+The [settings and serial console](config-console.md) hold only versioned core runtime flags in an isolated NVS partition. Invalid or unavailable settings request safe boot, and unknown records are not overwritten. Serial management is a build-time opt-in; it blocks on the SDK primary console using the existing main task.

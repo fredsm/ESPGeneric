@@ -1,0 +1,42 @@
+#include "eg_console.h"
+#include <string.h>
+
+static const struct {
+    const char *text;
+    eg_console_command_t command;
+} commands[] = {
+    {"help", EG_CONSOLE_HELP}, {"status", EG_CONSOLE_STATUS},
+    {"memory", EG_CONSOLE_MEMORY}, {"capabilities", EG_CONSOLE_CAPABILITIES},
+    {"managers", EG_CONSOLE_MANAGERS}, {"resources", EG_CONSOLE_RESOURCES},
+    {"config show", EG_CONSOLE_CONFIG_SHOW}, {"config boot normal", EG_CONSOLE_BOOT_NORMAL},
+    {"config boot safe", EG_CONSOLE_BOOT_SAFE}, {"config report on", EG_CONSOLE_REPORT_ON},
+    {"config report off", EG_CONSOLE_REPORT_OFF}, {"config save", EG_CONSOLE_SAVE},
+    {"config discard", EG_CONSOLE_DISCARD}, {"exit", EG_CONSOLE_EXIT},
+};
+
+eg_console_command_t eg_console_feed(eg_console_parser_t *p, uint8_t byte)
+{
+    if (byte == '\r' || byte == '\n') {
+        eg_console_command_t result = EG_CONSOLE_NONE;
+        if (p->discard) result = EG_CONSOLE_INVALID;
+        else if (p->length) {
+            p->line[p->length] = '\0';
+            result = EG_CONSOLE_INVALID;
+            for (unsigned i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i)
+                if (strcmp(p->line, commands[i].text) == 0) {
+                    result = commands[i].command;
+                    break;
+                }
+        }
+        p->length = 0;
+        p->discard = false;
+        return result;
+    }
+    if (p->discard) return EG_CONSOLE_NONE;
+    if (byte == 8 || byte == 127) {
+        if (p->length) --p->length;
+    } else if (byte < 32 || byte > 126 || p->length == EG_CONSOLE_LINE_SIZE - 1) {
+        p->discard = true;
+    } else p->line[p->length++] = (char)byte;
+    return EG_CONSOLE_NONE;
+}

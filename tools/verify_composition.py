@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import subprocess
+import struct
 import sys
 
 from tools.board_profiles import read_json, require
@@ -26,8 +27,21 @@ def main():
         require(board["fingerprint"] == selection["board_fingerprint"], "board identity mismatch")
         built = set(project["build_components"])
         require({"eg_board", "eg_platform", "eg_system", "eg_lifecycle", "eg_events",
-                 "eg_resources", "eg_memory", "eg_capabilities"} <= built,
+                 "eg_resources", "eg_memory", "eg_capabilities", "eg_config", "nvs_flash"} <= built,
                 "missing core components")
+        table = (args.build / "partition_table/partition-table.bin").read_bytes()
+        entries = {}
+        for start in range(0, len(table) - 31, 32):
+            magic, typ, subtype, offset, size, label, flags = struct.unpack_from("<HBBII16sI", table, start)
+            if magic != 0x50AA:
+                break
+            entries[label.rstrip(b"\x00").decode("ascii")] = (typ, subtype, offset, size, flags)
+        require(entries.get("nvs") == (1, 2, 0x9000, 0x6000, 0),
+                "default NVS layout changed")
+        require(entries.get("factory") == (0, 0, 0x10000, 0x100000, 0),
+                "factory layout changed")
+        require(entries.get("eg_config") == (1, 2, 0x110000, 0x3000, 0),
+                "core settings partition missing or unexpected")
         declared = {m["component"] for m in modules.values()}
         selected_components = {modules[ident]["component"] for ident in expected}
         require(built & declared == selected_components, "unexpected optional ESP-IDF components")
@@ -41,7 +55,8 @@ def main():
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
         require({"eg_system_init", "eg_lifecycle_boot", "eg_events_dispatch",
-                 "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init"} <= symbols,
+                 "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init",
+                 "eg_config_load"} <= symbols,
                 "missing linked core symbols")
         for ident, module in modules.items():
             for symbol in module["link_symbols"]:

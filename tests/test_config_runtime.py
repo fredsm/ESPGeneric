@@ -1,0 +1,30 @@
+"""Host tests of the firmware settings codec, NVS adapter and serial parser."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+class ConfigRuntimeTests(unittest.TestCase):
+    def test_c_runtime(self):
+        cc = shutil.which(os.environ.get("CC", "cc"))
+        if not cc:
+            if os.environ.get("CI"):
+                self.fail("Host C compiler is required in CI")
+            self.skipTest("Host C compiler not installed")
+        root = Path(__file__).resolve().parents[1]
+        config = root / "components/eg_config"
+        console = root / "components/eg_console"
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / ("config.exe" if os.name == "nt" else "config")
+            subprocess.run([
+                cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                "-I", str(root / "tests/stubs"),
+                "-I", str(config / "include"), "-I", str(console / "include"),
+                str(config / "eg_config.c"), str(config / "eg_config_store.c"),
+                str(console / "eg_console.c"), str(root / "tests/config_runtime_test.c"),
+                "-o", str(exe),
+            ], check=True)
+            subprocess.run([str(exe)], check=True)

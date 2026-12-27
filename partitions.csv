@@ -1,0 +1,6 @@
+# Preserve ESP-IDF's default single-app layout; reserve separate core settings.
+# Name,   Type, SubType, Offset, Size, Flags
+nvs,      data, nvs,     ,       0x6000,
+phy_init, data, phy,     ,       0x1000,
+factory,  app,  factory, ,       1M,
+eg_config,data, nvs,     ,       0x3000,

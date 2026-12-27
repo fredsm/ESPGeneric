@@ -1,2 +1,6 @@
 # Common baseline; flash and optional PSRAM settings are generated from the board.
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+# Preserve the factory application layout; isolate core settings from default NVS.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

@@ -1,5 +1,6 @@
 #include "eg_board.h"
 #include "eg_board_generated.h"
+#include "eg_board_bindings_generated.h"
 #include "eg_platform.h"
 #include <string.h>
 
@@ -10,6 +11,7 @@ static const eg_board_info_t info = {
     .psram_mode = EG_BOARD_PSRAM_MODE,
     .reserved_gpio_mask = EG_BOARD_RESERVED_GPIO_MASK,
     .assignable_gpio_mask = EG_BOARD_ASSIGNABLE_GPIO_MASK,
+    .schema_version = EG_BOARD_SCHEMA_VERSION,
     .configured_flash_mb = EG_BOARD_FLASH_MB,
     .configured_psram_mb = EG_BOARD_PSRAM_MB,
     .routing_verified = EG_BOARD_ROUTING_VERIFIED,
@@ -27,6 +29,11 @@ esp_err_t eg_board_init(void)
     if (strcmp(info.target, platform->target) != 0 ||
         ((info.reserved_gpio_mask | info.assignable_gpio_mask) & ~platform->silicon_gpio_mask) != 0 ||
         (info.assignable_gpio_mask & info.reserved_gpio_mask) != 0 ||
+        (EG_BOARD_INPUT_ONLY_MASK & ~info.assignable_gpio_mask) != 0 ||
+        (EG_BOARD_I2C_MASK && !(platform->capabilities & EG_CAP_I2C)) ||
+        (EG_BOARD_SPI_MASK && !(platform->capabilities & EG_CAP_SPI)) ||
+        (EG_BOARD_UART_MASK && !(platform->capabilities & EG_CAP_UART)) ||
+        (!info.routing_verified && (EG_BOARD_INTERFACE_COUNT || EG_BOARD_DEVICE_COUNT)) ||
         (!info.routing_verified && info.assignable_gpio_mask != 0) ||
         (info.native_radio && !(platform->capabilities & EG_CAP_WIFI)) ||
         (info.configured_psram_mb && !(platform->capabilities & EG_CAP_PSRAM))) {
@@ -40,4 +47,61 @@ bool eg_board_gpio_assignable(unsigned gpio)
     return info.routing_verified && eg_platform_gpio_exists(gpio) &&
            (info.assignable_gpio_mask & (UINT64_C(1) << gpio)) != 0 &&
            !(info.reserved_gpio_mask & (UINT64_C(1) << gpio));
+}
+
+bool eg_board_gpio_output_assignable(unsigned gpio)
+{
+    return info.schema_version == 2 && eg_board_gpio_assignable(gpio) &&
+           !(EG_BOARD_INPUT_ONLY_MASK & (UINT64_C(1) << gpio));
+}
+
+uint16_t eg_board_controller_mask(eg_board_kind_t kind)
+{
+    if (!info.routing_verified) return 0;
+    switch (kind) {
+    case EG_BOARD_I2C: return EG_BOARD_I2C_MASK;
+    case EG_BOARD_SPI: return EG_BOARD_SPI_MASK;
+    case EG_BOARD_UART: return EG_BOARD_UART_MASK;
+    default: return 0;
+    }
+}
+
+const eg_board_interface_t *eg_board_interfaces(size_t *count)
+{
+    if (count) *count = EG_BOARD_INTERFACE_COUNT;
+#if EG_BOARD_INTERFACE_COUNT
+    return board_interfaces;
+#else
+    return NULL;
+#endif
+}
+
+const eg_board_device_t *eg_board_devices(size_t *count)
+{
+    if (count) *count = EG_BOARD_DEVICE_COUNT;
+#if EG_BOARD_DEVICE_COUNT
+    return board_devices;
+#else
+    return NULL;
+#endif
+}
+
+const eg_board_interface_t *eg_board_find_interface(const char *id)
+{
+    size_t count;
+    const eg_board_interface_t *entries = eg_board_interfaces(&count);
+    if (id)
+        for (size_t i = 0; i < count; ++i)
+            if (strcmp(entries[i].id, id) == 0) return &entries[i];
+    return NULL;
+}
+
+const eg_board_device_t *eg_board_find_device(const char *id)
+{
+    size_t count;
+    const eg_board_device_t *entries = eg_board_devices(&count);
+    if (id)
+        for (size_t i = 0; i < count; ++i)
+            if (strcmp(entries[i].id, id) == 0) return &entries[i];
+    return NULL;
 }

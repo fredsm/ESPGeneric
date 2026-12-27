@@ -1,6 +1,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #include "esp_err.h"
 
 #ifdef __cplusplus
@@ -14,6 +15,7 @@ typedef struct {
     const char *psram_mode;
     uint64_t reserved_gpio_mask;
     uint64_t assignable_gpio_mask;
+    uint8_t schema_version;
     uint8_t configured_flash_mb;
     uint8_t configured_psram_mb;
     bool routing_verified;
@@ -26,6 +28,44 @@ const eg_board_info_t *eg_board_info(void);
 esp_err_t eg_board_init(void);
 // Deny arbitrary pin assignment until routing and board reservations are verified.
 bool eg_board_gpio_assignable(unsigned gpio);
+
+/* IDs and records are compiled const data. Pin/instance values are native SDK
+ * numbers; no pin assignment or bus initialization happens during lookup. */
+#define EG_BOARD_NO_PIN UINT8_MAX
+#define EG_BOARD_NO_INTERFACE UINT8_MAX
+#define EG_BOARD_NO_LEVEL UINT8_MAX
+typedef enum { EG_BOARD_GPIO, EG_BOARD_I2C, EG_BOARD_SPI, EG_BOARD_UART } eg_board_kind_t;
+typedef enum { EG_BOARD_PULL_NONE, EG_BOARD_PULL_UP, EG_BOARD_PULL_DOWN } eg_board_pull_t;
+
+typedef struct {
+    const char *id;
+    uint32_t rate; /* I2C/SPI Hz (SPI ceiling); UART baud */
+    uint8_t kind, instance;
+    union {
+        struct { uint8_t sda, scl; } i2c;
+        struct { uint8_t sclk, mosi, miso; } spi;
+        struct { uint8_t tx, rx; } uart;
+    } pins;
+} eg_board_interface_t;
+
+typedef struct {
+    const char *id, *driver;
+    uint8_t kind, interface_index; /* GPIO uses EG_BOARD_NO_INTERFACE */
+    union {
+        struct { uint8_t pin, output, initial, pull, active_low; } gpio;
+        struct { uint8_t address; } i2c;
+        struct { uint32_t clock_hz; uint8_t cs, mode, cs_active_high; } spi;
+    } config;
+} eg_board_device_t;
+
+/* Legacy v1 profiles have no logical bindings or controller permission.
+ * Empty tables return NULL and count zero; records remain in flash. */
+const eg_board_interface_t *eg_board_interfaces(size_t *count);
+const eg_board_device_t *eg_board_devices(size_t *count);
+const eg_board_interface_t *eg_board_find_interface(const char *id);
+const eg_board_device_t *eg_board_find_device(const char *id);
+uint16_t eg_board_controller_mask(eg_board_kind_t kind);
+bool eg_board_gpio_output_assignable(unsigned gpio);
 
 #ifdef __cplusplus
 }

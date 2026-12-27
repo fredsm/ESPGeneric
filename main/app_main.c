@@ -66,9 +66,12 @@ static int32_t resources_init(void)
     const eg_resource_policy_t policy = {
         .gpio = eg_resources_gpio_policy(eg_platform_info()->silicon_gpio_mask,
                                        board->assignable_gpio_mask,
-                                       board->reserved_gpio_mask, board->routing_verified)
-        /* Controller permissions remain zero until board profiles explicitly
-         * describe controller routing and reservations. */
+                                       board->reserved_gpio_mask, board->routing_verified),
+        .controllers = {
+            [EG_RESOURCE_SPI - 1] = eg_board_controller_mask(EG_BOARD_SPI),
+            [EG_RESOURCE_I2C - 1] = eg_board_controller_mask(EG_BOARD_I2C),
+            [EG_RESOURCE_UART - 1] = eg_board_controller_mask(EG_BOARD_UART),
+        }
     };
     eg_resources_init(&resources, &policy);
     ESP_LOGI(TAG, "Resource policy: assignable GPIO mask 0x%" PRIx64
@@ -83,6 +86,9 @@ static int32_t capabilities_init(void)
     const uint32_t silicon = eg_platform_info()->capabilities;
     uint32_t declared = board->native_radio ? silicon & (EG_CAP_WIFI | EG_CAP_BLE) : 0;
     if (board->configured_psram_mb) declared |= EG_CAP_PSRAM;
+    if (eg_board_controller_mask(EG_BOARD_I2C)) declared |= EG_CAP_I2C;
+    if (eg_board_controller_mask(EG_BOARD_SPI)) declared |= EG_CAP_SPI;
+    if (eg_board_controller_mask(EG_BOARD_UART)) declared |= EG_CAP_UART;
     uint32_t compiled = 0;
 #if defined(CONFIG_SPIRAM) && CONFIG_SPIRAM
     compiled |= EG_CAP_PSRAM;
@@ -277,7 +283,7 @@ static void console_command(eg_console_command_t command, void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 0S-0U; target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 1A-1C; target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

@@ -1,0 +1,542 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ESPGeneric board profile v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "target",
+    "routing_verified",
+    "native_radio",
+    "reserved_pins",
+    "required_drivers",
+    "init",
+    "default_variant",
+    "memory_variants",
+    "assignable_pins",
+    "identity",
+    "routing_reference",
+    "input_only_pins",
+    "interfaces",
+    "devices"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "target": {
+      "enum": [
+        "esp32s3",
+        "esp32p4"
+      ]
+    },
+    "routing_verified": {
+      "type": "boolean"
+    },
+    "native_radio": {
+      "type": "boolean"
+    },
+    "reserved_pins": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 54
+      }
+    },
+    "required_drivers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+      }
+    },
+    "init": {
+      "enum": [
+        "none"
+      ]
+    },
+    "default_variant": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+    },
+    "memory_variants": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "flash_mb",
+          "flash_mode",
+          "psram_mb",
+          "psram_mode"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "flash_mb": {
+            "enum": [
+              4,
+              8,
+              16
+            ]
+          },
+          "flash_mode": {
+            "const": "dio"
+          },
+          "psram_mb": {
+            "enum": [
+              0,
+              2,
+              8,
+              16,
+              32
+            ]
+          },
+          "psram_mode": {
+            "enum": [
+              "none",
+              "quad",
+              "octal",
+              "hex"
+            ]
+          }
+        }
+      }
+    },
+    "assignable_pins": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 54
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manufacturer",
+        "model",
+        "revision"
+      ],
+      "properties": {
+        "manufacturer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      }
+    },
+    "routing_reference": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "input_only_pins": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 54
+      }
+    },
+    "interfaces": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "instance",
+              "pins",
+              "rate"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "kind": {
+                "const": "i2c"
+              },
+              "instance": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "pins": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sda",
+                  "scl"
+                ],
+                "properties": {
+                  "sda": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 54
+                  },
+                  "scl": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 54
+                  }
+                }
+              },
+              "rate": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 400000
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "instance",
+              "pins",
+              "rate"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "kind": {
+                "const": "spi"
+              },
+              "instance": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2
+              },
+              "pins": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sclk",
+                  "mosi",
+                  "miso"
+                ],
+                "properties": {
+                  "sclk": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 54
+                  },
+                  "mosi": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 54
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "miso": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 54
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "rate": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 40000000
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "instance",
+              "pins",
+              "rate"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "kind": {
+                "const": "uart"
+              },
+              "instance": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              },
+              "pins": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "tx",
+                  "rx"
+                ],
+                "properties": {
+                  "tx": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 54
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "rx": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 54
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "rate": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4000000
+              }
+            }
+          }
+        ]
+      }
+    },
+    "devices": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "driver",
+              "pin",
+              "direction",
+              "initial",
+              "pull",
+              "active_low"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "kind": {
+                "const": "gpio"
+              },
+              "driver": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "pin": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 54
+              },
+              "direction": {
+                "enum": [
+                  "input",
+                  "output"
+                ]
+              },
+              "initial": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pull": {
+                "enum": [
+                  "none",
+                  "up",
+                  "down"
+                ]
+              },
+              "active_low": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "driver",
+              "interface",
+              "address"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "kind": {
+                "const": "i2c"
+              },
+              "driver": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "interface": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "address": {
+                "type": "integer",
+                "minimum": 8,
+                "maximum": 119
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "driver",
+              "interface",
+              "cs",
+              "clock_hz",
+              "mode",
+              "cs_active_high"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "kind": {
+                "const": "spi"
+              },
+              "driver": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "interface": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "cs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 54
+              },
+              "clock_hz": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 40000000
+              },
+              "mode": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3
+              },
+              "cs_active_high": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "kind",
+              "driver",
+              "interface"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "kind": {
+                "const": "uart"
+              },
+              "driver": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "interface": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,10 +1,15 @@
-"""Stage 0D–0F: strict host-side board registry and CMake configuration hook."""
+"""Board registry and CMake hook: v1 and compact v2 hardware bindings."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import re
 import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.board_bindings import V2_KEYS, validate_bindings, generate_bindings
 
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = re.compile(r"[a-z][a-z0-9-]{0,62}", re.ASCII)
@@ -53,9 +58,9 @@ def read_json(path):
 
 
 def validate_board(board):
-    exact_keys(board, BOARD_KEYS, "board")
-    require(type(board["schema_version"]) is int and board["schema_version"] == 1,
-            "unsupported board schema version")
+    require(isinstance(board, dict) and type(board.get("schema_version")) is int and
+            board["schema_version"] in (1, 2), "unsupported board schema version")
+    exact_keys(board, BOARD_KEYS | (V2_KEYS if board["schema_version"] == 2 else set()), "board")
     require(slug(board["id"]), "invalid board id")
     require(isinstance(board["name"], str) and 0 < len(board["name"]) <= 80,
             "invalid board name")
@@ -100,6 +105,8 @@ def validate_board(board):
                 "PSRAM capacity does not match target/mode")
     require(slug(board["default_variant"]) and board["default_variant"] in ids,
             "unknown default memory variant")
+    if board["schema_version"] == 2:
+        validate_bindings(board, require, exact_keys, slug)
     return board
 
 
@@ -171,9 +178,12 @@ def generate(selection, output):
                    '#error "PSRAM configuration does not match the board profile"', "#endif"]
     else:
         checks += ["#ifdef CONFIG_SPIRAM", '#error "PSRAM must be disabled for this memory variant"', "#endif"]
+    if selection["schema_version"] == 2 and selection["routing_verified"]:
+        checks += ["#if !defined(CONFIG_ESP_CONSOLE_UART_DEFAULT)",
+                   '#error "Verified v2 routing currently requires the default SDK UART console"', "#endif"]
     header = [
         "#pragma once", "#include <stdint.h>", '#include "sdkconfig.h"',
-        f'#define EG_BOARD_ID "{board}"', f'#define EG_BOARD_VARIANT "{variant}"',
+        f'#define EG_BOARD_ID "{board}"', f"#define EG_BOARD_SCHEMA_VERSION {selection['schema_version']}", f'#define EG_BOARD_VARIANT "{variant}"',
         f'#define EG_BOARD_TARGET "{target}"', f"#define EG_BOARD_FLASH_MB {flash}",
         f"#define EG_BOARD_PSRAM_MB {psram}", f'#define EG_BOARD_PSRAM_MODE "{mode}"',
         f"#define EG_BOARD_RESERVED_GPIO_MASK UINT64_C(0x{mask:x})",
@@ -187,6 +197,7 @@ def generate(selection, output):
              f'set(EG_ENABLE_PSRAM {"ON" if psram else "OFF"})']
     write_if_changed(output / "sdkconfig.board", "\n".join(sdk) + "\n")
     write_if_changed(output / "eg_board_generated.h", "\n".join(header) + "\n")
+    write_if_changed(output / "eg_board_bindings_generated.h", generate_bindings(selection))
     write_if_changed(output / "selection.cmake", "\n".join(cmake) + "\n")
     write_if_changed(stamp, json.dumps(selection, indent=2, sort_keys=True) + "\n")
 

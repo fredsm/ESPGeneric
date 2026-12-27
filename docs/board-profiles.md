@@ -1,6 +1,6 @@
-# Board profile design (Stage 0D–0F)
+# Board profile design (Stage 0D–0F, 1A–1C)
 
-Every registered board is described by a `boards/**/board.json` file conforming to version 1 of `schemas/board-v1.schema.json`. The standard-library Python validator enforces the structural schema plus semantic constraints (unique IDs, target GPIO numbering, memory mode/capacity, default variant, no GPIO conflict, no target mismatch). No external JSON parser is needed on the device.
+Every registered board is described by a `boards/**/board.json` file conforming to `schemas/board-v1.schema.json` or `schemas/board-v2.schema.json`. The standard-library Python validator enforces the structural schema plus semantic constraints (unique IDs, target GPIO numbering, memory mode/capacity, default variant, no GPIO conflict, no target mismatch). No external JSON parser is needed on the device.
 
 Processor capability flags and GPIO mask come from the selected ESP-IDF SoC headers. The host validator mirrors only the necessary target constraints; these are silicon constraints, never a board pinout. Native radio support is distinct from compiled services and wireless readiness.
 
@@ -19,6 +19,21 @@ The F/R convention denotes configured flash/PSRAM MiB; R0 means PSRAM is disable
 
 CMake invokes the resolver before the ESP-IDF project, selects target-specific SDK defaults, generates a board-specific defaults file, and selects the PSRAM SDK component only when requested. The immutable generated C header is compiled into the board component with compile-time configuration checks. The JSON selection manifest is a host artifact, not bundled in firmware. A fingerprint protects each build directory from profile or variant changes; use a fresh build directory when changing either. The SDKCONFIG is isolated within its build directory.
 
-The board component exposes immutable metadata, safe pin eligibility checks and a metadata-only initialization contract. The platform component exposes target, CPU architecture and silicon capability flags. Neither initializes hardware. Physical board profiles, real peripheral drivers, resource ownership, actual PSRAM detection and configurable GPIO remain later work. Optional component linkage is now handled by the build composition resolver.
+The board component exposes immutable metadata, safe pin eligibility checks and a metadata-only initialization contract. The platform component exposes target, CPU architecture and silicon capability flags. Neither initializes hardware. Physical board profiles, real peripheral drivers, actual PSRAM detection and configurable GPIO remain later work. Optional component linkage is now handled by the build composition resolver.
 
 Host validation: `python -m unittest discover -s tests -v`.
+
+## Version 2 logical hardware bindings
+
+V2 extends v1 with exact manufacturer/model/revision identity, a routing-reference string, input-only GPIOs, and named interfaces/devices. A profile author must verify the actual schematic, module, flash/PSRAM pins, boot straps, console and electrical constraints. A routing-reference string records the source; the software cannot independently prove wiring safety.
+
+- Each interface has a logical ID, kind, native controller instance, named signals and rate (Hz, or baud for UART). I2C uses SDA/SCL; SPI uses SCLK and optional MOSI/MISO; UART uses optional TX/RX. At least one data signal is required for SPI and UART.
+- Each device has a unique logical ID, driver ID and kind. GPIO devices describe direction, physical initial level, pull and polarity; I2C devices describe interface/address; SPI devices describe interface, CS, mode, maximum clock and CS polarity; UART devices identify the interface.
+- At most 32 interfaces and 32 devices per profile. Pins, logical IDs and controller instances cannot collide. I2C addresses may repeat only on different buses; UART is point-to-point. Input-only pins cannot drive outputs.
+- Conservative native controller allowlists (ESP-IDF v5.5.2): S3/P4 HP I2C 0–1 and general-purpose SPI hosts 1–2; S3 UART 1–2 and P4 HP UART 1–4. UART0 and flash SPI are reserved; low-power controllers are out of scope. Verified v2 profiles reserve default SDK UART and USB Serial/JTAG GPIO alternatives and require the default UART console configuration.
+- Device driver IDs must exist for the target in the module catalog. Metadata alone never selects a driver; existing explicit or mandatory build selections still determine linkage.
+- Unverified profiles cannot declare physical bindings. Existing v1 profiles retain their original fingerprints and no controller allowlists or logical binding tables.
+
+The host emits sorted immutable C tables, controller masks and input-only pin masks. Empty tables are not emitted. The board API supports read-only enumeration and lookup by logical ID, controller permission masks and output-pin eligibility. No driver or GPIO is initialized. Resource policy consumes controller masks; board capability declarations are distinct from compiled and ready providers. Selection JSON and identity/reference text are not embedded by this binding layer.
+
+See [Stage 1](stage-1.md) for current scope and validation.

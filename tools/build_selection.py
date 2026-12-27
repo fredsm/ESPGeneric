@@ -144,6 +144,12 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
     validate_list(excludes, slug, "exclusions")
     for ident in excludes:
         require(ident in modules, f"unknown excluded module: {ident}")
+    for device in board.get("devices", []):
+        ident = device["driver"]
+        require(ident in modules and modules[ident]["kind"] == "driver",
+                f"unknown board device driver: {ident}")
+        require(board["target"] in modules[ident]["targets"],
+                f"board device driver {ident} does not support {board['target']}")
     mandatory = set(board["required_drivers"])
     for ident in mandatory:
         require(ident in modules and modules[ident]["kind"] == "driver",

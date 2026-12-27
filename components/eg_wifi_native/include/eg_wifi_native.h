@@ -2,6 +2,7 @@
 #include "eg_network.h"
 #include "esp_event.h"
 #include "esp_wifi.h"
+#include "sdkconfig.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -28,6 +29,18 @@ typedef struct {
 } eg_wifi_status_t;
 typedef struct {
     eg_conn_provider_t provider;
+#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+    eg_conn_provider_t ap_provider;
+    esp_netif_t *ap_netif;
+    wifi_config_t *ap_config; /* borrowed only during synchronous activation */
+    eg_net_config_t ap_ip;
+    int64_t ap_deadline;
+    uint32_t ap_generation;
+    bool ap_attached, ap_driver, ap_accepting, ap_started, ap_stopped, ap_configuring;
+    bool radio_fault;
+#endif
+    uint8_t radio_modes;
+    const eg_net_config_t *sta_config; /* synchronous profile request only */
     eg_connectivity_t *connections;
     eg_network_t *network;
     eg_capabilities_t *caps;
@@ -71,6 +84,29 @@ esp_err_t eg_wifi_scan_status(const eg_wifi_t *w, eg_wifi_scan_status_t *out);
 /* On-demand diagnostics, no cached RSSI or background scans. */
 esp_err_t eg_wifi_ap_info(eg_wifi_t *w, eg_wifi_ap_t *out);
 
+#if CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+/* Registration returns the second logical provider; same physical radio. */
+const eg_conn_provider_t *eg_wifi_hotspot_provider(eg_wifi_t *w);
+/* Secure, explicit synchronous activation with an AUTO lease. No credential
+ * retained by this wrapper. AP must be started before adding STA. IPv4 is
+ * local-only; channel 1..11, 1..4 clients. WPA2 personal only. */
+esp_err_t eg_wifi_hotspot_start(eg_wifi_t *w,unsigned owner_id,const uint8_t *ssid,size_t len,
+    const char *password,size_t pass_len,uint8_t channel,uint8_t clients);
+#endif
+
+/* Caller-owned RAM profile; no flash, auto-connect or retry. */
+typedef struct {
+    uint8_t ssid[32], password[63], ssid_len, password_len, security;
+    eg_net_config_t network; /* DHCP default; optional static IPv4 */
+} eg_wifi_profile_t;
+esp_err_t eg_wifi_profile_set(eg_wifi_profile_t *p,const uint8_t *ssid,size_t len,
+    const char *password,size_t pass_len,eg_wifi_security_t security);
+/* Optional static IPv4 is supplied before acquiring the station lease.
+ * All owners of an active interface share its configuration. */
+esp_err_t eg_wifi_profile_request(eg_wifi_t *w,unsigned owner_id,const eg_wifi_profile_t *p);
+void eg_wifi_profile_clear(eg_wifi_profile_t *p);
+esp_err_t eg_wifi_profile_connect(eg_wifi_t *w,unsigned owner_id,
+    const eg_wifi_profile_t *p,uint32_t timeout_ms);
 #ifdef __cplusplus
 }
 #endif

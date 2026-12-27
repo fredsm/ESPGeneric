@@ -1,6 +1,5 @@
-# Opt-in station only, modest buffer counts and flash-resident hot paths.
+# Opt-in Wi-Fi, modest buffer counts and flash-resident hot paths.
 # CONFIG_ESP_WIFI_NVS_ENABLED is not set
-# CONFIG_ESP_WIFI_SOFTAP_SUPPORT is not set
 # CONFIG_ESP_WIFI_IRAM_OPT is not set
 # CONFIG_ESP_WIFI_RX_IRAM_OPT is not set
 CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4

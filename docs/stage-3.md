@@ -55,11 +55,22 @@ python tools/build.py --board generic-esp32s3 --driver wifi-native
 python tools/build.py --board generic-esp32p4 --driver wifi-native --validate
 ```
 
+## 3J–3L: hotspot, coexistence and volatile profiles
+
+- 3J: opt-in S3-only `wifi-hotspot` driver includes the native station driver and enables SDK SoftAP; station-only builds still exclude SoftAP. Explicit AUTO lease and WPA2-Personal credentials (8–63 printable ASCII bytes), SSID 1–32 bytes, channel 1–11 and 1–4 clients. No open/default hotspot, boot activation, NAT, bridging or internet-sharing service. Local IPv4 192.168.4.1/24, DHCP server only after AP_START; network manager marks READY only after usable IP. Native SDK channel follows the connected STA in APSTA mode.
+- 3K: one shared native radio, event loop and owner pump; separate interfaces, generations and owners. Central policy can deny concurrent STA/AP despite hardware support. **AP-first admission**: start configured AP while radio is off, wait for READY, then lease STA. Adding AP to active STA is rejected because enabling AP before secure settings may expose SDK default configuration. Each logical release removes only its mode; final release stops/deinitializes Wi-Fi. Mode-transition, callback fence or interface-detach errors quarantine uncertain resources rather than forcibly restarting the peer. Concurrent mode changes and channel migration require physical testing; no claim of uninterrupted traffic. AP uses the fixed local subnet; avoid configuring a STA uplink on the same subnet.
+- 3L: caller-owned RAM station profiles with explicit credential validation, zeroization and connection request/connect separation; optional static IPv4/DNS at fresh STA lease, DHCP default. No permanent manager profile table or flash write, no hidden reconnect or retry timer. A caller can hold a bounded number of profiles; SDK retains active settings in RAM until deinit. Durable credentials deliberately deferred until encrypted NVS and key provisioning can be verified; no insecure fallback. No passwords in diagnostics.
+- No extra application tasks, queues or timers. Host tests cover native lifecycle, profile validation/clear, AP-first startup and shared release; composition CI validates AP-only linkage and P4 rejection. Physical STA/AP mode transition and actual DHCP throughput remain unqualified.
+
+```sh
+python tools/build.py --board generic-esp32s3 --driver wifi-hotspot
+python tools/build.py --board generic-esp32p4 --driver wifi-hotspot --validate # rejected
+```
+
 ## Remaining implementation plan
 
 | Group | Scope |
 | --- | --- |
-| 3J–3L | SoftAP, STA/AP coexistence, connection profiles and credential policy |
 | 3M–3O | Native P4 Ethernet and initial SPI Ethernet provider |
 | 3P–3R | P4 companion architecture, pinned ESP-Hosted integration and failure handling, subject to SDK/hardware compatibility |
 | 3S–3U | Native S3 NimBLE foundation, bounded BLE operations and connection diagnostics |

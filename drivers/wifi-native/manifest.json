@@ -26,6 +26,10 @@
     "eg_wifi_pump",
     "eg_wifi_status",
     "eg_wifi_scan_status",
-    "eg_wifi_ap_info"
+    "eg_wifi_ap_info",
+    "eg_wifi_profile_set",
+    "eg_wifi_profile_clear",
+    "eg_wifi_profile_connect",
+    "eg_wifi_profile_request"
   ]
 }

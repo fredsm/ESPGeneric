@@ -122,6 +122,9 @@ def main():
                         "esp_wifi_scan_get_ap_record", "esp_wifi_clear_ap_list"}
         require((wifi_symbols <= symbols) if wifi else not (wifi_symbols & symbols),
                 "unexpected Wi-Fi provider symbols")
+        hotspot = "wifi-hotspot" in expected
+        require(("eg_wifi_hotspot_start" in symbols) == hotspot, "unexpected hotspot adapter")
+        require(("esp_netif_attach_wifi_ap" in symbols) == hotspot, "unexpected native AP adapter")
         require(not symbols & {"esp_eth_driver_install", "nimble_port_init",
                                "esp_bt_controller_init"}, "unexpected radio or Ethernet symbols")
         native_groups = [

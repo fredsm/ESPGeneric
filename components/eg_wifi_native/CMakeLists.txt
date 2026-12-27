@@ -10,4 +10,8 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u eg_wifi_pump"
     "-u eg_wifi_status"
     "-u eg_wifi_scan_status"
-    "-u eg_wifi_ap_info")
+    "-u eg_wifi_ap_info"
+    "-u eg_wifi_profile_set"
+    "-u eg_wifi_profile_clear"
+    "-u eg_wifi_profile_connect"
+    "-u eg_wifi_profile_request")

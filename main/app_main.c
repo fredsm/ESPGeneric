@@ -225,8 +225,17 @@ static int32_t connectivity_init(void)
 #ifdef EG_BUILD_HAS_WIFI_NATIVE
     const eg_conn_provider_t *p=eg_wifi_provider(&wifi,&connectivity,&network,&capabilities);
     if(!p)return ESP_ERR_INVALID_STATE;
+#ifdef EG_BUILD_HAS_WIFI_HOTSPOT
+    static eg_conn_provider_t providers[2];
+    const eg_conn_provider_t *ap=eg_wifi_hotspot_provider(&wifi);
+    if(!ap)return ESP_ERR_INVALID_STATE;
+    providers[0]=*p;providers[1]=*ap;
+    return eg_conn_init(&connectivity,providers,2,
+        eg_conn_native_board_mask(eg_board_declared_capabilities()),&capabilities,&events);
+#else
     return eg_conn_init(&connectivity,p,1,
         eg_conn_native_board_mask(eg_board_declared_capabilities()),&capabilities,&events);
+#endif
 #else
     return eg_conn_init(&connectivity,NULL,0,
         eg_conn_native_board_mask(eg_board_declared_capabilities()),&capabilities,&events);

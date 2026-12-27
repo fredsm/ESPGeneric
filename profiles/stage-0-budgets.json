@@ -716,6 +716,26 @@
         "bin": 824320,
         "diram": 114415
       }
+    },
+    "esp32s3/wifi-hotspot": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "network",
+        "wifi-hotspot",
+        "wifi-native"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 906123,
+        "bin": 906240,
+        "diram": 122607
+      }
     }
   },
   "stage2_storage_reference": {

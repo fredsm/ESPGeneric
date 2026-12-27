@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "wifi-hotspot",
+  "kind": "driver",
+  "component": "eg_wifi_hotspot",
+  "targets": [
+    "esp32s3"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "wifi-native"
+  ],
+  "conflicts": [],
+  "hardware": [
+    "native-radio"
+  ],
+  "link_symbols": [
+    "eg_hotspot_start"
+  ]
+}

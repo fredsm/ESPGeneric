@@ -99,7 +99,7 @@ def evaluate_budget(budgets, board, selection, case, actual):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
-    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset", "gpio", "i2c", "spi", "uart", "reference-minimal", "reference-integrated", "reference-psram", "storage", "storage-flash", "storage-sdspi", "storage-combined", "storage-sdmmc", "storage-flash-sdmmc", "storage-dual-sd", "storage-console", "connectivity", "network", "wifi-native"))
+    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset", "gpio", "i2c", "spi", "uart", "reference-minimal", "reference-integrated", "reference-psram", "storage", "storage-flash", "storage-sdspi", "storage-combined", "storage-sdmmc", "storage-flash-sdmmc", "storage-dual-sd", "storage-console", "connectivity", "network", "wifi-native", "wifi-hotspot"))
     args = parser.parse_args()
     try:
         build = args.build.resolve()

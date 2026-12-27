@@ -25,3 +25,5 @@ esp_err_t esp_netif_set_dns_info(esp_netif_t *n,esp_netif_dns_type_t t,esp_netif
 esp_err_t esp_netif_get_dns_info(esp_netif_t *n,esp_netif_dns_type_t t,esp_netif_dns_info_t *d);
 int esp_netif_set_route_prio(esp_netif_t *n,int p);
 esp_netif_t *esp_netif_get_default_netif(void);
+
+esp_err_t esp_netif_dhcps_start(esp_netif_t *n);

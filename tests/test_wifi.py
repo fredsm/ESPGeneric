@@ -26,6 +26,19 @@ class WifiTests(unittest.TestCase):
             with self.assertRaises(ProfileError):
                 select(modules, presets, s3, mode, drivers=["wifi-native"], excludes=["network"])
 
+    def test_hotspot_selection(self):
+        modules, boards = load_modules(), load_registry()
+        presets = load_presets(modules)
+        for mode in ("board-specific", "generic-configurable"):
+            s3 = resolve(boards, target="esp32s3")
+            p4 = resolve(boards, target="esp32p4")
+            self.assertEqual(select(modules, presets, s3, mode, drivers=["wifi-hotspot"])["selected"],
+                             ["connectivity", "network", "wifi-hotspot", "wifi-native"])
+            with self.assertRaises(ProfileError):
+                select(modules, presets, p4, mode, drivers=["wifi-hotspot"])
+            with self.assertRaises(ProfileError):
+                select(modules, presets, s3, mode, drivers=["wifi-hotspot"], excludes=["wifi-native"])
+
     def test_wifi_runtime(self):
         cc = shutil.which(os.environ.get("CC", "cc"))
         self.assertIsNotNone(cc)
@@ -36,6 +49,8 @@ class WifiTests(unittest.TestCase):
             ROOT / "components" / p / (p + ".c") for p in components[:4]]
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "wifi_test"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror",
-                            *includes, *map(str, sources), "-o", str(binary)], check=True)
-            subprocess.run([str(binary)], check=True)
+            for hotspot in (0, 1):
+                subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                f"-DCONFIG_ESP_WIFI_SOFTAP_SUPPORT={hotspot}",
+                                *includes, *map(str, sources), "-o", str(binary)], check=True)
+                subprocess.run([str(binary)], check=True)

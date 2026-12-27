@@ -57,6 +57,7 @@ def main():
                 "missing core components")
         table = (args.build / "partition_table/partition-table.bin").read_bytes()
         flash = "storage-flash" in expected
+        sdspi = "storage-sdspi" in expected
         verify_partitions(table, flash, board["memory"]["flash_mb"])
         declared = {m["component"] for m in modules.values()}
         selected_components = {modules[ident]["component"] for ident in expected}
@@ -66,8 +67,12 @@ def main():
         # Pinned ESP-IDF fatfs has unconditional SD component dependencies.
         # Check linked provider symbols separately; do not select SD providers.
         require("spiffs" not in built, "unexpected SPIFFS dependency")
-        if flash:
-            require({"fatfs", "wear_levelling"} <= built, "missing native flash dependencies")
+        require(("eg_storage_fat" in built) == (flash or sdspi), "unexpected shared FAT adapter")
+        if flash or sdspi:
+            require({"fatfs", "wear_levelling"} <= built, "missing native FAT dependencies")
+            if sdspi:
+                require({"sdmmc", "esp_driver_sdspi", "esp_driver_spi"} <= built,
+                        "missing native SDSPI dependencies")
         else:
             require(not (built & native_storage), "unexpected native storage dependency")
         require(("esp_psram" in built) == bool(board["memory"]["psram_mb"]),
@@ -83,12 +88,18 @@ def main():
                  "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init",
                  "eg_config_load"} <= symbols,
                 "missing linked core symbols")
-        flash_symbols = {"wl_mount", "f_mount", "f_mkfs"}
-        require((flash_symbols <= symbols) if flash else not (flash_symbols & symbols),
-                "unexpected native flash symbols")
+        native_groups = [
+            ({"wl_mount", "f_mkfs"}, flash),
+            ({"f_mount", "eg_fat_fs_ops"}, flash or sdspi),
+            ({"sdmmc_card_init", "sdspi_host_init", "sdspi_host_init_device",
+              "sdmmc_read_sectors", "sdmmc_write_sectors"}, sdspi),
+        ]
+        for group, enabled in native_groups:
+            require((group <= symbols) if enabled else not (group & symbols),
+                    f"unexpected native storage symbols: {sorted(group)}")
         require(not (symbols & {"esp_vfs_fat_sdmmc_mount", "esp_vfs_fat_sdspi_mount",
-                                "sdmmc_card_init", "sdspi_host_init", "sdmmc_host_init"}),
-                "unexpected linked SD provider")
+                                "sdmmc_host_init", "ff_diskio_register_sdmmc"}),
+                "unexpected linked VFS or native SDMMC provider")
         for ident, module in modules.items():
             for symbol in module["link_symbols"]:
                 require((symbol in symbols) == (ident in expected),

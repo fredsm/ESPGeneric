@@ -183,6 +183,71 @@ append, seek bounds, read-only access and quarantine. They do not establish
 real hardware persistence or power-loss resilience; those remain to qualify
 on S3/P4.
 
+## 2J–2L: native SDSPI storage
+
+- **2J:** New optional driver `storage-sdspi` selects the common storage
+  feature, but does not select the generic non-DMA SPI transport. It compiles
+  for both S3/P4 and both build modes, including unverified generic profiles
+  where no SD volume is registered. Verified v2 profiles may declare one
+  SPI device with driver `storage-sdspi`, full SCLK/MOSI/MISO, active-low CS,
+  SPI mode 0 and a board-declared 400 kHz–20 MHz clock ceiling. The interface
+  must be exclusive to the SD device. Existing profiles are not modified or
+  assumed to have a wired SDSPI slot. External SD wiring, 3.3 V signalling
+  and required pullups must be confirmed before making a real board profile.
+- **2K:** At explicit mount, volume ID 2 acquires five new registry keys
+  atomically: SPI controller, SCLK, MOSI, MISO, CS. Even the same manager
+  cannot reuse another driver's live claim. Native SDK SDSPI uses an
+  exclusive DMA SPI bus (1024-byte transfer ceiling; SD blocks 512 bytes),
+  native card metadata allocated on demand and conservative SPI clock
+  divisors. No application block buffer, shared SPI transaction queue,
+  dedicated task, CD/WP/SDIO interrupt or global SDSPI deinit. Board clock
+  ceiling and native card type/sector size are checked. The shared FatFs
+  adapter replaces duplicate internal-flash operations, with a single
+  per-mounted-volume cache and four combined native file/directory slots.
+- **2L:** Direct diskio callbacks bound to the one SD provider enforce
+  sector bounds and read-only writes at the disk boundary, latch failed
+  native I/O until explicit remount, and never issue format/TRIM.
+  Failed card probe, blank/unsupported filesystem, or mount error unwinds
+  ownership. Native detach, SPI free and CS reset must succeed before
+  releasing claims; uncertain teardown quarantines the volume. Ordinary
+  firmware flashing does not write SD data or change the flash partition
+  table unless internal flash is independently selected.
+
+The SDSPI provider registers metadata at boot only when the board explicitly
+declares the binding, and does not mount automatically. No SD formatting,
+hot removal/reinsertion detection, power switching, SDIO, MMC, exFAT or
+automatic retry. Use a preformatted supported FAT volume. Unmount and close
+all handles before physically removing the card; a transport failure is not
+a reliable card-change detector. The common storage capability reflects the
+manager's mounted lifecycle, not instantaneous card presence. Card detection,
+cross-volume policies and physical mount/throughput/heap/power-loss testing
+remain for later checkpoints. Native SDK DMA/bounce buffers are allocated
+only when needed; runtime usage is separate from static linked DIRAM.
+
+```sh
+python tools/build.py --board generic-esp32s3 --mode generic-configurable --driver storage-sdspi
+python tools/build.py --board generic-esp32p4 --mode generic-configurable --driver storage-sdspi
+```
+
+To create a real board profile, declare a verified SPI interface and the
+single corresponding `kind: "spi", driver: "storage-sdspi"` device with
+the reviewed CS, mode and clock. Do not repurpose an existing generic SPI
+binding implicitly. Select the module at build time; it does not require
+the generic SPI driver. When both native storage drivers are selected,
+the common adapter is linked once and the internal partition is still
+selected solely by the flash driver.
+
+CI adds SDSPI-only and combined flash/SDSPI native cases on the no-PSRAM
+S3/P4 profiles, checks native symbols including absence of native SDMMC and
+VFS mounts, verifies shared FAT configuration and partitions, and preserves
+all previous size ceilings. Initial new image/bin ceilings are +192 KiB
+for SDSPI-only and +224 KiB for combined over original minimal references,
+with +12 KiB DIRAM ceiling; actual measurements will guide later tightening.
+Host tests exercise declared binding restrictions, same- and different-owner
+SPI conflicts, failed initialization/probe/mount, sector bounds, read-only
+disk access, simulated remount persistence, latched I/O error and failed
+bus cleanup. These are not physical SD validation.
+
 ## Verification
 
 ```sh
@@ -192,9 +257,9 @@ python tools/build.py --board generic-esp32p4 --mode generic-configurable --feat
 ```
 
 Two native cases select only storage; 2G–2I adds two more for internal flash.
-The existing 19 native configurations remain untouched. Composition verification
+The existing 19 native configurations remain untouched. Four additional 2J–2L cases validate SDSPI-only and combined compositions. Composition verification
 checks selected and excluded ELF symbols and rejects all native filesystem/SD/
-wear-levelling components when the flash driver is not selected. Storage-only ceilings described above retain the original Stage 0 reference;
+wear-levelling components when neither native filesystem driver is selected. Storage-only ceilings described above retain the original Stage 0 reference;
 all non-storage ceilings are unchanged. Host tests exercise schema and selection on both
 targets, fake providers, callback re-entry, read-only selection, duplicate
 mounts, clean rollback, lost cleanup, independent volumes, reverse shutdown,

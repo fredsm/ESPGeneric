@@ -63,3 +63,22 @@ FRESULT f_stat(const char *, FILINFO *);
 FRESULT f_mkdir(const char *);
 FRESULT f_unlink(const char *);
 FRESULT f_rename(const char *, const char *);
+
+typedef uint32_t DWORD;
+typedef uint16_t WORD;
+typedef BYTE DSTATUS;
+typedef enum { RES_OK, RES_ERROR, RES_WRPRT, RES_NOTRDY, RES_PARERR } DRESULT;
+#define STA_NOINIT 1
+#define STA_PROTECT 4
+#define CTRL_SYNC 0
+#define GET_SECTOR_COUNT 1
+#define GET_SECTOR_SIZE 2
+#define GET_BLOCK_SIZE 3
+typedef struct {
+    DSTATUS (*init)(BYTE);
+    DSTATUS (*status)(BYTE);
+    DRESULT (*read)(BYTE, BYTE *, DWORD, UINT);
+    DRESULT (*write)(BYTE, const BYTE *, DWORD, UINT);
+    DRESULT (*ioctl)(BYTE, BYTE, void *);
+} ff_diskio_impl_t;
+void ff_diskio_register(BYTE, const ff_diskio_impl_t *);

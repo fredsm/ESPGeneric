@@ -6,7 +6,7 @@
 typedef unsigned TickType_t;
 #define pdMS_TO_TICKS(ms) ((TickType_t)((ms) / 10))
 typedef enum { SPI1_HOST=0, SPI2_HOST=1, SPI3_HOST=2 } spi_host_device_t;
-typedef enum { SPI_DMA_DISABLED } spi_dma_chan_t;
+typedef enum { SPI_DMA_DISABLED, SPI_DMA_CH_AUTO } spi_dma_chan_t;
 typedef struct {
     int mosi_io_num, miso_io_num, sclk_io_num, quadwp_io_num, quadhd_io_num;
     int data4_io_num, data5_io_num, data6_io_num, data7_io_num;

@@ -94,6 +94,7 @@ def validate_bindings(board, require, exact_keys, slug):
             pin(p["rx"], False, True)
         interfaces[entry["id"]] = entry
 
+    sdspi_interfaces = set()
     for entry in board["devices"]:
         require(isinstance(entry, dict), "invalid device")
         kind = entry.get("kind")
@@ -101,6 +102,8 @@ def validate_bindings(board, require, exact_keys, slug):
         exact_keys(entry, {"id", "kind", "driver"} | DEVICE_KEYS[kind], "device")
         name(entry)
         require(slug(entry["driver"]), "invalid device driver ID")
+        require(entry["driver"] != "storage-sdspi" or kind == "spi",
+                "SDSPI requires an SPI device binding")
         if kind == "gpio":
             direction, initial, pull = entry["direction"], entry["initial"], entry["pull"]
             require(direction in ("input", "output"), "invalid GPIO direction")
@@ -127,9 +130,19 @@ def validate_bindings(board, require, exact_keys, slug):
                     "SPI device clock exceeds interface limit")
             require(type(entry["mode"]) is int and 0 <= entry["mode"] <= 3, "invalid SPI mode")
             require(type(entry["cs_active_high"]) is bool, "invalid SPI CS polarity")
+            if entry["driver"] == "storage-sdspi":
+                require(not sdspi_interfaces, "only one SDSPI device is supported")
+                require(entry["mode"] == 0 and not entry["cs_active_high"] and
+                        400_000 <= entry["clock_hz"] <= 20_000_000 and
+                        all(p is not None for p in interfaces[interface]["pins"].values()),
+                        "SDSPI requires full-duplex mode 0, active-low CS and 400kHz–20MHz")
+                sdspi_interfaces.add(interface)
         else:
             require(interface not in uart_devices, "UART interface already has a device")
             uart_devices.add(interface)
+    for interface in sdspi_interfaces:
+        require(sum(d.get("interface") == interface for d in board["devices"]) == 1,
+                "SDSPI requires an exclusive SPI interface")
 
 
 def generate_bindings(selection):

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "storage-sdspi",
+  "kind": "driver",
+  "component": "eg_storage_sdspi",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "storage"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "spi"
+  ],
+  "link_symbols": [
+    "eg_storage_sdspi_provider"
+  ]
+}

@@ -103,6 +103,31 @@ class BoardBindingsTests(unittest.TestCase):
         board["interfaces"][2]["instance"] = 4
         select(board)
 
+    def test_sdspi_binding_policy(self):
+        modules = build_selection.load_modules()
+        presets = build_selection.load_presets(modules)
+        for target in ("esp32s3", "esp32p4"):
+            board = fixture(target)
+            board["devices"][3]["driver"] = "storage-sdspi"
+            selected = select(board)
+            modules["fixture-driver"] = dict(modules["diagnostic-loopback"], id="fixture-driver",
+                                             binding_kinds=["gpio", "i2c", "spi", "uart"])
+            self.assertNotIn("storage-sdspi", build_selection.resolve(modules, presets, selected)["selected"])
+            self.assertEqual(build_selection.resolve(modules, presets, selected,
+                             drivers=["storage-sdspi"])["selected"], ["storage", "storage-sdspi"])
+            for mutate in (
+                lambda b: b["devices"][3].update(mode=1),
+                lambda b: b["devices"][3].update(cs_active_high=True),
+                lambda b: b["devices"][3].update(clock_hz=399999),
+                lambda b: b["interfaces"][1]["pins"].update(miso=None),
+                lambda b: b["devices"].append(dict(b["devices"][3], driver="spi",
+                                                   id="other-spi", cs=12)),
+            ):
+                invalid = copy.deepcopy(board)
+                mutate(invalid)
+                with self.assertRaises(ProfileError):
+                    select(invalid)
+
     def test_driver_catalog_and_no_implicit_selection(self):
         modules = build_selection.load_modules()
         presets = build_selection.load_presets(modules)

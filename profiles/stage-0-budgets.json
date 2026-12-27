@@ -405,6 +405,80 @@
         "bin": 291600,
         "diram": 74760
       }
+    },
+    "esp32s3/storage-sdspi": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-sdspi"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 365451,
+        "bin": 365568,
+        "diram": 61167
+      }
+    },
+    "esp32s3/storage-combined": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-flash",
+        "storage-sdspi"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 398219,
+        "bin": 398336,
+        "diram": 61167
+      }
+    },
+    "esp32p4/storage-sdspi": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-sdspi"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 373206,
+        "bin": 373520,
+        "diram": 78856
+      }
+    },
+    "esp32p4/storage-combined": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-flash",
+        "storage-sdspi"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 405974,
+        "bin": 406288,
+        "diram": 78856
+      }
     }
   }
 }

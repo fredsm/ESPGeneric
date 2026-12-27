@@ -28,6 +28,12 @@ class StorageTests(unittest.TestCase):
                 self.assertEqual(select(modules, presets, board, mode,
                                         drivers=["storage-flash"])["selected"],
                                  ["storage", "storage-flash"])
+                self.assertEqual(select(modules, presets, board, mode,
+                                        drivers=["storage-sdspi"])["selected"],
+                                 ["storage", "storage-sdspi"])
+                self.assertEqual(select(modules, presets, board, mode,
+                                        drivers=["storage-flash", "storage-sdspi"])["selected"],
+                                 ["storage", "storage-flash", "storage-sdspi"])
                 with self.assertRaises(ProfileError):
                     select(modules, presets, board, mode,
                            drivers=["storage-flash"], excludes=["storage"])
@@ -57,13 +63,16 @@ class StorageTests(unittest.TestCase):
     def test_flash_runtime(self):
         self._run_runtime("flash_runtime_test.c", flash=True)
 
+    def test_sdspi_runtime(self):
+        self._run_runtime("sdspi_runtime_test.c", sdspi=True)
+
     def test_storage_runtime(self):
         self._run_runtime("storage_runtime_test.c")
 
     def test_filesystem_runtime(self):
         self._run_runtime("filesystem_runtime_test.c")
 
-    def _run_runtime(self, source, flash=False):
+    def _run_runtime(self, source, flash=False, sdspi=False):
         cc = shutil.which(os.environ.get("CC", "cc"))
         if not cc:
             if os.environ.get("CI"):
@@ -76,9 +85,17 @@ class StorageTests(unittest.TestCase):
             includes = [components / name / "include" for name in (*names, "eg_platform")]
             sources = [components / name / (name + ".c") for name in names]
             sources.append(components / "eg_storage" / "eg_fs.c")
+            if flash or sdspi:
+                includes += [ROOT / "tests/flash_stubs", components / "eg_storage_fat/include"]
+                sources.append(components / "eg_storage_fat/eg_storage_fat.c")
             if flash:
-                includes += [ROOT / "tests/flash_stubs", components / "eg_storage_flash/include"]
+                includes.append(components / "eg_storage_flash/include")
                 sources.append(components / "eg_storage_flash/eg_storage_flash.c")
+            if sdspi:
+                includes += [components / "eg_storage_sdspi/include",
+                             components / "eg_board/include", components / "eg_resources/include"]
+                sources += [components / "eg_storage_sdspi/eg_storage_sdspi.c",
+                            components / "eg_resources/eg_resources.c"]
             subprocess.run([
                 cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                 "-I", str(ROOT / "tests/stubs"),

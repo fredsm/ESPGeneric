@@ -46,3 +46,5 @@ Stage 0 closes with [CI resource gates and physical qualification](stage-0-valid
 [Version 2 board bindings](board-profiles.md#version-2-logical-hardware-bindings) extend the board layer with static logical device and interface records. Physical routing is validated at build time and remains separate from driver lifecycle and runtime readiness.
 
 The [common driver contract](stage-1.md#1d1f-common-driver-lifecycle-and-resource-ownership) uses the existing resource registry; shared SPI/I2C bus managers own the controller and common signals, while devices own their private resources. No default hardware driver instances or SDK installations are created.
+
+The optional [connection manager](stage-3.md) arbitrates logical connection ownership and top-level coexistence policy; native network and radio providers remain separate. It is single-owner-task only and does not introduce an SDK event loop or background task in 3A–3C.

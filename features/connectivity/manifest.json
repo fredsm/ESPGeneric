@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "connectivity",
+  "kind": "feature",
+  "component": "eg_connectivity",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_conn_native_board_mask",
+    "eg_conn_default_policy",
+    "eg_conn_init",
+    "eg_conn_set_policy",
+    "eg_conn_set_mode",
+    "eg_conn_request",
+    "eg_conn_release",
+    "eg_conn_status",
+    "eg_conn_report",
+    "eg_conn_shutdown"
+  ]
+}

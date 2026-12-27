@@ -15,6 +15,9 @@
 #endif
 #include "eg_features_generated.h"
 #include "eg_build_capabilities.h"
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+#include "eg_connectivity.h"
+#endif
 #ifdef EG_BUILD_HAS_STORAGE
 #include "eg_storage.h"
 #ifdef EG_BUILD_HAS_STORAGE_FLASH
@@ -39,13 +42,16 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE };
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY };
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+static eg_connectivity_t connectivity;
+#endif
 #ifdef EG_BUILD_HAS_STORAGE
 static eg_storage_t storage;
 #endif
@@ -200,6 +206,19 @@ static int32_t storage_stop(void)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+static int32_t connectivity_init(void)
+{
+    /* Metadata only; no physical adapters until later stages. */
+    return eg_conn_init(&connectivity, NULL, 0,
+        eg_conn_native_board_mask(eg_board_declared_capabilities()), &capabilities, &events);
+}
+static int32_t connectivity_stop(void)
+{
+    return eg_conn_shutdown(&connectivity);
+}
+#endif
+
 static const eg_manager_t managers[] = {
     {.id=M_PLATFORM, .name="platform", .flags=EG_MANAGER_REQUIRED},
     {.id=M_SYSTEM, .name="system", .flags=EG_MANAGER_REQUIRED,
@@ -210,6 +229,10 @@ static const eg_manager_t managers[] = {
      .dependencies=EG_MANAGER_BIT(M_BOARD), .init=resources_init},
     {.id=M_CAPABILITIES, .name="capabilities", .flags=EG_MANAGER_REQUIRED,
      .dependencies=EG_MANAGER_BIT(M_RESOURCES), .init=capabilities_init},
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+    {.id=M_CONNECTIVITY, .name="connectivity", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=connectivity_init, .stop=connectivity_stop},
+#endif
 #ifdef EG_BUILD_HAS_STORAGE
     {.id=M_STORAGE, .name="storage", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=storage_init, .stop=storage_stop},

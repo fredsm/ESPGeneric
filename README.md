@@ -6,7 +6,7 @@ The same source tree supports separate ESP32-S3 and ESP32-P4 firmware builds. Bo
 
 ## Status
 
-**Stage 0 foundation complete (0A–0X); Stage 1A–1C implemented.** Shared native runtime with board and feature selection, dependency-ordered managers, bounded events, static resource ownership, capability masks, native heap diagnostics, versioned isolated NVS settings and an opt-in local serial console. Default minimal builds exclude optional diagnostics, loopback and console. Generic routing is unverified; no real peripherals or optional radios are initialized. Version 2 profiles can declare logical hardware devices and native controller bindings, checked entirely on the host. Existing v1 profiles remain compatible. Physical qualification is pending. PlatformIO and Arduino are not required.
+**Stage 0 foundation complete (0A–0X); Stage 1A–1F implemented.** Shared native runtime with board and feature selection, dependency-ordered managers, bounded events, static resource ownership, capability masks, native heap diagnostics, versioned isolated NVS settings and an opt-in local serial console. Default minimal builds exclude optional diagnostics, loopback and console. Generic routing is unverified; no real peripherals or optional radios are initialized. Version 2 profiles can declare logical hardware devices and native controller bindings, checked entirely on the host. Existing v1 profiles remain compatible. The common hardware driver contract provides atomic claims, explicit rollback and exclusive/shared-bus ownership without default peripheral activation. Physical qualification is pending. PlatformIO and Arduino are not required.
 
 See [board profiles](docs/board-profiles.md) and [Stage 1 board bindings](docs/stage-1.md).
 

@@ -44,3 +44,5 @@ The [settings and serial console](config-console.md) hold only versioned core ru
 Stage 0 closes with [CI resource gates and physical qualification](stage-0-validation.md). Resource ownership and initialization remain single-owner-task contracts. A failed stop must not tear down dependencies that may still be in use. All public C interfaces have C++ linkage guards. Size growth beyond a measured limit requires an explicit review rather than automatic rebasing.
 
 [Version 2 board bindings](board-profiles.md#version-2-logical-hardware-bindings) extend the board layer with static logical device and interface records. Physical routing is validated at build time and remains separate from driver lifecycle and runtime readiness.
+
+The [common driver contract](stage-1.md#1d1f-common-driver-lifecycle-and-resource-ownership) uses the existing resource registry; shared SPI/I2C bus managers own the controller and common signals, while devices own their private resources. No default hardware driver instances or SDK installations are created.

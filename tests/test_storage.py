@@ -1,12 +1,14 @@
 """Host storage lifecycle tests; no actual filesystem or hardware."""
 import os
+import struct
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
 
-from tools.board_profiles import load_registry, resolve
+from tools.board_profiles import ProfileError, load_registry, resolve
+from tools.verify_composition import verify_partitions
 from tools.build_selection import load_modules, load_presets, resolve as select, generate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,11 +25,37 @@ class StorageTests(unittest.TestCase):
                 self.assertEqual(select(modules, presets, board, mode)["selected"], [])
                 composition = select(modules, presets, board, mode, features=["storage"])
                 self.assertEqual(composition["selected"], ["storage"])
+                self.assertEqual(select(modules, presets, board, mode,
+                                        drivers=["storage-flash"])["selected"],
+                                 ["storage", "storage-flash"])
+                with self.assertRaises(ProfileError):
+                    select(modules, presets, board, mode,
+                           drivers=["storage-flash"], excludes=["storage"])
                 with tempfile.TemporaryDirectory() as temp:
                     out = Path(temp)
                     generate(composition, out)
                     self.assertIn("EG_BUILD_HAS_STORAGE 1",
                                   (out / "eg_features_generated.h").read_text())
+
+    def test_flash_partition_isolation(self):
+        def entry(name, typ, subtype, offset, size):
+            return struct.pack("<HBBII16sI", 0x50AA, typ, subtype, offset, size,
+                               name.encode(), 0)
+        base = b"".join((entry("nvs", 1, 2, 0x9000, 0x6000),
+                         entry("phy_init", 1, 1, 0xf000, 0x1000),
+                         entry("factory", 0, 0, 0x10000, 0x100000),
+                         entry("eg_config", 1, 2, 0x110000, 0x3000)))
+        data = entry("eg_data", 1, 0x81, 0x113000, 0x100000)
+        verify_partitions(base, False, 4)
+        verify_partitions(base + data, True, 4)
+        for table, selected, capacity in ((base, True, 4), (base + data, False, 4),
+                (base + data, True, 2), (base + data + data, True, 4),
+                (base + entry("eg_data", 1, 0x81, 0x110000, 0x100000), True, 4)):
+            with self.assertRaises(ProfileError):
+                verify_partitions(table, selected, capacity)
+
+    def test_flash_runtime(self):
+        self._run_runtime("flash_runtime_test.c", flash=True)
 
     def test_storage_runtime(self):
         self._run_runtime("storage_runtime_test.c")
@@ -35,7 +63,7 @@ class StorageTests(unittest.TestCase):
     def test_filesystem_runtime(self):
         self._run_runtime("filesystem_runtime_test.c")
 
-    def _run_runtime(self, source):
+    def _run_runtime(self, source, flash=False):
         cc = shutil.which(os.environ.get("CC", "cc"))
         if not cc:
             if os.environ.get("CI"):
@@ -48,6 +76,9 @@ class StorageTests(unittest.TestCase):
             includes = [components / name / "include" for name in (*names, "eg_platform")]
             sources = [components / name / (name + ".c") for name in names]
             sources.append(components / "eg_storage" / "eg_fs.c")
+            if flash:
+                includes += [ROOT / "tests/flash_stubs", components / "eg_storage_flash/include"]
+                sources.append(components / "eg_storage_flash/eg_storage_flash.c")
             subprocess.run([
                 cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                 "-I", str(ROOT / "tests/stubs"),

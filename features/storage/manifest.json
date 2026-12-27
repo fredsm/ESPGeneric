@@ -30,6 +30,7 @@
     "eg_fs_stat",
     "eg_fs_mkdir",
     "eg_fs_remove",
-    "eg_fs_rename"
+    "eg_fs_rename",
+    "eg_storage_format"
   ]
 }

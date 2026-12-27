@@ -9,6 +9,32 @@ from tools.board_profiles import read_json, require
 from tools.build_selection import load_modules, csv
 
 
+def verify_partitions(table, flash, flash_mb):
+    entries = {}
+    for start in range(0, len(table) - 31, 32):
+        magic, typ, subtype, offset, size, label, flags = struct.unpack_from("<HBBII16sI", table, start)
+        if magic != 0x50AA:
+            break
+        name = label.rstrip(b"\x00").decode("ascii")
+        require(name not in entries, "duplicate partition label")
+        entries[name] = (typ, subtype, offset, size, flags)
+    require(entries.get("nvs") == (1, 2, 0x9000, 0x6000, 0),
+            "default NVS layout changed")
+    require(entries.get("phy_init") == (1, 1, 0xf000, 0x1000, 0),
+            "PHY layout changed")
+    labels = {"nvs", "phy_init", "factory", "eg_config"}
+    if flash:
+        labels.add("eg_data")
+        require(entries.get("eg_data") == (1, 0x81, 0x113000, 0x100000, 0),
+                "internal flash data partition missing or unexpected")
+        require(0x213000 <= flash_mb * 1024 * 1024, "data partition exceeds flash")
+    require(set(entries) == labels, "unexpected partition layout")
+    require(entries.get("factory") == (0, 0, 0x10000, 0x100000, 0),
+            "factory layout changed")
+    require(entries.get("eg_config") == (1, 2, 0x110000, 0x3000, 0),
+            "core settings partition missing or unexpected")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
@@ -30,32 +56,20 @@ def main():
                  "eg_resources", "eg_driver", "eg_memory", "eg_capabilities", "eg_config", "nvs_flash"} <= built,
                 "missing core components")
         table = (args.build / "partition_table/partition-table.bin").read_bytes()
-        entries = {}
-        for start in range(0, len(table) - 31, 32):
-            magic, typ, subtype, offset, size, label, flags = struct.unpack_from("<HBBII16sI", table, start)
-            if magic != 0x50AA:
-                break
-            name = label.rstrip(b"\x00").decode("ascii")
-            require(name not in entries, "duplicate partition label")
-            entries[name] = (typ, subtype, offset, size, flags)
-        require(entries.get("nvs") == (1, 2, 0x9000, 0x6000, 0),
-                "default NVS layout changed")
-        require(entries.get("phy_init") == (1, 1, 0xf000, 0x1000, 0),
-                "PHY layout changed")
-        require(set(entries) == {"nvs", "phy_init", "factory", "eg_config"},
-                "unexpected stage 0 partition layout")
-        require(entries.get("factory") == (0, 0, 0x10000, 0x100000, 0),
-                "factory layout changed")
-        require(entries.get("eg_config") == (1, 2, 0x110000, 0x3000, 0),
-                "core settings partition missing or unexpected")
+        flash = "storage-flash" in expected
+        verify_partitions(table, flash, board["memory"]["flash_mb"])
         declared = {m["component"] for m in modules.values()}
         selected_components = {modules[ident]["component"] for ident in expected}
         require(built & declared == selected_components, "unexpected optional ESP-IDF components")
-        # Stage 2A–2C provides lifecycle metadata only, never a native
-        # filesystem or SD provider, even when the storage feature is selected.
-        require(not (built & {"fatfs", "spiffs", "wear_levelling", "sdmmc",
-                              "esp_driver_sdspi", "esp_driver_sdmmc"}),
-                "unexpected native storage dependency")
+        native_storage = {"fatfs", "wear_levelling", "sdmmc",
+                          "esp_driver_sdspi", "esp_driver_sdmmc"}
+        # Pinned ESP-IDF fatfs has unconditional SD component dependencies.
+        # Check linked provider symbols separately; do not select SD providers.
+        require("spiffs" not in built, "unexpected SPIFFS dependency")
+        if flash:
+            require({"fatfs", "wear_levelling"} <= built, "missing native flash dependencies")
+        else:
+            require(not (built & native_storage), "unexpected native storage dependency")
         require(("esp_psram" in built) == bool(board["memory"]["psram_mb"]),
                 "unexpected PSRAM component inclusion")
         compiler = Path(project["c_compiler"])
@@ -69,6 +83,12 @@ def main():
                  "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init",
                  "eg_config_load"} <= symbols,
                 "missing linked core symbols")
+        flash_symbols = {"wl_mount", "f_mount", "f_mkfs"}
+        require((flash_symbols <= symbols) if flash else not (flash_symbols & symbols),
+                "unexpected native flash symbols")
+        require(not (symbols & {"esp_vfs_fat_sdmmc_mount", "esp_vfs_fat_sdspi_mount",
+                                "sdmmc_card_init", "sdspi_host_init", "sdmmc_host_init"}),
+                "unexpected linked SD provider")
         for ident, module in modules.items():
             for symbol in module["link_symbols"]:
                 require((symbol in symbols) == (ident in expected),

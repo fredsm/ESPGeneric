@@ -26,6 +26,11 @@ static bool path_valid(const char *path, bool root, bool single)
     return false;
 }
 
+bool eg_fs_path_valid(const char *path, bool root)
+{
+    return path_valid(path, root, false);
+}
+
 bool eg_fs_provider_valid(const eg_storage_provider_t *p)
 {
     const eg_fs_ops_t *f = p->filesystem;

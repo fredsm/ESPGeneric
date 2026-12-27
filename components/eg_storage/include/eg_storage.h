@@ -24,7 +24,7 @@ typedef enum {
 
 typedef enum {
     EG_VOLUME_UNAVAILABLE, EG_VOLUME_UNMOUNTED, EG_VOLUME_MOUNTING,
-    EG_VOLUME_MOUNTED, EG_VOLUME_UNMOUNTING, EG_VOLUME_QUARANTINED
+    EG_VOLUME_MOUNTED, EG_VOLUME_UNMOUNTING, EG_VOLUME_QUARANTINED, EG_VOLUME_FORMATTING
 } eg_volume_state_t;
 
 /* Synchronous callbacks on the manager's single owner task, no lifecycle
@@ -45,6 +45,7 @@ typedef struct {
     void *context;
     uint8_t id, kind, capabilities;
     const struct eg_fs_ops *filesystem; /* optional for mount-only providers */
+    esp_err_t (*format)(void *context); /* optional; cleanup mandatory after every attempt */
 } eg_storage_provider_t;
 
 typedef struct {
@@ -82,6 +83,9 @@ esp_err_t eg_storage_init(eg_storage_t *storage, const eg_storage_provider_t *pr
                           size_t count, eg_capabilities_t *capabilities);
 const eg_volume_status_t *eg_storage_status(const eg_storage_t *storage, uint8_t id);
 esp_err_t eg_storage_mount(eg_storage_t *storage, uint8_t id, bool writable);
+/* Destructive, explicit confirmation required; only an unmounted writable
+ * volume can be formatted. Always unwind; never mounts or retries implicitly. */
+esp_err_t eg_storage_format(eg_storage_t *storage, uint8_t id, bool confirmed);
 /* Explicit unmount refuses while any file or directory handle remains. */
 esp_err_t eg_storage_unmount(eg_storage_t *storage, uint8_t id);
 /* Close handles in reverse opening order per volume, then unmount in

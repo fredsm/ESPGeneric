@@ -17,6 +17,9 @@
 #include "eg_build_capabilities.h"
 #ifdef EG_BUILD_HAS_STORAGE
 #include "eg_storage.h"
+#ifdef EG_BUILD_HAS_STORAGE_FLASH
+#include "eg_storage_flash.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
 #include "eg_console.h"
@@ -153,8 +156,12 @@ static int32_t loopback_init(void)
 #ifdef EG_BUILD_HAS_STORAGE
 static int32_t storage_init(void)
 {
-    /* No concrete providers in 2A–2C. Boot initializes metadata only. */
+    /* Boot only registers metadata, never mounts or formats media. */
+#ifdef EG_BUILD_HAS_STORAGE_FLASH
+    return eg_storage_init(&storage, eg_storage_flash_provider(), 1, &capabilities);
+#else
     return eg_storage_init(&storage, NULL, 0, &capabilities);
+#endif
 }
 static int32_t storage_stop(void)
 {
@@ -288,7 +295,7 @@ static void console_command(eg_console_command_t command, void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2F; target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2I; target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

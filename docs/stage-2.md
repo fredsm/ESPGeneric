@@ -127,6 +127,62 @@ initial image/bin ceilings increase from +4 KiB to +8 KiB over the original
 minimal reference for the new API, retaining the +512 byte DIRAM ceiling and
 all other budgets. No actual filesystem provider is included.
 
+## 2G–2I: internal flash provider
+
+- **2G:** Selecting driver `storage-flash` automatically selects `storage`.
+  Both modes, targets and all current 4/8/16 MiB flash variants support this
+  opt-in driver. Its partition table adds only `eg_data` (data/FAT,
+  0x113000–0x212fff, 1 MiB). Factory, PHY, default NVS and isolated
+  `eg_config` retain identical locations and sizes. No filesystem image is
+  written on ordinary firmware flash. Builds without this driver retain the
+  original partition table. Erase-all, partition changes and flashing other
+  firmware may destroy existing data; back up first.
+- **2H:** The immutable internal provider (volume ID 1) registers with the
+  common storage manager only if selected. Explicit mount uses native
+  ESP-IDF FatFs and wear levelling through a dedicated logical drive, without
+  VFS path registration. The shared filesystem API implements read/write,
+  create/exclusive/truncate/append, bounded seek (no implicit growth), streamed
+  directory iteration, stat, mkdir, nonrecursive remove and rename.
+  The backend uses 512-byte sectors, safe wear-levelling mode, one shared
+  filesystem cache, native file/directory objects allocated only on open,
+  transient long-filename workspace, UTF-8 API and four native file locks.
+  No PSRAM requirement, background task or new common handle slots.
+- **2I:** Mount is explicit and never formats a blank or damaged volume.
+  `eg_storage_format(storage, EG_STORAGE_FLASH_VOLUME, true)` is destructive
+  and only allowed while unmounted, with confirmation; success leaves the
+  volume unmounted. Every mount/format attempt unwinds partial ownership,
+  preserving the original error and separately recording cleanup failures.
+  Failed cleanup quarantines the volume until reset. Read-only mount prevents
+  application-level file mutations; native wear-levelling initialization may
+  still modify its own metadata. FAT is not transactional, so power-loss
+  recovery and endurance are not guaranteed by safe sector mode.
+
+All calls must use the storage manager, not the native descriptor directly.
+Close files to flush their native data before unmount. No boot mount,
+automatic format, serial format command, partition resizing, encryption or
+data migration. The 1 MiB reservation includes filesystem and wear-levelling
+metadata, so usable file capacity is smaller. Runtime heap for mounted native
+FatFs, wear levelling, open objects and transient path/format work is additional
+to the static 92-byte common registry; physical high-water measurement is
+pending. ESP-IDF v5.5.2 FATFS declares SD component dependencies even for
+flash-only builds; CI checks the linked ELF excludes native SD mount/host
+entry points, rather than claiming those SDK components were never compiled.
+
+```sh
+python tools/build.py --board generic-esp32s3 --mode generic-configurable --driver storage-flash
+python tools/build.py --board generic-esp32p4 --mode generic-configurable --driver storage-flash
+```
+
+CI adds two flash-only cases on the smallest no-PSRAM variants, checks the
+actual partition binary, native symbols, SDK settings, flash write map and
+size budgets. Initial flash-only ceilings are +112 KiB image/bin and +8 KiB
+DIRAM relative to the original minimal reference; existing cases keep their
+limits. Host adapter tests simulate blank/missing filesystem, failed registration,
+format failure, confirmed format, read/write persistence across unmount/remount,
+append, seek bounds, read-only access and quarantine. They do not establish
+real hardware persistence or power-loss resilience; those remain to qualify
+on S3/P4.
+
 ## Verification
 
 ```sh
@@ -135,10 +191,10 @@ python tools/build.py --board generic-esp32s3 --mode generic-configurable --feat
 python tools/build.py --board generic-esp32p4 --mode generic-configurable --feature storage
 ```
 
-Two new native cases select only storage; the existing 19 native configurations
-remain untouched. Composition verification checks selected and excluded ELF
-symbols, and rejects all native filesystem/SD/wear-levelling components in this
-phase. Storage-only ceilings described above retain the original Stage 0 reference;
+Two native cases select only storage; 2G–2I adds two more for internal flash.
+The existing 19 native configurations remain untouched. Composition verification
+checks selected and excluded ELF symbols and rejects all native filesystem/SD/
+wear-levelling components when the flash driver is not selected. Storage-only ceilings described above retain the original Stage 0 reference;
 all non-storage ceilings are unchanged. Host tests exercise schema and selection on both
 targets, fake providers, callback re-entry, read-only selection, duplicate
 mounts, clean rollback, lost cleanup, independent volumes, reverse shutdown,

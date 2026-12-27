@@ -12,6 +12,8 @@ extern "C" {
 #define EG_FS_NAME_MAX 255
 #define EG_FS_IO_MAX 4096
 
+/* Canonical path validation shared with trusted native providers. */
+bool eg_fs_path_valid(const char *path, bool root);
 typedef uint32_t eg_fs_handle_t;
 #define EG_FS_INVALID_HANDLE UINT32_C(0)
 

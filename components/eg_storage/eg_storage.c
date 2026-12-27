@@ -31,7 +31,8 @@ esp_err_t eg_storage_init(eg_storage_t *s, const eg_storage_provider_t *p,
         if (d->id == EG_STORAGE_NO_VOLUME || d->kind < EG_STORAGE_FLASH ||
             d->kind > EG_STORAGE_SDMMC || !(d->capabilities & EG_STORAGE_READ) ||
             (d->capabilities & ~(EG_STORAGE_READ | EG_STORAGE_WRITE | EG_STORAGE_REMOVABLE)) ||
-            !d->ops || !d->ops->mount || !d->ops->unmount || !eg_fs_provider_valid(d))
+            !d->ops || !d->ops->mount || !d->ops->unmount || !eg_fs_provider_valid(d) ||
+            (d->format && !(d->capabilities & EG_STORAGE_WRITE)))
             return ESP_ERR_INVALID_ARG;
         for (size_t j = 0; j < i; ++j)
             if (p[j].id == d->id) return ESP_ERR_INVALID_ARG;
@@ -83,6 +84,25 @@ esp_err_t eg_storage_mount(eg_storage_t *s, uint8_t id, bool writable)
     } else {
         (void)cleanup(s, i);
     }
+    s->busy = false;
+    return v->error;
+}
+
+esp_err_t eg_storage_format(eg_storage_t *s, uint8_t id, bool confirmed)
+{
+    if (!s || !confirmed) return ESP_ERR_INVALID_ARG;
+    if (!s->running || s->busy) return ESP_ERR_INVALID_STATE;
+    const size_t i = eg_storage_find(s, id);
+    if (i == EG_STORAGE_VOLUME_LIMIT) return ESP_ERR_NOT_FOUND;
+    eg_volume_status_t *v = &s->volumes[i];
+    const eg_storage_provider_t *p = &s->providers[i];
+    if (v->state != EG_VOLUME_UNMOUNTED) return ESP_ERR_INVALID_STATE;
+    if (!(p->capabilities & EG_STORAGE_WRITE) || !p->format) return ESP_ERR_NOT_SUPPORTED;
+    s->busy = true;
+    *v = (eg_volume_status_t){.state=EG_VOLUME_FORMATTING};
+    v->error = p->format(p->context);
+    const esp_err_t err = cleanup(s, i);
+    if (v->error == ESP_OK) v->error = err;
     s->busy = false;
     return v->error;
 }

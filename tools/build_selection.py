@@ -18,7 +18,7 @@ COMPONENT = re.compile(r"eg_[a-z][a-z0-9_]{0,62}", re.ASCII)
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}", re.ASCII)
 MODULE_KEYS = {"schema_version", "id", "kind", "component", "targets",
                "modes", "requires", "conflicts", "hardware", "link_symbols"}
-BINDING_KINDS = {"gpio", "i2c", "spi", "uart"}
+BINDING_KINDS = {"gpio", "i2c", "spi", "uart", "sdmmc"}
 PRESET_KEYS = {"schema_version", "id", "features", "drivers"}
 
 
@@ -198,6 +198,9 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
 
     for ident in sorted(roots):
         include(ident)
+    # The runtime registry is deliberately fixed at two volumes.
+    require(len(done & {"storage-flash", "storage-sdspi", "storage-sdmmc"}) <= 2,
+            "at most two concrete storage providers may be selected")
     for ident in order:
         overlap = set(modules[ident]["conflicts"]) & done
         require(not overlap, f"{ident} conflicts with {', '.join(sorted(overlap))}")

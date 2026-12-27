@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "storage-sdmmc",
+  "kind": "driver",
+  "component": "eg_storage_sdmmc",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "storage"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "sdmmc"
+  ],
+  "link_symbols": [
+    "eg_storage_sdmmc_provider"
+  ]
+}

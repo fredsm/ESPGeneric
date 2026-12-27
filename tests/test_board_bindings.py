@@ -41,6 +41,21 @@ def fixture(target):
     return board
 
 
+def sdmmc_fixture(target, slot=1, width=4):
+    board = fixture(target)
+    if target == "esp32p4" and slot == 0:
+        pins = dict(clk=43, cmd=44, d0=39, d1=40, d2=41, d3=42)
+        board.update(assignable_pins=list(range(39, 45)), input_only_pins=[])
+    else:
+        pins = dict(clk=1, cmd=2, d0=3, d1=4, d2=5, d3=7)
+    if width == 1:
+        pins.update(d1=None, d2=None, d3=None)
+    board["interfaces"] = [dict(id="native-sd", kind="sdmmc", instance=slot,
+                                 pins=pins, width=width, io_voltage_mv=3300, rate=20_000_000)]
+    board["devices"] = [dict(id="sd-slot", kind="sdmmc", driver="storage-sdmmc", interface="native-sd")]
+    return board
+
+
 def select(board):
     validate_board(board)
     return resolve({board["id"]: board}, board["id"], "f4r0")
@@ -128,6 +143,43 @@ class BoardBindingsTests(unittest.TestCase):
                 with self.assertRaises(ProfileError):
                     select(invalid)
 
+    def test_sdmmc_binding_policy(self):
+        modules = build_selection.load_modules()
+        presets = build_selection.load_presets(modules)
+        for target in ("esp32s3", "esp32p4"):
+            for slot in (0, 1):
+                for width in (1, 4):
+                    board = sdmmc_fixture(target, slot, width)
+                    selected = select(board)
+                    generated = generate_bindings(selected)
+                    self.assertIn(f"EG_BOARD_SDMMC_MASK UINT16_C(0x{1 << slot:x})", generated)
+                    self.assertIn(".pins.sdmmc", generated)
+                    self.assertEqual(build_selection.resolve(modules, presets, selected)["selected"], [])
+                    self.assertEqual(build_selection.resolve(modules, presets, selected,
+                                     drivers=["storage-sdmmc"])["selected"], ["storage", "storage-sdmmc"])
+            for mutate in (
+                lambda b: b["interfaces"][0].update(instance=2),
+                lambda b: b["interfaces"][0].update(width=8),
+                lambda b: b["interfaces"][0].update(io_voltage_mv=1800),
+                lambda b: b["interfaces"][0].update(rate=399999),
+                lambda b: b["interfaces"][0].update(rate=40000000),
+                lambda b: b["interfaces"][0]["pins"].update(d3=None),
+                lambda b: b["interfaces"][0]["pins"].update(d0=6),
+                lambda b: b["interfaces"][0]["pins"].update(d1=2),
+                lambda b: b["devices"][0].update(driver="storage-sdspi"),
+                lambda b: b["devices"].append(dict(b["devices"][0], id="second-sd")),
+                lambda b: b["interfaces"].append(dict(b["interfaces"][0],
+                                                       id="second-native", instance=0)),
+            ):
+                board = sdmmc_fixture(target)
+                mutate(board)
+                with self.assertRaises(ProfileError):
+                    select(board)
+        board = sdmmc_fixture("esp32p4", slot=0)
+        board["interfaces"][0]["pins"].update(clk=44, cmd=43)
+        with self.assertRaisesRegex(ProfileError, "fixed IOMUX"):
+            select(board)
+
     def test_driver_catalog_and_no_implicit_selection(self):
         modules = build_selection.load_modules()
         presets = build_selection.load_presets(modules)
@@ -150,7 +202,7 @@ class BoardBindingsTests(unittest.TestCase):
             empty = dict(legacy, schema_version=2, identity={"manufacturer": "Test",
                          "model": "Empty", "revision": "1"}, routing_reference="",
                          input_only_pins=[], interfaces=[], devices=[])
-            for board, bound in ((legacy, 0), (empty, 0), (fixture(target), 1)):
+            for board, bound in ((legacy, 0), (empty, 0), (fixture(target), 1), (sdmmc_fixture(target), 2), (sdmmc_fixture(target, 0, 1), 3)):
                 with self.subTest(target=target, version=board["schema_version"], bound=bound):
                     with tempfile.TemporaryDirectory() as tmp:
                         out = Path(tmp)

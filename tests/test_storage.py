@@ -34,6 +34,16 @@ class StorageTests(unittest.TestCase):
                 self.assertEqual(select(modules, presets, board, mode,
                                         drivers=["storage-flash", "storage-sdspi"])["selected"],
                                  ["storage", "storage-flash", "storage-sdspi"])
+                for drivers, selected in (
+                    (["storage-sdmmc"], ["storage", "storage-sdmmc"]),
+                    (["storage-flash", "storage-sdmmc"], ["storage", "storage-flash", "storage-sdmmc"]),
+                    (["storage-sdspi", "storage-sdmmc"], ["storage", "storage-sdmmc", "storage-sdspi"]),
+                ):
+                    self.assertEqual(select(modules, presets, board, mode,
+                                            drivers=drivers)["selected"], selected)
+                with self.assertRaises(ProfileError):
+                    select(modules, presets, board, mode,
+                           drivers=["storage-flash", "storage-sdspi", "storage-sdmmc"])
                 with self.assertRaises(ProfileError):
                     select(modules, presets, board, mode,
                            drivers=["storage-flash"], excludes=["storage"])
@@ -66,13 +76,16 @@ class StorageTests(unittest.TestCase):
     def test_sdspi_runtime(self):
         self._run_runtime("sdspi_runtime_test.c", sdspi=True)
 
+    def test_sdmmc_runtime(self):
+        self._run_runtime("sdmmc_runtime_test.c", sdmmc=True)
+
     def test_storage_runtime(self):
         self._run_runtime("storage_runtime_test.c")
 
     def test_filesystem_runtime(self):
         self._run_runtime("filesystem_runtime_test.c")
 
-    def _run_runtime(self, source, flash=False, sdspi=False):
+    def _run_runtime(self, source, flash=False, sdspi=False, sdmmc=False):
         cc = shutil.which(os.environ.get("CC", "cc"))
         if not cc:
             if os.environ.get("CI"):
@@ -85,17 +98,20 @@ class StorageTests(unittest.TestCase):
             includes = [components / name / "include" for name in (*names, "eg_platform")]
             sources = [components / name / (name + ".c") for name in names]
             sources.append(components / "eg_storage" / "eg_fs.c")
-            if flash or sdspi:
+            if flash or sdspi or sdmmc:
                 includes += [ROOT / "tests/flash_stubs", components / "eg_storage_fat/include"]
                 sources.append(components / "eg_storage_fat/eg_storage_fat.c")
             if flash:
                 includes.append(components / "eg_storage_flash/include")
                 sources.append(components / "eg_storage_flash/eg_storage_flash.c")
-            if sdspi:
-                includes += [components / "eg_storage_sdspi/include",
+            if sdspi or sdmmc:
+                includes += [components / "eg_storage_sd_media/include",
                              components / "eg_board/include", components / "eg_resources/include"]
-                sources += [components / "eg_storage_sdspi/eg_storage_sdspi.c",
+                sources += [components / "eg_storage_sd_media/eg_storage_sd_media.c",
                             components / "eg_resources/eg_resources.c"]
+                driver = "eg_storage_sdspi" if sdspi else "eg_storage_sdmmc"
+                includes.append(components / driver / "include")
+                sources.append(components / driver / (driver + ".c"))
             subprocess.run([
                 cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                 "-I", str(ROOT / "tests/stubs"),
@@ -103,4 +119,8 @@ class StorageTests(unittest.TestCase):
                 *map(str, sources), str(ROOT / "tests" / source),
                 "-o", str(exe),
             ], check=True)
-            subprocess.run([str(exe)], check=True)
+            if sdmmc:
+                for scenario in ('s3', 'p4', 'init-fail'):
+                    subprocess.run([str(exe), scenario], check=True)
+            else:
+                subprocess.run([str(exe)], check=True)

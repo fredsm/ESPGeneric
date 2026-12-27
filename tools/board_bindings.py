@@ -4,20 +4,22 @@ LIMIT = 32
 NONE = 255
 # ESP-IDF v5.5.2 SoC caps; restrict to HP I2C/UART and general-purpose SPI.
 CONTROLLERS = {
-    "esp32s3": {"i2c": {0, 1}, "spi": {1, 2}, "uart": {1, 2}},
-    "esp32p4": {"i2c": {0, 1}, "spi": {1, 2}, "uart": {1, 2, 3, 4}},
+    "esp32s3": {"i2c": {0, 1}, "spi": {1, 2}, "uart": {1, 2}, "sdmmc": {0, 1}},
+    "esp32p4": {"i2c": {0, 1}, "spi": {1, 2}, "uart": {1, 2, 3, 4}, "sdmmc": {0, 1}},
 }
 # Reserve UART0 and all SDK USB Serial/JTAG PHY pin alternatives.
 CONSOLE_PINS = {"esp32s3": {19, 20, 43, 44}, "esp32p4": {24, 25, 26, 27, 37, 38}}
 V2_KEYS = {"identity", "routing_reference", "input_only_pins", "interfaces", "devices"}
 KIND = {"gpio": "EG_BOARD_GPIO", "i2c": "EG_BOARD_I2C",
-        "spi": "EG_BOARD_SPI", "uart": "EG_BOARD_UART"}
-SIGNALS = {"i2c": ("sda", "scl"), "spi": ("sclk", "mosi", "miso"), "uart": ("tx", "rx")}
+        "spi": "EG_BOARD_SPI", "uart": "EG_BOARD_UART", "sdmmc": "EG_BOARD_SDMMC"}
+SIGNALS = {"i2c": ("sda", "scl"), "spi": ("sclk", "mosi", "miso"), "uart": ("tx", "rx"),
+           "sdmmc": ("clk", "cmd", "d0", "d1", "d2", "d3")}
 DEVICE_KEYS = {
     "gpio": {"pin", "direction", "initial", "pull", "active_low"},
     "i2c": {"interface", "address"},
     "spi": {"interface", "cs", "clock_hz", "mode", "cs_active_high"},
     "uart": {"interface"},
+    "sdmmc": {"interface"},
 }
 
 
@@ -65,7 +67,9 @@ def validate_bindings(board, require, exact_keys, slug):
         pins.add(value)
 
     for entry in board["interfaces"]:
-        exact_keys(entry, {"id", "kind", "instance", "pins", "rate"}, "interface")
+        require(isinstance(entry, dict), "invalid interface")
+        extra = {"width", "io_voltage_mv"} if entry.get("kind") == "sdmmc" else set()
+        exact_keys(entry, {"id", "kind", "instance", "pins", "rate"} | extra, "interface")
         name(entry)
         kind = entry["kind"]
         require(isinstance(kind, str) and kind in CONTROLLERS[target], "unsupported interface kind")
@@ -73,11 +77,14 @@ def validate_bindings(board, require, exact_keys, slug):
         require(type(instance) is int and instance in CONTROLLERS[target][kind],
                 "controller instance unsupported or reserved")
         key = (kind, instance)
+        if kind == "sdmmc":
+            require(not any(k == "sdmmc" for k, _ in controllers),
+                    "only one native SDMMC slot may be declared")
         require(key not in controllers, "duplicate controller instance")
         controllers.add(key)
         exact_keys(entry["pins"], set(SIGNALS[kind]), "interface pins")
         rate = entry["rate"]
-        maximum = {"i2c": 400_000, "spi": 40_000_000, "uart": 4_000_000}[kind]
+        maximum = {"i2c": 400_000, "spi": 40_000_000, "uart": 4_000_000, "sdmmc": 20_000_000}[kind]
         require(type(rate) is int and 0 < rate <= maximum, "interface rate outside schema limits")
         p = entry["pins"]
         if kind == "i2c":
@@ -88,13 +95,30 @@ def validate_bindings(board, require, exact_keys, slug):
             require(p["mosi"] is not None or p["miso"] is not None, "SPI needs a data signal")
             pin(p["mosi"], True, True)
             pin(p["miso"], False, True)
+        elif kind == "sdmmc":
+            require(type(entry["width"]) is int and entry["width"] in (1, 4),
+                    "SDMMC supports 1- or 4-bit SD memory only")
+            require(type(entry["io_voltage_mv"]) is int and entry["io_voltage_mv"] == 3300,
+                    "SDMMC requires verified fixed 3.3V IO supply")
+            require(rate >= 400_000, "SDMMC clock ceiling must permit 400kHz probing")
+            width = entry["width"]
+            require(all((p[k] is not None) == (width == 4) for k in ("d1", "d2", "d3")),
+                    "SDMMC data pins do not match bus width")
+            # P4 slot 0 is dedicated IOMUX; slot 1 and S3 slots use GPIO matrix.
+            # Pinned SDK v5.5.2 driver/sdmmc_default_configs.h.
+            if target == "esp32p4" and instance == 0:
+                fixed = dict(clk=43, cmd=44, d0=39, d1=40, d2=41, d3=42)
+                require(all(p[k] == fixed[k] for k in p if p[k] is not None),
+                        "P4 SDMMC slot 0 requires fixed IOMUX pins")
+            for signal in SIGNALS[kind]:
+                pin(p[signal], True, signal in ("d1", "d2", "d3"))
         else:
             require(p["tx"] is not None or p["rx"] is not None, "UART needs a data signal")
             pin(p["tx"], True, True)
             pin(p["rx"], False, True)
         interfaces[entry["id"]] = entry
 
-    sdspi_interfaces = set()
+    sdspi_interfaces, sdmmc_interfaces = set(), set()
     for entry in board["devices"]:
         require(isinstance(entry, dict), "invalid device")
         kind = entry.get("kind")
@@ -104,6 +128,8 @@ def validate_bindings(board, require, exact_keys, slug):
         require(slug(entry["driver"]), "invalid device driver ID")
         require(entry["driver"] != "storage-sdspi" or kind == "spi",
                 "SDSPI requires an SPI device binding")
+        require((entry["driver"] == "storage-sdmmc") == (kind == "sdmmc"),
+                "native SDMMC requires storage-sdmmc device binding")
         if kind == "gpio":
             direction, initial, pull = entry["direction"], entry["initial"], entry["pull"]
             require(direction in ("input", "output"), "invalid GPIO direction")
@@ -137,12 +163,15 @@ def validate_bindings(board, require, exact_keys, slug):
                         all(p is not None for p in interfaces[interface]["pins"].values()),
                         "SDSPI requires full-duplex mode 0, active-low CS and 400kHz–20MHz")
                 sdspi_interfaces.add(interface)
+        elif kind == "sdmmc":
+            require(not sdmmc_interfaces, "only one SDMMC device is supported")
+            sdmmc_interfaces.add(interface)
         else:
             require(interface not in uart_devices, "UART interface already has a device")
             uart_devices.add(interface)
-    for interface in sdspi_interfaces:
+    for interface in sdspi_interfaces | sdmmc_interfaces:
         require(sum(d.get("interface") == interface for d in board["devices"]) == 1,
-                "SDSPI requires an exclusive SPI interface")
+                "SD storage requires an exclusive interface")
 
 
 def generate_bindings(selection):
@@ -150,7 +179,7 @@ def generate_bindings(selection):
     interfaces = sorted(selection.get("interfaces", []), key=lambda x: x["id"])
     devices = sorted(selection.get("devices", []), key=lambda x: x["id"])
     index = {entry["id"]: n for n, entry in enumerate(interfaces)}
-    masks = {kind: 0 for kind in ("i2c", "spi", "uart")}
+    masks = {kind: 0 for kind in ("i2c", "spi", "uart", "sdmmc")}
     for entry in interfaces:
         masks[entry["kind"]] |= 1 << entry["instance"]
     lines = ["#pragma once", "/* Generated immutable binding metadata, never hardware init. */",

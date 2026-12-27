@@ -34,17 +34,19 @@ bool eg_board_gpio_assignable(unsigned gpio);
 #define EG_BOARD_NO_PIN UINT8_MAX
 #define EG_BOARD_NO_INTERFACE UINT8_MAX
 #define EG_BOARD_NO_LEVEL UINT8_MAX
-typedef enum { EG_BOARD_GPIO, EG_BOARD_I2C, EG_BOARD_SPI, EG_BOARD_UART } eg_board_kind_t;
+typedef enum { EG_BOARD_GPIO, EG_BOARD_I2C, EG_BOARD_SPI, EG_BOARD_UART, EG_BOARD_SDMMC } eg_board_kind_t;
 typedef enum { EG_BOARD_PULL_NONE, EG_BOARD_PULL_UP, EG_BOARD_PULL_DOWN } eg_board_pull_t;
 
 typedef struct {
     const char *id;
-    uint32_t rate; /* I2C/SPI Hz (SPI ceiling); UART baud */
+    uint32_t rate; /* I2C/SPI/SDMMC Hz; UART baud */
     uint8_t kind, instance;
     union {
         struct { uint8_t sda, scl; } i2c;
         struct { uint8_t sclk, mosi, miso; } spi;
         struct { uint8_t tx, rx; } uart;
+        /* D1–D3 are all absent for 1-bit or all present for 4-bit. */
+        struct { uint8_t clk, cmd, d0, d1, d2, d3; } sdmmc;
     } pins;
 } eg_board_interface_t;
 

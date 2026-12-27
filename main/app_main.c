@@ -23,6 +23,9 @@
 #ifdef EG_BUILD_HAS_STORAGE_SDSPI
 #include "eg_storage_sdspi.h"
 #endif
+#ifdef EG_BUILD_HAS_STORAGE_SDMMC
+#include "eg_storage_sdmmc.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
 #include "eg_console.h"
@@ -84,6 +87,7 @@ static int32_t resources_init(void)
             [EG_RESOURCE_SPI - 1] = eg_board_controller_mask(EG_BOARD_SPI),
             [EG_RESOURCE_I2C - 1] = eg_board_controller_mask(EG_BOARD_I2C),
             [EG_RESOURCE_UART - 1] = eg_board_controller_mask(EG_BOARD_UART),
+            [EG_RESOURCE_SDMMC - 1] = eg_board_controller_mask(EG_BOARD_SDMMC),
         }
     };
     eg_resources_init(&resources, &policy);
@@ -159,19 +163,33 @@ static int32_t loopback_init(void)
 #ifdef EG_BUILD_HAS_STORAGE
 static int32_t storage_init(void)
 {
-    /* Boot only registers metadata, never mounts or formats media. */
-#ifdef EG_BUILD_HAS_STORAGE_SDSPI
-    const eg_storage_provider_t *sd = eg_storage_sdspi_provider(&resources, M_STORAGE);
+    /* Metadata only. The resolver rejects three concrete providers. */
+#if (defined(EG_BUILD_HAS_STORAGE_FLASH) + defined(EG_BUILD_HAS_STORAGE_SDSPI) + defined(EG_BUILD_HAS_STORAGE_SDMMC)) > 1
+    static eg_storage_provider_t providers[EG_STORAGE_VOLUME_LIMIT];
+    size_t count = 0;
 #ifdef EG_BUILD_HAS_STORAGE_FLASH
-    static eg_storage_provider_t providers[2];
-    providers[0] = *eg_storage_flash_provider();
-    if (sd) providers[1] = *sd;
-    return eg_storage_init(&storage, providers, sd ? 2 : 1, &capabilities);
-#else
-    return eg_storage_init(&storage, sd, sd ? 1 : 0, &capabilities);
+    providers[count++] = *eg_storage_flash_provider();
 #endif
+#ifdef EG_BUILD_HAS_STORAGE_SDSPI
+    const eg_storage_provider_t *spi = eg_storage_sdspi_provider(&resources, M_STORAGE);
+    if (spi) providers[count++] = *spi;
+#endif
+#ifdef EG_BUILD_HAS_STORAGE_SDMMC
+    const eg_storage_provider_t *mmc = eg_storage_sdmmc_provider(&resources, M_STORAGE);
+    if (mmc) {
+        if (count == EG_STORAGE_VOLUME_LIMIT) return ESP_ERR_INVALID_STATE;
+        providers[count++] = *mmc;
+    }
+#endif
+    return eg_storage_init(&storage, providers, count, &capabilities);
 #elif defined(EG_BUILD_HAS_STORAGE_FLASH)
     return eg_storage_init(&storage, eg_storage_flash_provider(), 1, &capabilities);
+#elif defined(EG_BUILD_HAS_STORAGE_SDSPI)
+    const eg_storage_provider_t *p = eg_storage_sdspi_provider(&resources, M_STORAGE);
+    return eg_storage_init(&storage, p, p ? 1 : 0, &capabilities);
+#elif defined(EG_BUILD_HAS_STORAGE_SDMMC)
+    const eg_storage_provider_t *p = eg_storage_sdmmc_provider(&resources, M_STORAGE);
+    return eg_storage_init(&storage, p, p ? 1 : 0, &capabilities);
 #else
     return eg_storage_init(&storage, NULL, 0, &capabilities);
 #endif
@@ -308,7 +326,7 @@ static void console_command(eg_console_command_t command, void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2L; target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2O; target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

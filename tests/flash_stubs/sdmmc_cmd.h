@@ -1,6 +1,6 @@
 #pragma once
 #include "flash_sdk.h"
-typedef struct { int slot, max_freq_khz; } sdmmc_host_t;
+typedef struct { int slot, max_freq_khz; unsigned flags; } sdmmc_host_t;
 typedef struct {
     struct { int capacity, sector_size; } csd;
     bool is_mem, is_mmc, is_sdio;

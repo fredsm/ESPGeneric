@@ -1,5 +1,5 @@
 #include "eg_storage_sdspi.h"
-#include "eg_storage_fat.h"
+#include "eg_storage_sd_media.h"
 #include "eg_board.h"
 #include "driver/spi_master.h"
 #include "driver/sdspi_host.h"
@@ -12,20 +12,18 @@
 /* Dedicated host only: no generic SPI bus, no SDIO interrupt or CD/WP GPIO,
  * no VFS, no automatic mount/format, no task or application block cache. */
 #define CLAIM_COUNT 5
-#define SECTOR_SIZE 512u
 #define DMA_TRANSFER_MAX 1024
 typedef struct {
-    eg_fat_volume_t fat; /* first member: shared FatFs operations */
+    eg_sd_media_t media; /* shared diskio and filesystem state */
     eg_resources_t *resources;
     const eg_board_interface_t *interface;
     const eg_board_device_t *device;
-    sdmmc_card_t *card;
     sdspi_dev_handle_t handle;
     uint8_t owner;
-    bool claimed, bus, attempted, attached, disk, write_allowed;
+    bool claimed, bus, attempted, attached;
 } sd_context_t;
 
-static sd_context_t sd = {.fat=EG_FAT_VOLUME_INIT};
+static sd_context_t sd = {.media=EG_SD_MEDIA_INIT};
 
 static bool binding_valid(const eg_board_interface_t *i, const eg_board_device_t *d)
 {
@@ -77,82 +75,10 @@ static esp_err_t claim(sd_context_t *c)
     return ESP_OK;
 }
 
-/* Diskio is deliberately local to this one provider. Unlike the SDK SD
- * diskio helper, no global card pointer survives unregistration. Reject
- * sector writes in read-only mode even if FatFs accidentally requests one.
- * A transport error latches until explicit teardown/remount. No retries. */
-static bool disk_ready(BYTE drive)
+static bool media_owns(const eg_sd_media_t *media)
 {
-    return sd.disk && sd.fat.drive == drive && sd.card && !sd.fat.io_failed && owns(&sd);
+    return owns((const sd_context_t *)media);
 }
-
-static DSTATUS disk_status_local(BYTE drive)
-{
-    if (!disk_ready(drive)) return STA_NOINIT;
-    return sd.write_allowed ? 0 : STA_PROTECT;
-}
-
-static DRESULT media_result(esp_err_t err)
-{
-    if (!err) return RES_OK;
-    sd.fat.io_failed = true;
-    return RES_ERROR;
-}
-
-static DSTATUS disk_init_local(BYTE drive)
-{
-    if (!disk_ready(drive) || media_result(sdmmc_get_status(sd.card)) != RES_OK)
-        return STA_NOINIT;
-    return disk_status_local(drive);
-}
-
-static bool sectors_valid(DWORD sector, UINT count)
-{
-    uint32_t capacity = (uint32_t)sd.card->csd.capacity;
-    return count && count <= EG_FS_IO_MAX / SECTOR_SIZE &&
-           sector < capacity && count <= capacity - sector;
-}
-
-static DRESULT disk_read_local(BYTE drive, BYTE *buffer, DWORD sector, UINT count)
-{
-    if (!disk_ready(drive)) return RES_NOTRDY;
-    if (!buffer || !sectors_valid(sector, count)) return RES_PARERR;
-    return media_result(sdmmc_read_sectors(sd.card, buffer, sector, count));
-}
-
-static DRESULT disk_write_local(BYTE drive, const BYTE *buffer, DWORD sector, UINT count)
-{
-    if (!disk_ready(drive)) return RES_NOTRDY;
-    if (!sd.write_allowed) return RES_WRPRT;
-    if (!buffer || !sectors_valid(sector, count)) return RES_PARERR;
-    return media_result(sdmmc_write_sectors(sd.card, buffer, sector, count));
-}
-
-static DRESULT disk_ioctl_local(BYTE drive, BYTE command, void *buffer)
-{
-    if (!disk_ready(drive)) return RES_NOTRDY;
-    switch (command) {
-    case CTRL_SYNC: return media_result(sdmmc_get_status(sd.card));
-    case GET_SECTOR_COUNT:
-        if (!buffer) return RES_PARERR;
-        *(DWORD *)buffer = (DWORD)sd.card->csd.capacity;
-        return RES_OK;
-    case GET_SECTOR_SIZE:
-        if (!buffer) return RES_PARERR;
-        *(WORD *)buffer = SECTOR_SIZE;
-        return RES_OK;
-    case GET_BLOCK_SIZE:
-        if (!buffer) return RES_PARERR;
-        *(DWORD *)buffer = 1;
-        return RES_OK;
-    default: return RES_PARERR; /* no trim/erase or raw format support */
-    }
-}
-
-static const ff_diskio_impl_t disk_ops = {
-    .init=disk_init_local, .status=disk_status_local, .read=disk_read_local,
-    .write=disk_write_local, .ioctl=disk_ioctl_local
-};
 
 /* Use conservative divisors of the SPI reference clock, never round the
  * board ceiling upwards. The SDK reports its actual clock after card init. */
@@ -167,9 +93,9 @@ static int max_khz(uint32_t hz)
 static esp_err_t sd_mount(void *ctx, bool writable)
 {
     sd_context_t *c = ctx;
-    if (c->bus || c->attempted || c->card || c->disk || c->fat.fs)
+    if (c->bus || c->attempted || c->media.card || c->media.registered || c->media.fat.fs)
         return ESP_ERR_INVALID_STATE;
-    esp_err_t err = ff_diskio_get_drive(&c->fat.drive);
+    esp_err_t err = ff_diskio_get_drive(&c->media.fat.drive);
     if (err) return err;
     err = claim(c);
     if (err) return err;
@@ -195,40 +121,29 @@ static esp_err_t sd_mount(void *ctx, bool writable)
     err = sdspi_host_init_device(&config, &c->handle);
     if (err) return err;
     c->attached = true; /* handle zero is valid */
-    c->card = calloc(1, sizeof(*c->card));
-    if (!c->card) return ESP_ERR_NO_MEM;
+    c->media.card = calloc(1, sizeof(*c->media.card));
+    if (!c->media.card) return ESP_ERR_NO_MEM;
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.slot = c->handle;
     host.max_freq_khz = max_khz(c->device->config.spi.clock_hz);
-    err = sdmmc_card_init(&host, c->card);
+    err = sdmmc_card_init(&host, c->media.card);
     if (err) return err;
     int actual = 0;
     err = sdspi_host_get_real_freq(c->handle, &actual);
     if (err) return err;
     if (actual <= 0 || (uint32_t)actual > c->device->config.spi.clock_hz / 1000 ||
-        !c->card->is_mem || c->card->is_sdio || c->card->is_mmc ||
-        c->card->csd.sector_size != SECTOR_SIZE || c->card->csd.capacity <= 0)
-        return ESP_ERR_NOT_SUPPORTED;
-    c->write_allowed = writable;
-    c->fat.io_failed = false;
-    ff_diskio_register(c->fat.drive, &disk_ops);
-    c->disk = true;
-    return eg_fat_mount(&c->fat, writable);
+        !eg_sd_media_supported(&c->media)) return ESP_ERR_NOT_SUPPORTED;
+    return eg_sd_media_mount(&c->media, writable, media_owns);
 }
 
 static esp_err_t sd_unmount(void *ctx)
 {
     sd_context_t *c = ctx;
     if (c->claimed && !owns(c)) return ESP_ERR_INVALID_STATE;
-    esp_err_t err = eg_fat_detach(&c->fat);
+    esp_err_t err = eg_sd_media_detach(&c->media);
     if (err) return err;
-    if (c->disk) {
-        ff_diskio_unregister(c->fat.drive);
-        c->disk = false;
-    }
-    c->write_allowed = false;
-    free(c->card);
-    c->card = NULL;
+    free(c->media.card);
+    c->media.card = NULL;
     if (c->attached) {
         err = sdspi_host_remove_device(c->handle);
         if (err) return err;
@@ -253,8 +168,6 @@ static esp_err_t sd_unmount(void *ctx)
             return ESP_ERR_INVALID_STATE;
         c->claimed = false;
     }
-    c->fat.drive = FF_DRV_NOT_USED;
-    c->fat.io_failed = false;
     return ESP_OK;
 }
 

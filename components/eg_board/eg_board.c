@@ -33,6 +33,7 @@ esp_err_t eg_board_init(void)
         (EG_BOARD_I2C_MASK && !(platform->capabilities & EG_CAP_I2C)) ||
         (EG_BOARD_SPI_MASK && !(platform->capabilities & EG_CAP_SPI)) ||
         (EG_BOARD_UART_MASK && !(platform->capabilities & EG_CAP_UART)) ||
+        (EG_BOARD_SDMMC_MASK && !(platform->capabilities & EG_CAP_SDMMC)) ||
         (!info.routing_verified && (EG_BOARD_INTERFACE_COUNT || EG_BOARD_DEVICE_COUNT)) ||
         (!info.routing_verified && info.assignable_gpio_mask != 0) ||
         (info.native_radio && !(platform->capabilities & EG_CAP_WIFI)) ||
@@ -62,6 +63,7 @@ uint16_t eg_board_controller_mask(eg_board_kind_t kind)
     case EG_BOARD_I2C: return EG_BOARD_I2C_MASK;
     case EG_BOARD_SPI: return EG_BOARD_SPI_MASK;
     case EG_BOARD_UART: return EG_BOARD_UART_MASK;
+    case EG_BOARD_SDMMC: return EG_BOARD_SDMMC_MASK;
     default: return 0;
     }
 }
@@ -124,6 +126,9 @@ uint32_t eg_board_declared_capabilities(void)
 #endif
 #if EG_BOARD_UART_MASK
     declared |= EG_CAP_UART;
+#endif
+#if EG_BOARD_SDMMC_MASK
+    declared |= EG_CAP_SDMMC;
 #endif
 #if EG_BOARD_DEVICE_COUNT
     for (size_t i = 0; i < EG_BOARD_DEVICE_COUNT; ++i) {

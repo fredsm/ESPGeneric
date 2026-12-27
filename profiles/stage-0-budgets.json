@@ -479,6 +479,118 @@
         "bin": 406288,
         "diram": 78856
       }
+    },
+    "esp32s3/storage-sdmmc": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-sdmmc"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 365451,
+        "bin": 365568,
+        "diram": 65263
+      }
+    },
+    "esp32s3/storage-flash-sdmmc": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-flash",
+        "storage-sdmmc"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 398219,
+        "bin": 398336,
+        "diram": 65263
+      }
+    },
+    "esp32s3/storage-dual-sd": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-sdmmc",
+        "storage-sdspi"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 435083,
+        "bin": 435200,
+        "diram": 69359
+      }
+    },
+    "esp32p4/storage-sdmmc": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-sdmmc"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 373206,
+        "bin": 373520,
+        "diram": 82952
+      }
+    },
+    "esp32p4/storage-flash-sdmmc": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-flash",
+        "storage-sdmmc"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 405974,
+        "bin": 406288,
+        "diram": 82952
+      }
+    },
+    "esp32p4/storage-dual-sd": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "storage",
+        "storage-sdmmc",
+        "storage-sdspi"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 442838,
+        "bin": 443152,
+        "diram": 87048
+      }
     }
   }
 }

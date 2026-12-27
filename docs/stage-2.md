@@ -248,6 +248,47 @@ SPI conflicts, failed initialization/probe/mount, sector bounds, read-only
 disk access, simulated remount persistence, latched I/O error and failed
 bus cleanup. These are not physical SD validation.
 
+## 2M–2O: native SDMMC storage
+
+- **2M:** Optional driver `storage-sdmmc` selects the common storage feature.
+  A verified v2 board may declare one native SDMMC interface and a matching
+  device with `kind: "sdmmc"`, `driver: "storage-sdmmc"`, explicit
+  `width` (1 or 4), `io_voltage_mv: 3300` and 400 kHz–20 MHz rate.
+  Declare CLK, CMD and D0, plus D1–D3 for four-bit mode. Both S3 slots use
+  GPIO-matrix routing; P4 slot 1 uses the GPIO matrix and slot 0 requires
+  CLK43, CMD44, D0=39, D1=40, D2=41, D3=42 (only the used pins for one-bit).
+  The board must provide verified 3.3 V signaling/power and external pullups.
+  Existing physical and generic board profiles are unchanged.
+- **2N:** Volume ID 3 registers only with an explicit board binding. Mount
+  claims the selected native controller slot and three or six GPIOs, rejects
+  another active slot or foreign initialized host, initializes the native
+  host and probes an SD memory card at the declared width and clock ceiling.
+  No application DMA buffer, extra worker or automatic mount. Cleanup
+  deinitializes only the owned slot, verifies host shutdown and resets used
+  pins before releasing claims. An uncertain partial host initialization or
+  failed teardown quarantines the volume until reset.
+- **2O:** SDSPI and SDMMC now share a single bounded removable-media diskio
+  adapter, with separate per-mounted-volume card contexts, sector bounds,
+  read-only enforcement and a latched I/O error. They use the existing common
+  FatFs operations and handle limits. The two-volume registry is unchanged:
+  select one or any two of flash, SDSPI and SDMMC; three are rejected at build
+  selection. No SD formatting, automatic retries, CD/WP, hot-plug handling,
+  eMMC/SDIO, DDR, UHS, 1.8 V switching or rail management.
+
+```sh
+python tools/build.py --board generic-esp32s3 --mode generic-configurable --driver storage-sdmmc
+python tools/build.py --board generic-esp32p4 --mode generic-configurable --driver storage-sdmmc
+```
+
+CI adds six builds: native SDMMC only, internal flash + SDMMC, and both SD
+transports on each target. It verifies composition, partitions and size
+budgets; new initial image/bin ceilings are +192 KiB, +224 KiB and +260 KiB
+respectively, with +16 KiB, +16 KiB and +20 KiB DIRAM ceilings relative to the
+original minimal builds. All existing ceilings are preserved. Mock tests
+exercise slot/pin validation, explicit mount, ownership conflicts, cleanup,
+read-only access and latched I/O failure. Physical card compatibility,
+throughput, mounted heap and power-loss behavior still require hardware tests.
+
 ## Verification
 
 ```sh
@@ -259,7 +300,7 @@ python tools/build.py --board generic-esp32p4 --mode generic-configurable --feat
 Two native cases select only storage; 2G–2I adds two more for internal flash.
 The existing 19 native configurations remain untouched. Four additional 2J–2L cases validate SDSPI-only and combined compositions. Composition verification
 checks selected and excluded ELF symbols and rejects all native filesystem/SD/
-wear-levelling components when neither native filesystem driver is selected. Storage-only ceilings described above retain the original Stage 0 reference;
+wear-levelling components when no native filesystem driver is selected. Storage-only ceilings described above retain the original Stage 0 reference;
 all non-storage ceilings are unchanged. Host tests exercise schema and selection on both
 targets, fake providers, callback re-entry, read-only selection, duplicate
 mounts, clean rollback, lost cleanup, independent volumes, reverse shutdown,

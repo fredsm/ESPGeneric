@@ -62,7 +62,7 @@ if("eg_uart" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.uart.defaults")
 endif()
 # Both native FAT providers share the same bounded configuration.
-if("eg_storage_flash" IN_LIST EG_SELECTED_COMPONENTS OR "eg_storage_sdspi" IN_LIST EG_SELECTED_COMPONENTS)
+if("eg_storage_flash" IN_LIST EG_SELECTED_COMPONENTS OR "eg_storage_sdspi" IN_LIST EG_SELECTED_COMPONENTS OR "eg_storage_sdmmc" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.storage-fat.defaults")
 endif()
 # Only the internal flash provider selects the additional data partition.

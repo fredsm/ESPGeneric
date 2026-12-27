@@ -143,6 +143,9 @@ jobs:
               fi
               python tools/build.py --profile build/ci-profile.json
               grep -Fx "CONFIG_IDF_TARGET=\"$TARGET\"" "$out/sdkconfig"
+              if [[ "$CASE" == "spi" ]]; then
+                grep -Fx "# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set" "$out/sdkconfig"
+              fi
               python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
               python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"
               test -s "$out/artifacts.json"

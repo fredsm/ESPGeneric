@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "board": "generic-esp32s3",
+  "variant": "f4r0",
+  "mode": "board-specific",
+  "preset": "minimal",
+  "features": [],
+  "drivers": [],
+  "exclude": []
+}

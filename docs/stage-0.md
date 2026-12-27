@@ -30,6 +30,14 @@ No peripheral pins are assigned in this baseline. Actual hardware boot, RAM cons
 - Build identity protects board and feature configurations; linked ELF/component verification in CI.
 - Demonstration components are a one-shot diagnostic and software-only loopback; no real peripheral driver or runtime service lifecycle yet.
 
+## 0J–0L acceptance
+
+- Standard-library Python CLI supports listing, validation, interactive selection and portable versioned profiles.
+- Native actions use the pinned SDK and invoke idf.py without a shell; selection fingerprint deterministically isolates each output directory.
+- Configurations can be generated independently of building; serial operations require explicit port and action. No SDK installs, hardware probing or automatic flashing.
+- Build artifacts include original native images, ELF, flash arguments, resolved board/composition, SDK configuration, portable profile and a size/SHA-256 report.
+- CI exercises save/reload, configure, build and size for both processor targets and both build modes. Physical flash/monitor testing remains pending.
+
 ## End-of-stage acceptance
 
 Both processor targets and both build modes; validated board/feature/dependency definitions; isolated reproducible build profiles; minimal core services; serial introspection; host tests and CI; measured hardware baselines and explicit outstanding physical tests.

@@ -17,8 +17,10 @@ jobs:
       - name: Validate registries and build isolation
         run: |
           python3 -m unittest discover -s tests -v
-          python3 tools/board_profiles.py --list
-          python3 -m tools.build_selection --list
+          python3 tools/build.py --list-boards
+          python3 tools/build.py --list-features
+          python3 tools/build.py --list-drivers
+          python3 tools/build.py --list-presets
 
   firmware:
     name: Build (${{ matrix.target }} / ${{ matrix.variant }} / ${{ matrix.case }})
@@ -72,7 +74,8 @@ jobs:
             expect: diagnostics,diagnostic-loopback
     steps:
       - uses: actions/checkout@v4
-      - name: Build, verify composition and measure firmware
+      - name: Build through native ESPGeneric frontend
+        id: build
         env:
           TARGET: ${{ matrix.target }}
           VARIANT: ${{ matrix.variant }}
@@ -85,29 +88,36 @@ jobs:
           docker run --rm -v "$PWD:/project" -w /project \
             -e TARGET -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e EXPECT espressif/idf:v5.5.2 bash -c '
               set -euo pipefail
-              idf.py --version
-              out="build/generic-$TARGET/$VARIANT/$CASE"
-              args=(-B "$out" -DIDF_TARGET="$TARGET" -DESPGENERIC_BOARD="generic-$TARGET" -DESPGENERIC_MEMORY="$VARIANT" -DESPGENERIC_MODE="$MODE" -DESPGENERIC_PRESET="$PRESET" -DESPGENERIC_DRIVERS="$DRIVERS" -DSDKCONFIG="$PWD/$out/sdkconfig")
-              idf.py "${args[@]}" build
+              args=(--board "generic-$TARGET" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
+              if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
+              python tools/build.py "${args[@]}" --validate --save-profile build/ci-profile.json
+              out=$(python tools/build.py --profile build/ci-profile.json --print-build-dir)
+              if [[ "$CASE" == "minimal" ]]; then
+                python tools/build.py --profile build/ci-profile.json --configure
+              fi
+              python tools/build.py --profile build/ci-profile.json
               grep -Fx "CONFIG_IDF_TARGET=\"$TARGET\"" "$out/sdkconfig"
-              test -s "$out/espgeneric.bin"
-              test -s "$out/bootloader/bootloader.bin"
-              test -s "$out/partition_table/partition-table.bin"
               python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
-              idf.py "${args[@]}" size | tee "$out/size.txt"
+              python tools/build.py --profile "$out/build-profile.json" --size | tee "$out/size.txt"
+              test -s "$out/artifacts.json"
               wc -c "$out/espgeneric.bin"
+              printf "%s\n" "$out" > build/ci-output-dir.txt
             '
+          echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}
           if-no-files-found: error
           path: |
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/espgeneric.bin
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/bootloader/bootloader.bin
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/partition_table/partition-table.bin
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/flasher_args.json
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/sdkconfig
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/size.txt
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/generated/board/selection.json
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/generated/composition/selection.json
+            ${{ steps.build.outputs.dir }}/espgeneric.bin
+            ${{ steps.build.outputs.dir }}/espgeneric.elf
+            ${{ steps.build.outputs.dir }}/bootloader/bootloader.bin
+            ${{ steps.build.outputs.dir }}/partition_table/partition-table.bin
+            ${{ steps.build.outputs.dir }}/flasher_args.json
+            ${{ steps.build.outputs.dir }}/sdkconfig
+            ${{ steps.build.outputs.dir }}/size.txt
+            ${{ steps.build.outputs.dir }}/build-profile.json
+            ${{ steps.build.outputs.dir }}/artifacts.json
+            ${{ steps.build.outputs.dir }}/generated/board/selection.json
+            ${{ steps.build.outputs.dir }}/generated/composition/selection.json

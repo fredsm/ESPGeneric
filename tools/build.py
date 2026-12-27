@@ -1,0 +1,333 @@
+"""Small native ESP-IDF frontend; all firmware selection uses the existing resolver."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import os
+
+# Support both "python tools/build.py" and "python -m tools.build".
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.board_profiles import ROOT, ProfileError, exact_keys, load_registry, read_json, require, resolve as resolve_board, slug
+from tools.build_selection import MODES, load_modules, load_presets, resolve as resolve_composition, validate_list
+
+SDK_VERSION = "v5.5.2"
+PROFILE_KEYS = {"schema_version", "board", "variant", "mode", "preset",
+                "features", "drivers", "exclude"}
+REQUIRED_ARTIFACTS = ("espgeneric.bin", "espgeneric.elf", "bootloader/bootloader.bin",
+                      "partition_table/partition-table.bin", "flasher_args.json",
+                      "sdkconfig", "build-profile.json", "generated/board/selection.json",
+                      "generated/composition/selection.json")
+
+
+def parse_ids(values):
+    return [item.strip() for value in values for item in value.split(",")]
+
+
+def validate_profile(profile):
+    exact_keys(profile, PROFILE_KEYS, "build profile")
+    require(type(profile["schema_version"]) is int and profile["schema_version"] == 1,
+            "unsupported build profile schema version")
+    for key in ("board", "variant", "preset"):
+        require(slug(profile[key]), f"invalid profile {key}")
+    require(isinstance(profile["mode"], str) and profile["mode"] in MODES, "invalid build mode")
+    for key in ("features", "drivers", "exclude"):
+        validate_list(profile[key], slug, key)
+    return profile
+
+
+def resolve_request(boards, modules, presets, request, target=""):
+    validate_profile(request)
+    board = resolve_board(boards, request["board"], request["variant"], target)
+    composition = resolve_composition(
+        modules, presets, board, request["mode"], request["preset"],
+        request["features"], request["drivers"], request["exclude"])
+    return board, composition
+
+
+def request_for(board, mode, preset, features, drivers, exclude):
+    return {"schema_version": 1, "board": board["id"], "variant": board["memory"]["id"],
+            "mode": mode, "preset": preset, "features": sorted(features),
+            "drivers": sorted(drivers), "exclude": sorted(exclude)}
+
+
+def select_menu(label, options, default=None, ask=input, emit=print):
+    require(bool(options), f"no choices for {label}")
+    emit(label)
+    for index, (value, description) in enumerate(options, 1):
+        marker = " [default]" if value == default else ""
+        emit(f"  {index}. {description}{marker}")
+    while True:
+        choice = ask("Select number" + (" (Enter for default)" if default else "") + ": ").strip()
+        if not choice and default is not None:
+            return default
+        if choice.isascii() and choice.isdigit() and 1 <= int(choice) <= len(options):
+            return options[int(choice) - 1][0]
+        emit("Invalid selection; enter a listed number.")
+
+
+def interactive_request(boards, modules, presets, ask=input, emit=print):
+    board_id = select_menu("Board", [(ident, f"{b['name']} ({ident})")
+                                      for ident, b in sorted(boards.items())], ask=ask, emit=emit)
+    definition = boards[board_id]
+    variant = select_menu("Memory variant", [
+        (v["id"], f"{v['id']} — flash {v['flash_mb']} MiB, PSRAM {v['psram_mb']} MiB ({v['psram_mode']})")
+        for v in definition["memory_variants"]], definition["default_variant"], ask, emit)
+    board = resolve_board(boards, board_id, variant)
+    mode = select_menu("Build mode", [(m, m) for m in sorted(MODES)],
+                       "board-specific", ask, emit)
+    preset = select_menu("Preset", [(p, p) for p in sorted(presets)], "minimal", ask, emit)
+    for kind in ("feature", "driver"):
+        emit(f"Available {kind} IDs (subject to dependency and hardware checks):")
+        for ident, module in sorted(modules.items()):
+            if module["kind"] == kind and board["target"] in module["targets"] and mode in module["modes"]:
+                emit(f"  {ident}")
+        if kind == "feature":
+            features = parse_ids([value]) if (value := ask("Additional features (comma-separated, Enter for none): ").strip()) else []
+        else:
+            drivers = parse_ids([value]) if (value := ask("Additional drivers (comma-separated, Enter for none): ").strip()) else []
+    excluded = ask("Exclude optional modules (comma-separated, Enter for none): ").strip()
+    return request_for(board, mode, preset, features, drivers, parse_ids([excluded]) if excluded else [])
+
+
+def build_relative(board, composition):
+    # Full identity is validated by CMake even if a truncated name collides.
+    return Path("build") / board["id"] / board["memory"]["id"] / (
+        f"{composition['mode']}-{composition['preset']}-{composition['fingerprint'][:16]}")
+
+
+def safe_build_path(root, relative):
+    root = root.resolve()
+    path = root / relative
+    require(path.is_relative_to(root / "build") and path.resolve() == path,
+            "build directory must be inside the repository's build tree (no symlinks)")
+    return path
+
+
+def save_profile(path, request):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Explicitly selected path; do not overwrite existing user files.
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        json.dump(request, stream, indent=2, sort_keys=True)
+        stream.write("\n")
+
+
+def native_idf():
+    """Use the active ESP-IDF environment, never install or download SDKs."""
+    idf_path = os.environ.get("IDF_PATH")
+    require(idf_path, f"activate ESP-IDF {SDK_VERSION} before native actions")
+    script = Path(idf_path) / "tools" / "idf.py"
+    require(script.is_file(), f"ESP-IDF idf.py not found at {script}")
+    command = [sys.executable, str(script.resolve())]
+    result = subprocess.run(command + ["--version"], cwd=ROOT, check=True,
+                            capture_output=True, text=True)
+    version = (result.stdout + result.stderr).strip()
+    require(re.search(r"(?m)^ESP-IDF\s+" + re.escape(SDK_VERSION) + r"\s*$", version),
+            f"expected ESP-IDF {SDK_VERSION}; detected {version}")
+    return command
+
+
+def native_arguments(build, board, request, action, port=None):
+    options = {
+        "IDF_TARGET": board["target"], "ESPGENERIC_BOARD": request["board"],
+        "ESPGENERIC_MEMORY": request["variant"], "ESPGENERIC_MODE": request["mode"],
+        "ESPGENERIC_PRESET": request["preset"], "ESPGENERIC_FEATURES": ",".join(request["features"]),
+        "ESPGENERIC_DRIVERS": ",".join(request["drivers"]),
+        "ESPGENERIC_EXCLUDE": ",".join(request["exclude"]), "SDKCONFIG": str(build / "sdkconfig"),
+    }
+    arguments = ["-B", str(build)] + [f"-D{k}={v}" for k, v in options.items()]
+    if port:
+        arguments += ["-p", port]
+    return arguments + [{"configure": "reconfigure"}.get(action, action)]
+
+
+def check_existing_identity(build, board, composition):
+    for path, expected in ((build / "generated/board/selection.json", board),
+                           (build / "generated/composition/selection.json", composition)):
+        if path.exists():
+            require(read_json(path).get("fingerprint") == expected["fingerprint"],
+                    "existing build has a different identity; use native clean/fresh directory")
+        elif (build / "sdkconfig").exists():
+            raise ProfileError("existing SDK configuration lacks selection identity; use a fresh build directory")
+
+
+def check_completed_identity(build, board, composition):
+    check_existing_identity(build, board, composition)
+    for relative in ("generated/board/selection.json", "generated/composition/selection.json"):
+        require((build / relative).is_file(), f"missing build identity: {relative}")
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(64 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_resolved_profile(build, request):
+    path = build / "build-profile.json"
+    require(not path.is_symlink(), "generated profile must not be a symlink")
+    path.write_text(json.dumps(request, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def report_artifacts(build, board, composition, request):
+    check_completed_identity(build, board, composition)
+    write_resolved_profile(build, request)
+    artifacts = []
+    for relative in REQUIRED_ARTIFACTS:
+        path = build / relative
+        require(path.is_file() and path.resolve().is_relative_to(build) and path.stat().st_size > 0,
+                f"missing or invalid firmware artifact: {relative}")
+        artifacts.append({"path": relative, "bytes": path.stat().st_size, "sha256": sha256_file(path)})
+    report = {"schema_version": 1, "sdk": SDK_VERSION, "board": board["id"],
+              "variant": board["memory"]["id"], "target": board["target"],
+              "composition_fingerprint": composition["fingerprint"], "artifacts": artifacts}
+    output = build / "artifacts.json"
+    require(not output.is_symlink(), "artifact manifest must not be a symlink")
+    output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return report
+
+
+def invalidate_report(build):
+    output = build / "artifacts.json"
+    if output.exists() or output.is_symlink():
+        require(output.is_file() and not output.is_symlink(), "invalid artifact manifest")
+        output.unlink()
+
+
+def print_plan(board, composition, relative):
+    memory = board["memory"]
+    print(f"Board: {board['id']} / {memory['id']} ({board['target']})")
+    print(f"Flash: {memory['flash_mb']} MiB; configured PSRAM: {memory['psram_mb']} MiB ({memory['psram_mode']})")
+    print(f"Mode: {composition['mode']}; preset: {composition['preset']}")
+    print("Optional modules: " + (", ".join(composition["selected"]) or "none"))
+    print(f"Build directory: {relative.as_posix()}")
+    if not board["routing_verified"]:
+        print("Board routing is unverified; check physical hardware before flashing.")
+
+
+def parser_for():
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group()
+    for flag, value, help_text in (
+        ("list-boards", "list-boards", "List boards and memory variants"),
+        ("list-features", "list-features", "List optional features"),
+        ("list-drivers", "list-drivers", "List optional drivers"),
+        ("list-presets", "list-presets", "List presets"),
+        ("validate", "validate", "Resolve configuration without ESP-IDF or writes (unless saving a profile)"),
+        ("print-build-dir", "print-build-dir", "Print only the repository-relative output directory"),
+        ("configure", "configure", "Run native idf.py reconfigure"),
+        ("clean", "clean", "Run native idf.py clean in the selected build directory"),
+        ("flash", "flash", "Explicitly build and flash the selected firmware"),
+        ("monitor", "monitor", "Run native serial monitor for the selected build"),
+        ("size", "size", "Run native idf.py size"),
+    ):
+        action.add_argument("--" + flag, dest="action", action="store_const", const=value, help=help_text)
+    parser.set_defaults(action="build")
+    parser.add_argument("--board")
+    parser.add_argument("--memory", "--variant", dest="variant")
+    parser.add_argument("--target")
+    parser.add_argument("--mode", choices=sorted(MODES))
+    parser.add_argument("--preset")
+    parser.add_argument("--enable", "--feature", dest="features", action="append", default=[])
+    parser.add_argument("--driver", dest="drivers", action="append", default=[])
+    parser.add_argument("--exclude", action="append", default=[])
+    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--save-profile", type=Path, help="Write a reusable JSON profile; never overwrite")
+    parser.add_argument("--interactive", action="store_true")
+    parser.add_argument("--port", help="Explicit serial port, required for flash/monitor")
+    return parser
+
+
+def main(argv=None):
+    args = parser_for().parse_args(argv)
+    try:
+        boards, modules = load_registry(), load_modules()
+        presets = load_presets(modules)
+        explicit = any([args.board, args.variant, args.target, args.mode, args.preset,
+                        args.features, args.drivers, args.exclude])
+        if args.action.startswith("list-"):
+            require(not (explicit or args.profile or args.interactive or args.save_profile or args.port),
+                    "list action does not accept configuration or serial options")
+            if args.action == "list-boards":
+                for ident, board in sorted(boards.items()):
+                    print(f"{ident} ({board['target']}): " + ", ".join(v["id"] for v in board["memory_variants"]))
+            elif args.action == "list-presets":
+                for ident, preset in sorted(presets.items()):
+                    print(f"{ident}: " + (", ".join(preset["features"] + preset["drivers"]) or "minimal"))
+            else:
+                kind = "feature" if args.action == "list-features" else "driver"
+                for ident, module in sorted(modules.items()):
+                    if module["kind"] == kind:
+                        print(f"{ident}: {', '.join(module['targets'])}; requires: " +
+                              (", ".join(module["requires"]) or "none"))
+            return 0
+        require(not (args.profile and (explicit or args.interactive)), "--profile cannot be mixed with selection options")
+        require(not (args.interactive and explicit), "--interactive cannot be mixed with explicit selection")
+        require(args.action in {"flash", "monitor"} or not args.port, "--port requires flash or monitor")
+        require(args.action not in {"flash", "monitor"} or args.port, "--flash and --monitor require an explicit --port")
+        if args.profile:
+            request = validate_profile(read_json(args.profile))
+        elif args.interactive or (not explicit and sys.stdin.isatty()):
+            require(sys.stdin.isatty(), "interactive selection requires a terminal")
+            request = interactive_request(boards, modules, presets)
+        else:
+            require(args.board or args.target, "select --board, --target, --profile or --interactive")
+            board = resolve_board(boards, args.board or "", args.variant or "", args.target or "")
+            request = request_for(board, args.mode or "board-specific", args.preset or "minimal",
+                                  parse_ids(args.features), parse_ids(args.drivers), parse_ids(args.exclude))
+        board, composition = resolve_request(boards, modules, presets, request, args.target or "")
+        request = request_for(board, request["mode"], request["preset"], request["features"],
+                              request["drivers"], request["exclude"])
+        relative = build_relative(board, composition)
+        build = safe_build_path(ROOT, relative)
+        if args.action == "print-build-dir":
+            require(not args.save_profile, "--print-build-dir does not write profiles")
+            print(relative.as_posix())
+            return 0
+        print_plan(board, composition, relative)
+        if args.save_profile:
+            save_profile(args.save_profile, request)
+            print(f"Saved profile: {args.save_profile}")
+        if args.action == "validate":
+            return 0
+        check_existing_identity(build, board, composition)
+        if args.action in {"clean", "monitor"}:
+            check_completed_identity(build, board, composition)
+        if args.action == "monitor":
+            require((build / "espgeneric.elf").is_file(), "build firmware before monitoring")
+        command = native_idf() + native_arguments(build, board, request, args.action, args.port)
+        if args.action in {"build", "flash", "clean", "size", "configure"}:
+            # A report describes the last verified build, not a failed/partial operation.
+            invalidate_report(build)
+        if args.action == "flash":
+            print("Flashing is explicitly requested. Verify board wiring, memory and chip revision first.")
+        result = subprocess.run(command, cwd=ROOT)
+        if result.returncode:
+            return result.returncode
+        if args.action in {"build", "flash", "size"}:
+            report = report_artifacts(build, board, composition, request)
+            print("Verified build artifacts:")
+            for item in report["artifacts"]:
+                print(f"  {item['path']} ({item['bytes']} bytes)")
+            print(f"Artifact manifest: {(relative / 'artifacts.json').as_posix()}")
+        elif args.action == "configure":
+            check_completed_identity(build, board, composition)
+            write_resolved_profile(build, request)
+            print("Native SDK configuration generated.")
+        return 0
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        print(f"Build utility: {error}", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print("Build selection cancelled.", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -21,7 +21,7 @@ Native CMake cache settings:
 | ESPGENERIC_DRIVERS | empty comma-separated list |
 | ESPGENERIC_EXCLUDE | empty comma-separated list |
 
-`python -m tools.build_selection --list` lists modules and presets. The interactive build frontend follows in Stage 0J–0L.
+`python -m tools.build_selection --list` lists modules and presets. The interactive and non-interactive [build frontend](build-utility.md) uses the same resolver and native CMake entry point.
 
 ## Resource design
 

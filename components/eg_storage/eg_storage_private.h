@@ -7,3 +7,9 @@ void eg_storage_quarantine(eg_storage_t *, size_t volume, esp_err_t error, esp_e
 bool eg_fs_provider_valid(const eg_storage_provider_t *);
 bool eg_fs_has_handles(const eg_storage_t *, size_t volume);
 esp_err_t eg_fs_close_volume(eg_storage_t *, size_t volume);
+
+/* Event callbacks may observe but not mutate storage, like lifecycle. */
+static inline bool eg_storage_can_mutate(const eg_storage_t *s)
+{
+    return s && s->running && !s->busy && !(s->events && s->events->dispatching);
+}

@@ -10,7 +10,7 @@ extern "C" {
 #define EG_EVENT_SUBSCRIBERS 4
 #define EG_EVENT_ANY 0
 
-enum { EG_EVENT_MANAGER_STATE = 1, EG_EVENT_BOOT_COMPLETE };
+enum { EG_EVENT_MANAGER_STATE = 1, EG_EVENT_BOOT_COMPLETE, EG_EVENT_STORAGE_VOLUME };
 typedef struct {
     uint16_t type;
     uint8_t source;

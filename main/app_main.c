@@ -181,17 +181,17 @@ static int32_t storage_init(void)
         providers[count++] = *mmc;
     }
 #endif
-    return eg_storage_init(&storage, providers, count, &capabilities);
+    return eg_storage_init(&storage, providers, count, &capabilities, &events);
 #elif defined(EG_BUILD_HAS_STORAGE_FLASH)
-    return eg_storage_init(&storage, eg_storage_flash_provider(), 1, &capabilities);
+    return eg_storage_init(&storage, eg_storage_flash_provider(), 1, &capabilities, &events);
 #elif defined(EG_BUILD_HAS_STORAGE_SDSPI)
     const eg_storage_provider_t *p = eg_storage_sdspi_provider(&resources, M_STORAGE);
-    return eg_storage_init(&storage, p, p ? 1 : 0, &capabilities);
+    return eg_storage_init(&storage, p, p ? 1 : 0, &capabilities, &events);
 #elif defined(EG_BUILD_HAS_STORAGE_SDMMC)
     const eg_storage_provider_t *p = eg_storage_sdmmc_provider(&resources, M_STORAGE);
-    return eg_storage_init(&storage, p, p ? 1 : 0, &capabilities);
+    return eg_storage_init(&storage, p, p ? 1 : 0, &capabilities, &events);
 #else
-    return eg_storage_init(&storage, NULL, 0, &capabilities);
+    return eg_storage_init(&storage, NULL, 0, &capabilities, &events);
 #endif
 }
 static int32_t storage_stop(void)
@@ -326,7 +326,7 @@ static void console_command(eg_console_command_t command, void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2O; target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2R; target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

@@ -67,18 +67,24 @@ typedef struct eg_fs_ops {
 
 /* Four combined file/directory slots. Tokens are not reused within the
  * one-shot storage instance; exhaustion of the token counter fails closed.
- * Every operation requires a mounted volume and a valid handle/type/mode.
+ * Every handle operation requires the opening owner's ID (0..254), a
+ * mounted volume and a valid handle/type/mode. IDs are trusted caller labels,
+ * not task identity or a security boundary. No per-owner capacity reservation.
  * Missing filesystem provider returns ESP_ERR_NOT_SUPPORTED. A full handle
  * table returns ESP_ERR_NO_MEM. Read/write accept at most EG_FS_IO_MAX bytes;
  * zero-sized transfers do not call the provider. Directory EOF is explicit. */
-esp_err_t eg_fs_open(eg_storage_t *, uint8_t volume, const char *path, uint8_t mode,
+esp_err_t eg_fs_open(eg_storage_t *, uint8_t owner, uint8_t volume, const char *path, uint8_t mode,
                      eg_fs_handle_t *handle);
-esp_err_t eg_fs_close(eg_storage_t *, eg_fs_handle_t handle);
-esp_err_t eg_fs_read(eg_storage_t *, eg_fs_handle_t, void *, size_t, size_t *received);
-esp_err_t eg_fs_write(eg_storage_t *, eg_fs_handle_t, const void *, size_t, size_t *written);
-esp_err_t eg_fs_seek(eg_storage_t *, eg_fs_handle_t, int64_t, eg_fs_whence_t, uint64_t *position);
-esp_err_t eg_fs_dir_open(eg_storage_t *, uint8_t volume, const char *, eg_fs_handle_t *);
-esp_err_t eg_fs_dir_next(eg_storage_t *, eg_fs_handle_t, eg_fs_dirent_t *, bool *end);
+esp_err_t eg_fs_close(eg_storage_t *, uint8_t owner, eg_fs_handle_t handle);
+/* Retiring owner: close its handles newest-first across mounted volumes.
+ * Other owners remain untouched unless a close failure quarantines the
+ * shared volume. Continue independent volumes; report retained cleanup error. */
+esp_err_t eg_fs_close_owner(eg_storage_t *, uint8_t owner);
+esp_err_t eg_fs_read(eg_storage_t *, uint8_t owner, eg_fs_handle_t, void *, size_t, size_t *received);
+esp_err_t eg_fs_write(eg_storage_t *, uint8_t owner, eg_fs_handle_t, const void *, size_t, size_t *written);
+esp_err_t eg_fs_seek(eg_storage_t *, uint8_t owner, eg_fs_handle_t, int64_t, eg_fs_whence_t, uint64_t *position);
+esp_err_t eg_fs_dir_open(eg_storage_t *, uint8_t owner, uint8_t volume, const char *, eg_fs_handle_t *);
+esp_err_t eg_fs_dir_next(eg_storage_t *, uint8_t owner, eg_fs_handle_t, eg_fs_dirent_t *, bool *end);
 esp_err_t eg_fs_stat(eg_storage_t *, uint8_t volume, const char *, eg_fs_info_t *);
 esp_err_t eg_fs_mkdir(eg_storage_t *, uint8_t volume, const char *);
 esp_err_t eg_fs_remove(eg_storage_t *, uint8_t volume, const char *);

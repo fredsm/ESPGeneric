@@ -54,7 +54,7 @@ static bool mode_valid(uint8_t mode)
 static esp_err_t volume(eg_storage_t *s, uint8_t id, bool writable, size_t *i)
 {
     if (!s) return ESP_ERR_INVALID_ARG;
-    if (!s->running || s->busy) return ESP_ERR_INVALID_STATE;
+    if (!eg_storage_can_mutate(s)) return ESP_ERR_INVALID_STATE;
     *i = eg_storage_find(s, id);
     if (*i == EG_STORAGE_VOLUME_LIMIT) return ESP_ERR_NOT_FOUND;
     if (s->volumes[*i].state != EG_VOLUME_MOUNTED) return ESP_ERR_INVALID_STATE;
@@ -63,12 +63,12 @@ static esp_err_t volume(eg_storage_t *s, uint8_t id, bool writable, size_t *i)
     return ESP_OK;
 }
 
-static eg_storage_handle_slot_t *lookup(eg_storage_t *s, eg_fs_handle_t token, uint8_t kind)
+static eg_storage_handle_slot_t *lookup(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token, uint8_t kind)
 {
-    if (!s || !s->running || s->busy || !token) return NULL;
+    if (!eg_storage_can_mutate(s) || !token || owner == EG_STORAGE_NO_OWNER) return NULL;
     for (size_t n = 0; n < EG_STORAGE_HANDLE_LIMIT; ++n) {
         eg_storage_handle_slot_t *h = &s->handles[n];
-        if (h->token == token && (!kind || h->kind == kind) &&
+        if (h->token == token && h->owner == owner && (!kind || h->kind == kind) &&
             s->volumes[h->volume].state == EG_VOLUME_MOUNTED) return h;
     }
     return NULL;
@@ -109,12 +109,37 @@ esp_err_t eg_fs_close_volume(eg_storage_t *s, size_t volume_index)
     }
 }
 
-static esp_err_t open_path(eg_storage_t *s, uint8_t id, const char *path, uint8_t mode,
+esp_err_t eg_fs_close_owner(eg_storage_t *s, uint8_t owner)
+{
+    if (!s || owner == EG_STORAGE_NO_OWNER) return ESP_ERR_INVALID_ARG;
+    if (!eg_storage_can_mutate(s)) return ESP_ERR_INVALID_STATE;
+    s->busy = true;
+    esp_err_t first = ESP_OK;
+    for (;;) {
+        eg_storage_handle_slot_t *latest = NULL;
+        for (size_t n = 0; n < EG_STORAGE_HANDLE_LIMIT; ++n) {
+            eg_storage_handle_slot_t *h = &s->handles[n];
+            if (!h->token || h->owner != owner) continue;
+            const eg_volume_status_t *v = &s->volumes[h->volume];
+            if (v->state == EG_VOLUME_QUARANTINED) {
+                if (!first) first = v->cleanup_error;
+            } else if (v->state == EG_VOLUME_MOUNTED &&
+                       (!latest || h->token > latest->token)) latest = h;
+        }
+        if (!latest) break;
+        const esp_err_t err = close_slot(s, latest, ESP_OK);
+        if (!first) first = err;
+    }
+    s->busy = false;
+    return first;
+}
+
+static esp_err_t open_path(eg_storage_t *s, uint8_t owner, uint8_t id, const char *path, uint8_t mode,
                            uint8_t kind, eg_fs_handle_t *token)
 {
     if (!token) return ESP_ERR_INVALID_ARG;
     *token = EG_FS_INVALID_HANDLE;
-    if (!path_valid(path, kind == EG_FS_DIRECTORY, false) ||
+    if (owner == EG_STORAGE_NO_OWNER || !path_valid(path, kind == EG_FS_DIRECTORY, false) ||
         (kind == EG_FS_FILE && !mode_valid(mode))) return ESP_ERR_INVALID_ARG;
     size_t i;
     esp_err_t err = volume(s, id, (mode & EG_FS_OPEN_WRITE) != 0, &i);
@@ -126,7 +151,7 @@ static esp_err_t open_path(eg_storage_t *s, uint8_t id, const char *path, uint8_
     const eg_storage_provider_t *p = &s->providers[i];
     s->busy = true;
     *h = (eg_storage_handle_slot_t){.token=++s->last_token, .volume=(uint8_t)i,
-                                    .kind=kind, .mode=mode};
+                                    .kind=kind, .mode=mode, .owner=owner};
     err = kind == EG_FS_FILE ? p->filesystem->file_open(p->context, path, mode, &h->native)
                              : p->filesystem->dir_open(p->context, path, &h->native);
     if (err) {
@@ -142,19 +167,19 @@ static esp_err_t open_path(eg_storage_t *s, uint8_t id, const char *path, uint8_
     return err;
 }
 
-esp_err_t eg_fs_open(eg_storage_t *s, uint8_t id, const char *path, uint8_t mode, eg_fs_handle_t *token)
+esp_err_t eg_fs_open(eg_storage_t *s, uint8_t owner, uint8_t id, const char *path, uint8_t mode, eg_fs_handle_t *token)
 {
-    return open_path(s, id, path, mode, EG_FS_FILE, token);
+    return open_path(s, owner, id, path, mode, EG_FS_FILE, token);
 }
 
-esp_err_t eg_fs_dir_open(eg_storage_t *s, uint8_t id, const char *path, eg_fs_handle_t *token)
+esp_err_t eg_fs_dir_open(eg_storage_t *s, uint8_t owner, uint8_t id, const char *path, eg_fs_handle_t *token)
 {
-    return open_path(s, id, path, 0, EG_FS_DIRECTORY, token);
+    return open_path(s, owner, id, path, 0, EG_FS_DIRECTORY, token);
 }
 
-esp_err_t eg_fs_close(eg_storage_t *s, eg_fs_handle_t token)
+esp_err_t eg_fs_close(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token)
 {
-    eg_storage_handle_slot_t *h = lookup(s, token, 0);
+    eg_storage_handle_slot_t *h = lookup(s, owner, token, 0);
     if (!h) return ESP_ERR_INVALID_STATE;
     s->busy = true;
     const esp_err_t err = close_slot(s, h, ESP_OK);
@@ -162,13 +187,13 @@ esp_err_t eg_fs_close(eg_storage_t *s, eg_fs_handle_t token)
     return err;
 }
 
-static esp_err_t transfer(eg_storage_t *s, eg_fs_handle_t token, void *rx,
+static esp_err_t transfer(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token, void *rx,
                           const void *tx, bool writing, size_t length, size_t *done)
 {
     if (!done) return ESP_ERR_INVALID_ARG;
     *done = 0;
     if (length > EG_FS_IO_MAX || (length && (writing ? !tx : !rx))) return ESP_ERR_INVALID_ARG;
-    eg_storage_handle_slot_t *h = lookup(s, token, EG_FS_FILE);
+    eg_storage_handle_slot_t *h = lookup(s, owner, token, EG_FS_FILE);
     if (!h) return ESP_ERR_INVALID_STATE;
     if (!(h->mode & (writing ? EG_FS_OPEN_WRITE : EG_FS_OPEN_READ)) ||
         (writing && !s->volumes[h->volume].writable)) return ESP_ERR_NOT_SUPPORTED;
@@ -182,24 +207,24 @@ static esp_err_t transfer(eg_storage_t *s, eg_fs_handle_t token, void *rx,
     return err;
 }
 
-esp_err_t eg_fs_read(eg_storage_t *s, eg_fs_handle_t token, void *buffer, size_t length, size_t *done)
+esp_err_t eg_fs_read(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token, void *buffer, size_t length, size_t *done)
 {
-    return transfer(s, token, buffer, NULL, false, length, done);
+    return transfer(s, owner, token, buffer, NULL, false, length, done);
 }
 
-esp_err_t eg_fs_write(eg_storage_t *s, eg_fs_handle_t token, const void *buffer, size_t length, size_t *done)
+esp_err_t eg_fs_write(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token, const void *buffer, size_t length, size_t *done)
 {
-    return transfer(s, token, NULL, buffer, true, length, done);
+    return transfer(s, owner, token, NULL, buffer, true, length, done);
 }
 
-esp_err_t eg_fs_seek(eg_storage_t *s, eg_fs_handle_t token, int64_t offset,
+esp_err_t eg_fs_seek(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token, int64_t offset,
                      eg_fs_whence_t whence, uint64_t *position)
 {
     if (!position) return ESP_ERR_INVALID_ARG;
     *position = 0;
     if ((unsigned)whence > EG_FS_SEEK_END || (whence == EG_FS_SEEK_SET && offset < 0))
         return ESP_ERR_INVALID_ARG;
-    eg_storage_handle_slot_t *h = lookup(s, token, EG_FS_FILE);
+    eg_storage_handle_slot_t *h = lookup(s, owner, token, EG_FS_FILE);
     if (!h) return ESP_ERR_INVALID_STATE;
     const eg_storage_provider_t *p = &s->providers[h->volume];
     s->busy = true;
@@ -214,12 +239,12 @@ static bool info_valid(const eg_fs_info_t *info)
     return info->kind == EG_FS_FILE || info->kind == EG_FS_DIRECTORY;
 }
 
-esp_err_t eg_fs_dir_next(eg_storage_t *s, eg_fs_handle_t token, eg_fs_dirent_t *entry, bool *end)
+esp_err_t eg_fs_dir_next(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token, eg_fs_dirent_t *entry, bool *end)
 {
     if (!entry || !end) return ESP_ERR_INVALID_ARG;
     *end = false;
     memset(entry, 0, sizeof(*entry));
-    eg_storage_handle_slot_t *h = lookup(s, token, EG_FS_DIRECTORY);
+    eg_storage_handle_slot_t *h = lookup(s, owner, token, EG_FS_DIRECTORY);
     if (!h) return ESP_ERR_INVALID_STATE;
     const eg_storage_provider_t *p = &s->providers[h->volume];
     s->busy = true;

@@ -289,6 +289,66 @@ exercise slot/pin validation, explicit mount, ownership conflicts, cleanup,
 read-only access and latched I/O failure. Physical card compatibility,
 throughput, mounted heap and power-loss behavior still require hardware tests.
 
+## 2P–2R: coordinated volumes, handle ownership and events
+
+- **2P:** Keep two configured volumes and four shared file/directory slots.
+  `eg_storage_volume_info(storage, index, &info)` enumerates immutable
+  metadata and a current snapshot of status and allocated handles, including
+  uncertain retained handles. No native provider pointers escape. A duplicate
+  non-null provider context is rejected even if its volume ID is different;
+  independent providers must still own independent native resources.
+- **2Q:** File/directory open and every token operation now take a mandatory
+  `uint8_t owner` immediately after the storage pointer. IDs 0–254 are
+  trusted caller labels; 255 is reserved. The opening ID must match for read,
+  write, seek, directory next and close. Path-only operations and volume
+  lifecycle remain manager-controlled, without new ACLs. Owner identity
+  occupies formerly unused padding in each 32-bit handle slot. There are no
+  per-owner reservations or quotas; the global limit remains four.
+  `eg_fs_close_owner(storage, owner)` closes only that owner's objects,
+  newest-first across mounted volumes, continuing healthy volumes after a
+  close failure. Quarantined objects stay retained and report the cleanup
+  error; other owners' handles on that quarantined volume are inaccessible.
+  Global shutdown retains reverse mount order and reverse open order per
+  volume regardless of owner, and does not unmount uncertain objects.
+- **2R:** Storage init now accepts an optional existing event bus pointer
+  (NULL disables notifications). The main runtime supplies its core bus.
+  `EG_EVENT_STORAGE_VOLUME` uses the existing 8-byte event: source is the
+  volume ID (not manager ID), detail is the terminal volume state, and value
+  is the operation error (cleanup error when quarantined). Accepted mount,
+  unmount and format attempts emit one event after state and capability
+  commit, including clean failures. Filesystem quarantine emits one event;
+  rejected requests, idempotent unmount, initialization and repeated shutdown
+  do not emit duplicates. Events are queued, not dispatched by storage.
+  A full bus drops newest according to existing policy and cannot block or
+  roll back storage operations. Events are best-effort historical notifications;
+  query status/enumeration for authoritative current state and both errors.
+  Event callbacks may inspect snapshots but cannot perform storage operations
+  or shutdown during dispatch. No physical card insertion/removal detection.
+
+This intentionally updates the pre-release filesystem API rather than
+providing anonymous compatibility wrappers that bypass ownership. All existing
+consumers/tests have been migrated; e.g.:
+
+```c
+eg_fs_handle_t h;
+if (eg_fs_open(storage, client_id, volume_id, "data", EG_FS_OPEN_READ, &h) == ESP_OK) {
+    /* Read/seek using the same client_id, then close. */
+    eg_fs_close(storage, client_id, h);
+}
+```
+
+Static registry ceiling is now 96 bytes on S3/P4 (+4 bytes for the optional
+event bus pointer); the four handle slots do not grow. The event queue,
+subscriber table, capability registry and volume/handle capacities are
+unchanged. There is no extra worker, allocation, queue, polling, reservation,
+copy buffer, partition or automatic mount. Owner IDs are not authenticated
+caller identities; all operations remain single-owner-task synchronous.
+Mock tests exercise enumeration, mixed-owner access denial, owner cleanup,
+isolated teardown/quarantine, event ordering and saturation, callback
+re-entry and unchanged native adapter behavior. Existing 34-job matrix and
+all size ceilings remain in place. Physical SD presence and mounted heap
+still require hardware qualification.
+
 ## Verification
 
 ```sh

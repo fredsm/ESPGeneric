@@ -63,37 +63,39 @@ static void descriptor_validation(void)
         {.id=3, .kind=EG_STORAGE_FLASH, .capabilities=EG_STORAGE_READ, .ops=&ops, .context=&f},
         {.id=3, .kind=EG_STORAGE_SDSPI, .capabilities=EG_STORAGE_READ, .ops=&ops, .context=&f}
     };
-    assert(eg_storage_init(NULL, p, 1, &caps) == ESP_ERR_INVALID_ARG);
-    assert(eg_storage_init(&s, NULL, 1, &caps) == ESP_ERR_INVALID_ARG);
-    assert(eg_storage_init(&s, p, 3, &caps) == ESP_ERR_INVALID_ARG);
-    assert(eg_storage_init(&s, p, 2, &caps) == ESP_ERR_INVALID_ARG);
+    assert(eg_storage_init(NULL, p, 1, &caps, NULL) == ESP_ERR_INVALID_ARG);
+    assert(eg_storage_init(&s, NULL, 1, &caps, NULL) == ESP_ERR_INVALID_ARG);
+    assert(eg_storage_init(&s, p, 3, &caps, NULL) == ESP_ERR_INVALID_ARG);
+    assert(eg_storage_init(&s, p, 2, &caps, NULL) == ESP_ERR_INVALID_ARG);
+    p[1].id = 4; /* duplicate native context even with unique IDs */
+    assert(eg_storage_init(&s, p, 2, &caps, NULL) == ESP_ERR_INVALID_ARG);
     p[0].kind = 0;
-    assert(eg_storage_init(&s, p, 1, &caps) == ESP_ERR_INVALID_ARG);
+    assert(eg_storage_init(&s, p, 1, &caps, NULL) == ESP_ERR_INVALID_ARG);
     p[0].kind = EG_STORAGE_FLASH;
     p[0].id = EG_STORAGE_NO_VOLUME;
-    assert(eg_storage_init(&s, p, 1, &caps) == ESP_ERR_INVALID_ARG);
+    assert(eg_storage_init(&s, p, 1, &caps, NULL) == ESP_ERR_INVALID_ARG);
     p[0].id = 3;
     p[0].capabilities = EG_STORAGE_WRITE;
-    assert(eg_storage_init(&s, p, 1, &caps) == ESP_ERR_INVALID_ARG);
+    assert(eg_storage_init(&s, p, 1, &caps, NULL) == ESP_ERR_INVALID_ARG);
     p[0].capabilities = EG_STORAGE_READ | 128;
-    assert(eg_storage_init(&s, p, 1, &caps) == ESP_ERR_INVALID_ARG);
+    assert(eg_storage_init(&s, p, 1, &caps, NULL) == ESP_ERR_INVALID_ARG);
     p[0].capabilities = EG_STORAGE_READ;
     const eg_storage_ops_t missing = {.mount=mount_fake};
     p[0].ops = &missing;
-    assert(eg_storage_init(&s, p, 1, &caps) == ESP_ERR_INVALID_ARG);
+    assert(eg_storage_init(&s, p, 1, &caps, NULL) == ESP_ERR_INVALID_ARG);
     p[0].ops = &ops;
     assert(eg_capabilities_init(&caps, 0, 0, 0));
-    assert(eg_storage_init(&s, p, 1, &caps) == ESP_ERR_INVALID_STATE);
+    assert(eg_storage_init(&s, p, 1, &caps, NULL) == ESP_ERR_INVALID_STATE);
     init_caps(&caps);
     assert(eg_capabilities_set_ready(&caps, EG_CAP_STORAGE, true));
-    assert(eg_storage_init(&s, p, 1, &caps) == ESP_ERR_INVALID_STATE);
+    assert(eg_storage_init(&s, p, 1, &caps, NULL) == ESP_ERR_INVALID_STATE);
     init_caps(&caps);
     assert(!f.mounts && !f.stops && !s.initialized);
-    assert(eg_storage_init(&s, NULL, 0, &caps) == ESP_OK);
+    assert(eg_storage_init(&s, NULL, 0, &caps, NULL) == ESP_OK);
     assert(!eg_storage_status(&s, 3));
     assert(eg_storage_mount(&s, 3, false) == ESP_ERR_NOT_FOUND);
     assert(eg_storage_unmount(&s, 3) == ESP_ERR_NOT_FOUND);
-    assert(eg_storage_init(&s, p, 1, &caps) == ESP_ERR_INVALID_STATE);
+    assert(eg_storage_init(&s, p, 1, &caps, NULL) == ESP_ERR_INVALID_STATE);
     assert(eg_storage_shutdown(&s) == ESP_OK && eg_storage_shutdown(&s) == ESP_OK);
     assert(eg_storage_mount(&s, 3, false) == ESP_ERR_INVALID_STATE);
     assert(caps.ready == EG_CAP_DIAGNOSTICS);
@@ -112,7 +114,7 @@ static void mount_lifecycle(void)
         {.id=7, .kind=EG_STORAGE_SDMMC, .capabilities=EG_STORAGE_READ | EG_STORAGE_REMOVABLE,
          .ops=&ops, .context=&g}
     };
-    assert(eg_storage_init(&s, p, 2, &caps) == ESP_OK);
+    assert(eg_storage_init(&s, p, 2, &caps, NULL) == ESP_OK);
     assert(eg_storage_status(&s, 1)->state == EG_VOLUME_UNMOUNTED);
     assert(!f.mounts && !g.mounts && !(caps.ready & EG_CAP_STORAGE));
     assert(eg_storage_mount(&s, 7, true) == ESP_ERR_NOT_SUPPORTED);
@@ -144,7 +146,7 @@ static void failures(void)
         {.id=1, .kind=EG_STORAGE_SDSPI, .capabilities=EG_STORAGE_READ, .ops=&ops, .context=&f},
         {.id=2, .kind=EG_STORAGE_FLASH, .capabilities=EG_STORAGE_READ, .ops=&ops, .context=&g}
     };
-    assert(eg_storage_init(&s, p, 2, &caps) == ESP_OK);
+    assert(eg_storage_init(&s, p, 2, &caps, NULL) == ESP_OK);
     assert(eg_storage_mount(&s, 1, false) == ESP_FAIL);
     const eg_volume_status_t *v = eg_storage_status(&s, 1);
     assert(v->state == EG_VOLUME_UNMOUNTED && v->error == ESP_FAIL && v->cleanup_error == ESP_OK);
@@ -180,7 +182,7 @@ static void independent_shutdown(void)
         {.id=1, .kind=EG_STORAGE_FLASH, .capabilities=EG_STORAGE_READ, .ops=&ops, .context=&f},
         {.id=2, .kind=EG_STORAGE_SDMMC, .capabilities=EG_STORAGE_READ, .ops=&ops, .context=&g}
     };
-    assert(eg_storage_init(&s, p, 2, &caps) == ESP_OK);
+    assert(eg_storage_init(&s, p, 2, &caps, NULL) == ESP_OK);
     assert(eg_storage_mount(&s, 1, false) == ESP_OK);
     assert(eg_storage_mount(&s, 2, false) == ESP_OK);
     sequence_count = 0;
@@ -198,7 +200,7 @@ static const eg_storage_provider_t desc = {
 };
 static int32_t start_service(void)
 {
-    return eg_storage_init(&service, &desc, 1, &service_caps);
+    return eg_storage_init(&service, &desc, 1, &service_caps, NULL);
 }
 static int32_t stop_service(void) { return eg_storage_shutdown(&service); }
 
@@ -227,8 +229,74 @@ static void manager_integration(void)
     assert(!eg_lifecycle_shutdown(&normal) && provider.stops == 1);
 }
 
+typedef struct {
+    eg_storage_t *s;
+    eg_event_t seen[8];
+    unsigned count;
+} observer_t;
+
+static void volume_event(const eg_event_t *event, void *ctx)
+{
+    observer_t *o = ctx;
+    assert(event->type == EG_EVENT_STORAGE_VOLUME && o->count < 8);
+    o->seen[o->count++] = *event;
+    const eg_volume_status_t *v = eg_storage_status(o->s, event->source);
+    assert(v);
+    eg_storage_volume_info_t info;
+    assert(eg_storage_volume_info(o->s,0,&info)==ESP_OK && info.id==1);
+    assert(eg_storage_mount(o->s, 1, false)==ESP_ERR_INVALID_STATE);
+    assert(eg_storage_unmount(o->s, 2)==ESP_ERR_INVALID_STATE);
+    assert(eg_storage_format(o->s, 1, true)==ESP_ERR_INVALID_STATE);
+    assert(eg_storage_shutdown(o->s)==ESP_ERR_INVALID_STATE);
+}
+
+static void availability_events(void)
+{
+    eg_storage_t s={0};
+    eg_capabilities_t caps;
+    init_caps(&caps);
+    eg_event_bus_t bus;
+    eg_events_init(&bus);
+    observer_t o={.s=&s};
+    assert(eg_events_subscribe(&bus, EG_EVENT_STORAGE_VOLUME, volume_event, &o));
+    fake_t f={.manager=&s,.caps=&caps,.id=1};
+    fake_t g={.manager=&s,.caps=&caps,.id=2,.mount_error=ESP_FAIL};
+    eg_storage_provider_t p[]={
+        {.id=1,.kind=EG_STORAGE_FLASH,.capabilities=EG_STORAGE_READ|EG_STORAGE_WRITE,.ops=&ops,.context=&f},
+        {.id=2,.kind=EG_STORAGE_SDMMC,.capabilities=EG_STORAGE_READ,.ops=&ops,.context=&g}
+    };
+    eg_storage_volume_info_t info;
+    assert(eg_storage_volume_info(&s,0,&info)==ESP_ERR_INVALID_STATE);
+    assert(eg_storage_init(&s,p,2,&caps,&bus)==ESP_OK && !bus.count);
+    assert(eg_storage_volume_info(&s,1,&info)==ESP_OK && info.id==2 &&
+           info.kind==EG_STORAGE_SDMMC && info.status.state==EG_VOLUME_UNMOUNTED && !info.handles);
+    assert(eg_storage_volume_info(&s,2,&info)==ESP_ERR_NOT_FOUND && !info.id);
+    assert(eg_storage_mount(&s,2,true)==ESP_ERR_NOT_SUPPORTED && !bus.count);
+    assert(eg_storage_mount(&s,1,true)==ESP_OK && (caps.ready&EG_CAP_STORAGE));
+    assert(eg_storage_mount(&s,2,false)==ESP_FAIL);
+    assert(!o.count && bus.count==2);
+    assert(eg_events_dispatch(&bus,8)==2 && o.count==2);
+    assert(o.seen[0].source==1 && o.seen[0].detail==EG_VOLUME_MOUNTED && !o.seen[0].value);
+    assert(o.seen[1].source==2 && o.seen[1].detail==EG_VOLUME_UNMOUNTED && o.seen[1].value==ESP_FAIL);
+    g.mount_error=ESP_OK;
+    assert(eg_storage_mount(&s,2,false)==ESP_OK);
+    g.stop_error=ESP_FAIL;
+    assert(eg_storage_unmount(&s,2)==ESP_FAIL && (caps.ready&EG_CAP_STORAGE));
+    assert(eg_storage_unmount(&s,2)==ESP_FAIL && bus.count==2);
+    assert(eg_events_dispatch(&bus,8)==2 && o.seen[3].detail==EG_VOLUME_QUARANTINED &&
+           o.seen[3].source==2 && o.seen[3].value==ESP_FAIL);
+    /* A full shared event bus never blocks or rolls back shutdown. */
+    for (unsigned i=0;i<EG_EVENT_CAPACITY;++i)
+        assert(eg_events_post(&bus,(eg_event_t){EG_EVENT_BOOT_COMPLETE,0,0,0}));
+    assert(eg_storage_shutdown(&s)==ESP_FAIL && bus.dropped==1 && !f.held && !s.mounted);
+    assert(eg_storage_volume_info(&s,0,&info)==ESP_OK && info.status.state==EG_VOLUME_UNMOUNTED);
+    assert(eg_events_dispatch(&bus,8)==8 && o.count==4);
+    assert(eg_storage_shutdown(&s)==ESP_FAIL && !bus.count && bus.dropped==1);
+}
+
 int main(void)
 {
+    availability_events();
     assert(sizeof(eg_capabilities_t) == 16);
     descriptor_validation();
     mount_lifecycle();

@@ -31,6 +31,8 @@
     "eg_fs_mkdir",
     "eg_fs_remove",
     "eg_fs_rename",
-    "eg_storage_format"
+    "eg_storage_format",
+    "eg_storage_volume_info",
+    "eg_fs_close_owner"
   ]
 }

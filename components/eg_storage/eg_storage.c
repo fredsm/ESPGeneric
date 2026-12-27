@@ -2,7 +2,7 @@
 
 _Static_assert(EG_STORAGE_VOLUME_LIMIT == 2, "Stage 2 foundation volume limit");
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_storage_t) <= 92, "storage registry must remain compact");
+_Static_assert(sizeof(eg_storage_t) <= 96, "storage registry must remain compact");
 #endif
 
 size_t eg_storage_find(const eg_storage_t *s, uint8_t id)
@@ -20,11 +20,12 @@ static void publish_ready(eg_storage_t *s)
 }
 
 esp_err_t eg_storage_init(eg_storage_t *s, const eg_storage_provider_t *p,
-                          size_t count, eg_capabilities_t *caps)
+                          size_t count, eg_capabilities_t *caps, eg_event_bus_t *events)
 {
     if (!s || !caps || count > EG_STORAGE_VOLUME_LIMIT || (count && !p))
         return ESP_ERR_INVALID_ARG;
-    if (s->initialized || !(caps->compiled & EG_CAP_STORAGE) || (caps->ready & EG_CAP_STORAGE))
+    if (s->initialized || (events && events->dispatching) ||
+        !(caps->compiled & EG_CAP_STORAGE) || (caps->ready & EG_CAP_STORAGE))
         return ESP_ERR_INVALID_STATE;
     for (size_t i = 0; i < count; ++i) {
         const eg_storage_provider_t *d = &p[i];
@@ -35,9 +36,9 @@ esp_err_t eg_storage_init(eg_storage_t *s, const eg_storage_provider_t *p,
             (d->format && !(d->capabilities & EG_STORAGE_WRITE)))
             return ESP_ERR_INVALID_ARG;
         for (size_t j = 0; j < i; ++j)
-            if (p[j].id == d->id) return ESP_ERR_INVALID_ARG;
+            if (p[j].id == d->id || (d->context && p[j].context == d->context)) return ESP_ERR_INVALID_ARG;
     }
-    *s = (eg_storage_t){.providers=p, .capabilities=caps, .count=(uint8_t)count,
+    *s = (eg_storage_t){.providers=p, .capabilities=caps, .events=events, .count=(uint8_t)count,
                         .initialized=true, .running=true};
     for (size_t i = 0; i < count; ++i) s->volumes[i].state = EG_VOLUME_UNMOUNTED;
     return ESP_OK;
@@ -47,6 +48,31 @@ const eg_volume_status_t *eg_storage_status(const eg_storage_t *s, uint8_t id)
 {
     const size_t i = eg_storage_find(s, id);
     return i < EG_STORAGE_VOLUME_LIMIT ? &s->volumes[i] : NULL;
+}
+
+esp_err_t eg_storage_volume_info(const eg_storage_t *s, size_t index,
+                                eg_storage_volume_info_t *info)
+{
+    if (!info) return ESP_ERR_INVALID_ARG;
+    *info = (eg_storage_volume_info_t){0};
+    if (!s) return ESP_ERR_INVALID_ARG;
+    if (!s->initialized) return ESP_ERR_INVALID_STATE;
+    if (index >= s->count) return ESP_ERR_NOT_FOUND;
+    const eg_storage_provider_t *p = &s->providers[index];
+    *info = (eg_storage_volume_info_t){.status=s->volumes[index], .id=p->id,
+        .kind=p->kind, .capabilities=p->capabilities};
+    for (size_t n = 0; n < EG_STORAGE_HANDLE_LIMIT; ++n)
+        if (s->handles[n].token && s->handles[n].volume == index) ++info->handles;
+    return ESP_OK;
+}
+
+static void publish_volume(eg_storage_t *s, size_t i)
+{
+    if (!s->events) return;
+    const eg_volume_status_t *v = &s->volumes[i];
+    (void)eg_events_post(s->events, (eg_event_t){EG_EVENT_STORAGE_VOLUME,
+        s->providers[i].id, v->state,
+        v->state == EG_VOLUME_QUARANTINED ? v->cleanup_error : v->error});
 }
 
 /* Called only within the busy guard, after successful mount or an attempted
@@ -66,7 +92,7 @@ static esp_err_t cleanup(eg_storage_t *s, size_t i)
 esp_err_t eg_storage_mount(eg_storage_t *s, uint8_t id, bool writable)
 {
     if (!s) return ESP_ERR_INVALID_ARG;
-    if (!s->running || s->busy) return ESP_ERR_INVALID_STATE;
+    if (!eg_storage_can_mutate(s)) return ESP_ERR_INVALID_STATE;
     const size_t i = eg_storage_find(s, id);
     if (i == EG_STORAGE_VOLUME_LIMIT) return ESP_ERR_NOT_FOUND;
     eg_volume_status_t *v = &s->volumes[i];
@@ -84,6 +110,7 @@ esp_err_t eg_storage_mount(eg_storage_t *s, uint8_t id, bool writable)
     } else {
         (void)cleanup(s, i);
     }
+    publish_volume(s, i);
     s->busy = false;
     return v->error;
 }
@@ -91,7 +118,7 @@ esp_err_t eg_storage_mount(eg_storage_t *s, uint8_t id, bool writable)
 esp_err_t eg_storage_format(eg_storage_t *s, uint8_t id, bool confirmed)
 {
     if (!s || !confirmed) return ESP_ERR_INVALID_ARG;
-    if (!s->running || s->busy) return ESP_ERR_INVALID_STATE;
+    if (!eg_storage_can_mutate(s)) return ESP_ERR_INVALID_STATE;
     const size_t i = eg_storage_find(s, id);
     if (i == EG_STORAGE_VOLUME_LIMIT) return ESP_ERR_NOT_FOUND;
     eg_volume_status_t *v = &s->volumes[i];
@@ -103,6 +130,7 @@ esp_err_t eg_storage_format(eg_storage_t *s, uint8_t id, bool confirmed)
     v->error = p->format(p->context);
     const esp_err_t err = cleanup(s, i);
     if (v->error == ESP_OK) v->error = err;
+    publish_volume(s, i);
     s->busy = false;
     return v->error;
 }
@@ -126,19 +154,21 @@ void eg_storage_quarantine(eg_storage_t *s, size_t i, esp_err_t error, esp_err_t
     (void)remove_mounted(s, i);
     s->volumes[i] = (eg_volume_status_t){.error=error, .cleanup_error=cleanup_error,
                                           .state=EG_VOLUME_QUARANTINED};
+    publish_volume(s, i);
 }
 
 static esp_err_t unmount_slot(eg_storage_t *s, size_t i)
 {
     if (!remove_mounted(s, i)) return ESP_ERR_INVALID_STATE;
     s->volumes[i].error = cleanup(s, i);
+    publish_volume(s, i);
     return s->volumes[i].error;
 }
 
 esp_err_t eg_storage_unmount(eg_storage_t *s, uint8_t id)
 {
     if (!s) return ESP_ERR_INVALID_ARG;
-    if (!s->running || s->busy) return ESP_ERR_INVALID_STATE;
+    if (!eg_storage_can_mutate(s)) return ESP_ERR_INVALID_STATE;
     const size_t i = eg_storage_find(s, id);
     if (i == EG_STORAGE_VOLUME_LIMIT) return ESP_ERR_NOT_FOUND;
     eg_volume_status_t *v = &s->volumes[i];
@@ -154,7 +184,7 @@ esp_err_t eg_storage_unmount(eg_storage_t *s, uint8_t id)
 esp_err_t eg_storage_shutdown(eg_storage_t *s)
 {
     if (!s) return ESP_ERR_INVALID_ARG;
-    if (!s->initialized || s->busy) return ESP_ERR_INVALID_STATE;
+    if (!s->initialized || s->busy || (s->events && s->events->dispatching)) return ESP_ERR_INVALID_STATE;
     s->busy = true;
     s->running = false;
     while (s->mounted) {

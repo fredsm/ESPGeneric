@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include "esp_err.h"
 #include "eg_capabilities.h"
+#include "eg_events.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -11,6 +12,7 @@ extern "C" {
 #define EG_STORAGE_VOLUME_LIMIT 2
 #define EG_STORAGE_NO_VOLUME UINT8_MAX
 #define EG_STORAGE_HANDLE_LIMIT 4
+#define EG_STORAGE_NO_OWNER UINT8_MAX
 
 struct eg_fs_ops;
 
@@ -59,7 +61,7 @@ typedef struct {
 typedef struct {
     uintptr_t native;
     uint32_t token;
-    uint8_t volume, kind, mode;
+    uint8_t volume, kind, mode, owner;
 } eg_storage_handle_slot_t;
 
 /* One initially zeroed instance, never copied, moved or reinitialized.
@@ -70,6 +72,7 @@ typedef struct {
 typedef struct {
     const eg_storage_provider_t *providers;
     eg_capabilities_t *capabilities;
+    eg_event_bus_t *events; /* optional existing owner-task bus */
     eg_volume_status_t volumes[EG_STORAGE_VOLUME_LIMIT];
     eg_storage_handle_slot_t handles[EG_STORAGE_HANDLE_LIMIT];
     uint32_t last_token;
@@ -80,7 +83,21 @@ typedef struct {
 /* Empty registry is valid; no callbacks or mount during init.
  * The compiled software capability must exist and not already be ready. */
 esp_err_t eg_storage_init(eg_storage_t *storage, const eg_storage_provider_t *providers,
-                          size_t count, eg_capabilities_t *capabilities);
+                          size_t count, eg_capabilities_t *capabilities, eg_event_bus_t *events);
+/* Enumerate by descriptor index (0..count-1); end returns NOT_FOUND.
+ * Snapshot includes retained handles on quarantined volumes. No native
+ * pointer or descriptor escapes. Read-only, including during dispatch. */
+typedef struct {
+    eg_volume_status_t status;
+    uint8_t id, kind, capabilities, handles;
+} eg_storage_volume_info_t;
+esp_err_t eg_storage_volume_info(const eg_storage_t *storage, size_t index,
+                                eg_storage_volume_info_t *info);
+
+/* EG_EVENT_STORAGE_VOLUME: source=volume ID, detail=terminal eg_volume_state_t,
+ * value=operation error (cleanup error for quarantine). Only accepted lifecycle
+ * attempts publish, after state/ready commit. Best effort; query status for
+ * current truth, including writable and both error codes. No media detection. */
 const eg_volume_status_t *eg_storage_status(const eg_storage_t *storage, uint8_t id);
 esp_err_t eg_storage_mount(eg_storage_t *storage, uint8_t id, bool writable);
 /* Destructive, explicit confirmation required; only an unmounted writable

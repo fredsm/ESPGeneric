@@ -81,8 +81,6 @@ def validate_board(board):
     require(isinstance(drivers, list) and all(slug(driver) for driver in drivers),
             "invalid driver identifier")
     require(len(set(drivers)) == len(drivers), "duplicate required driver")
-    # The registry supports declarations now; do not pretend a driver is linked.
-    require(not drivers, "required drivers are not implemented until Stage 0G–0I")
     require(board["init"] == "none", "unsupported board initialization hook")
     variants = board["memory_variants"]
     require(isinstance(variants, list) and len(variants) > 0, "no memory variants")

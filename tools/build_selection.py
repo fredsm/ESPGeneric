@@ -1,0 +1,270 @@
+"""Resolve firmware composition on the build host, before ESP-IDF."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+from tools.board_profiles import (
+    ROOT, TARGETS, ProfileError, exact_keys, generate as generate_board,
+    load_registry, read_json, require, resolve as resolve_board, slug,
+    write_if_changed,
+)
+
+MODES = {"board-specific", "generic-configurable"}
+HARDWARE = {"native-radio", "verified-routing", "psram"}
+COMPONENT = re.compile(r"eg_[a-z][a-z0-9_]{0,62}", re.ASCII)
+SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}", re.ASCII)
+MODULE_KEYS = {"schema_version", "id", "kind", "component", "targets",
+               "modes", "requires", "conflicts", "hardware", "link_symbols"}
+PRESET_KEYS = {"schema_version", "id", "features", "drivers"}
+
+
+def validate_list(value, check, label, nonempty=False):
+    require(isinstance(value, list) and (not nonempty or bool(value)) and
+            all(check(item) for item in value), f"{label}: invalid list")
+    require(len(set(value)) == len(value), f"{label}: duplicate entry")
+
+
+def valid_member(value, allowed):
+    return isinstance(value, str) and value in allowed
+
+
+def validate_module(module, kind, root):
+    exact_keys(module, MODULE_KEYS, "module")
+    require(type(module["schema_version"]) is int and module["schema_version"] == 1,
+            "unsupported module schema")
+    require(slug(module["id"]), "invalid module id")
+    require(module["kind"] == kind, "module kind does not match registry directory")
+    name = module["component"]
+    require(isinstance(name, str) and COMPONENT.fullmatch(name),
+            "invalid ESPGeneric component name")
+    require(name not in {"eg_board", "eg_platform"}, "core component cannot be optional")
+    require((root / "components" / name / "CMakeLists.txt").is_file(),
+            f"missing implementation component: {name}")
+    validate_list(module["targets"], lambda x: valid_member(x, TARGETS), "targets", True)
+    validate_list(module["modes"], lambda x: valid_member(x, MODES), "modes", True)
+    validate_list(module["requires"], slug, "requires")
+    validate_list(module["conflicts"], slug, "conflicts")
+    validate_list(module["hardware"], lambda x: valid_member(x, HARDWARE), "hardware")
+    validate_list(module["link_symbols"],
+                  lambda x: isinstance(x, str) and SYMBOL.fullmatch(x), "link symbols")
+    require(module["id"] not in module["requires"] + module["conflicts"],
+            "self dependency/conflict")
+    require(not set(module["requires"]) & set(module["conflicts"]),
+            "dependency also conflicts")
+    return module
+
+
+def macro_name(ident):
+    return "EG_BUILD_HAS_" + ident.upper().replace("-", "_")
+
+
+def validate_catalog(modules):
+    components, symbols, macros = set(), set(), set()
+    for ident, module in modules.items():
+        require(module["component"] not in components, "duplicate component mapping")
+        components.add(module["component"])
+        macro = macro_name(ident)
+        require(macro not in macros, "duplicate build macro")
+        macros.add(macro)
+        for symbol in module["link_symbols"]:
+            require(symbol not in symbols, "duplicate link symbol")
+            symbols.add(symbol)
+        for reference in module["requires"] + module["conflicts"]:
+            require(reference in modules, f"{ident}: unknown module {reference}")
+    visited, active = set(), set()
+
+    def visit(ident):
+        require(ident not in active, f"circular dependency at {ident}")
+        if ident in visited:
+            return
+        active.add(ident)
+        for dep in modules[ident]["requires"]:
+            visit(dep)
+        active.remove(ident)
+        visited.add(ident)
+
+    for ident in sorted(modules):
+        visit(ident)
+
+
+def load_modules(root=ROOT):
+    result = {}
+    for directory, kind in (("features", "feature"), ("drivers", "driver")):
+        for path in sorted((root / directory).rglob("manifest.json")):
+            try:
+                module = validate_module(read_json(path), kind, root)
+                require(module["id"] not in result, "duplicate module id")
+                result[module["id"]] = module
+            except (ValueError, OSError) as error:
+                raise ProfileError(f"{path}: {error}") from error
+    validate_catalog(result)
+    return result
+
+
+def validate_preset(preset, modules):
+    exact_keys(preset, PRESET_KEYS, "preset")
+    require(type(preset["schema_version"]) is int and preset["schema_version"] == 1,
+            "unsupported preset schema")
+    require(slug(preset["id"]), "invalid preset id")
+    for field, kind in (("features", "feature"), ("drivers", "driver")):
+        validate_list(preset[field], slug, field)
+        for ident in preset[field]:
+            require(ident in modules and modules[ident]["kind"] == kind,
+                    f"preset references unknown {kind}: {ident}")
+    return preset
+
+
+def load_presets(modules, root=ROOT):
+    result = {}
+    for path in sorted((root / "profiles" / "presets").glob("*.json")):
+        try:
+            preset = validate_preset(read_json(path), modules)
+            require(preset["id"] not in result, "duplicate preset id")
+            result[preset["id"]] = preset
+        except (ValueError, OSError) as error:
+            raise ProfileError(f"{path}: {error}") from error
+    require("minimal" in result and not result["minimal"]["features"] and
+            not result["minimal"]["drivers"], "minimal preset must be empty")
+    return result
+
+
+def resolve(modules, presets, board, mode="board-specific", preset="minimal",
+            features=(), drivers=(), excludes=()):
+    require(mode in MODES, f"unknown build mode: {mode}")
+    require(preset in presets, f"unknown preset: {preset}")
+    features, drivers, excludes = list(features), list(drivers), list(excludes)
+    for values, kind in ((features, "feature"), (drivers, "driver")):
+        validate_list(values, slug, kind)
+        for ident in values:
+            require(ident in modules and modules[ident]["kind"] == kind,
+                    f"unknown {kind}: {ident}")
+    validate_list(excludes, slug, "exclusions")
+    for ident in excludes:
+        require(ident in modules, f"unknown excluded module: {ident}")
+    mandatory = set(board["required_drivers"])
+    for ident in mandatory:
+        require(ident in modules and modules[ident]["kind"] == "driver",
+                f"unknown mandatory board driver: {ident}")
+    excluded = set(excludes)
+    explicit = set(features + drivers)
+    require(not mandatory & excluded, "cannot exclude a mandatory board driver")
+    require(not explicit & excluded, "explicit selection is also excluded")
+    roots = mandatory | explicit | ((set(presets[preset]["features"]) |
+                                    set(presets[preset]["drivers"])) - excluded)
+    available = set()
+    if board["native_radio"]:
+        available.add("native-radio")
+    if board["routing_verified"]:
+        available.add("verified-routing")
+    if board["memory"]["psram_mb"]:
+        available.add("psram")
+    done, active, order = set(), set(), []
+
+    def include(ident):
+        require(ident not in active, f"circular dependency at {ident}")
+        if ident in done:
+            return
+        require(ident not in excluded, f"required module excluded: {ident}")
+        require(ident in modules, f"missing dependency: {ident}")
+        module = modules[ident]
+        require(board["target"] in module["targets"],
+                f"{ident} does not support {board['target']}")
+        require(mode in module["modes"], f"{ident} does not support {mode}")
+        missing = set(module["hardware"]) - available
+        require(not missing, f"{ident} requires hardware: {', '.join(sorted(missing))}")
+        active.add(ident)
+        for dep in sorted(module["requires"]):
+            include(dep)
+        active.remove(ident)
+        done.add(ident)
+        order.append(ident)
+
+    for ident in sorted(roots):
+        include(ident)
+    for ident in order:
+        overlap = set(modules[ident]["conflicts"]) & done
+        require(not overlap, f"{ident} conflicts with {', '.join(sorted(overlap))}")
+    selection = {
+        "schema_version": 1, "board_fingerprint": board["fingerprint"],
+        "board": board["id"], "target": board["target"], "variant": board["memory"]["id"],
+        "mode": mode, "preset": preset, "requested_features": sorted(features),
+        "requested_drivers": sorted(drivers), "excluded": sorted(excludes),
+        "mandatory_drivers": sorted(mandatory), "selected": order,
+        "modules": [modules[ident] for ident in order],
+    }
+    canonical = json.dumps(selection, sort_keys=True, separators=(",", ":"))
+    selection["fingerprint"] = hashlib.sha256(canonical.encode()).hexdigest()
+    return selection
+
+
+def generate(selection, out):
+    out.mkdir(parents=True, exist_ok=True)
+    stamp = out / "selection.json"
+    if stamp.exists():
+        require(read_json(stamp).get("fingerprint") == selection["fingerprint"],
+                "build directory belongs to another feature configuration; use a new -B directory")
+    elif (out.parent.parent / "sdkconfig").exists():
+        raise ProfileError("existing SDK configuration has no composition identity; use a fresh -B directory")
+    components = [m["component"] for m in selection["modules"]]
+    header = ["#pragma once", "/* Host-resolved compile-time feature flags. */"]
+    header += [f"#define {macro_name(ident)} 1" for ident in selection["selected"]]
+    write_if_changed(out / "eg_features_generated.h", "\n".join(header) + "\n")
+    write_if_changed(out / "selection.cmake",
+                     'set(EG_SELECTED_COMPONENTS "' + ";".join(components) + '")\n')
+    write_if_changed(stamp, json.dumps(selection, indent=2, sort_keys=True) + "\n")
+
+
+def csv(value):
+    return value.split(",") if value else []
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--board", default="")
+    parser.add_argument("--variant", default="")
+    parser.add_argument("--target", default="")
+    parser.add_argument("--mode", default="board-specific")
+    parser.add_argument("--preset", default="minimal")
+    parser.add_argument("--features", default="")
+    parser.add_argument("--drivers", default="")
+    parser.add_argument("--exclude", default="")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--list", action="store_true")
+    args = parser.parse_args()
+    try:
+        modules = load_modules()
+        presets = load_presets(modules)
+        if args.list:
+            for ident, module in modules.items():
+                print(f"{module['kind']}: {ident}")
+            print("presets: " + ", ".join(sorted(presets)))
+            return 0
+        require(args.out is not None, "--out required for generation")
+        boards = load_registry()
+        board = resolve_board(boards, args.board, args.variant, args.target)
+        selection = resolve(modules, presets, board, args.mode, args.preset,
+                            csv(args.features), csv(args.drivers), csv(args.exclude))
+        out = args.out
+        for directory, fingerprint in ((out / "board", board["fingerprint"]),
+                                       (out / "composition", selection["fingerprint"])):
+            stamp = directory / "selection.json"
+            if stamp.exists():
+                require(read_json(stamp).get("fingerprint") == fingerprint,
+                        "build directory identity changed; use a new -B directory")
+            elif (out.parent / "sdkconfig").exists():
+                raise ProfileError("existing SDK configuration has no selection identity; use a fresh -B directory")
+        generate_board(board, out / "board")
+        generate(selection, out / "composition")
+        print(f"Selected {board['id']} / {board['memory']['id']} ({board['target']}); "
+              f"{args.mode}, modules: {', '.join(selection['selected']) or 'none'}")
+        return 0
+    except (ValueError, OSError) as error:
+        print(f"Build selection failed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

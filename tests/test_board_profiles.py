@@ -44,7 +44,7 @@ class BoardProfileTests(unittest.TestCase):
     def test_invalid_schema_fields(self):
         for field, value in [("schema_version", 2), ("schema_version", True),
                              ("reserved_pins", [22]), ("reserved_pins", [7, 7]),
-                             ("assignable_pins", [2]), ("required_drivers", ["unknown"]),
+                             ("assignable_pins", [2]), ("required_drivers", ["bad driver"]),
                              ("init", "mystery"), ("default_variant", "unknown")]:
             board = copy.deepcopy(self.registry["generic-esp32s3"])
             board[field] = value

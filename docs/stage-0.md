@@ -22,6 +22,14 @@
 
 No peripheral pins are assigned in this baseline. Actual hardware boot, RAM consumption and flash/console configuration require board-specific validation. Board profiles, full feature selection, manager lifecycle and recovery are deliberately deferred.
 
+## 0G–0I acceptance
+
+- Versioned feature, driver and preset definitions; deterministic host dependency closure.
+- Strict target, mode, conflict, mandatory-driver and hardware prerequisite validation.
+- Both build modes use the same native ESP-IDF component list, with default minimal exclusion and explicit opt-in.
+- Build identity protects board and feature configurations; linked ELF/component verification in CI.
+- Demonstration components are a one-shot diagnostic and software-only loopback; no real peripheral driver or runtime service lifecycle yet.
+
 ## End-of-stage acceptance
 
 Both processor targets and both build modes; validated board/feature/dependency definitions; isolated reproducible build profiles; minimal core services; serial introspection; host tests and CI; measured hardware baselines and explicit outstanding physical tests.

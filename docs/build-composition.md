@@ -1,0 +1,32 @@
+# Firmware composition (Stage 0G–0I)
+
+Features and drivers are first-class optional modules with a shared versioned JSON schema (`schemas/module-v1.schema.json`). Registry directories are `features/**/manifest.json` and `drivers/**/manifest.json`. Each module declares a globally unique ID, native ESP-IDF component name, supported targets and build modes, dependencies, conflicts, hardware prerequisites and optional linked symbols used by CI. Presets are versioned JSON definitions under `profiles/presets`.
+
+## Build selection rules
+
+- Default board-specific/minimal includes only the foundation plus mandatory board driver dependency closure.
+- Generic-configurable includes the same foundation and only explicitly selected or preset modules. It does not include all available drivers. Mode compatibility is enforced from each manifest. No dynamic driver loading or runtime hardware configuration is implemented yet.
+- Selecting a driver may pull in a feature or another driver. Dependencies are resolved before ESP-IDF expands native component requirements. Module manifests must represent the actual component dependencies; CI checks for optional modules unexpectedly included transitively.
+- Explicit selections and board-required drivers cannot be excluded. Excluding a preset entry removes that optional root, but selecting a dependent fails if it needs an excluded module.
+- Reject unknown/duplicate IDs, mismatched kinds, unresolved dependencies, cycles, one-sided or two-sided conflicts, target/mode mismatches and unmet hardware prerequisites.
+- Hardware prerequisites represent declared profile capabilities, not successful device discovery. A radio capability does not enable a radio.
+
+Native CMake cache settings:
+
+| Option | Default |
+|---|---|
+| ESPGENERIC_MODE | board-specific |
+| ESPGENERIC_PRESET | minimal |
+| ESPGENERIC_FEATURES | empty comma-separated list |
+| ESPGENERIC_DRIVERS | empty comma-separated list |
+| ESPGENERIC_EXCLUDE | empty comma-separated list |
+
+`python -m tools.build_selection --list` lists modules and presets. The interactive build frontend follows in Stage 0J–0L.
+
+## Resource design
+
+The host resolver emits a CMake component list, a compact C preprocessor header containing flags only for selected modules, and an auditable host JSON selection manifest. The fingerprint covers board identity, mode, preset, requested/excluded IDs and resolved module manifests. Changing it requires a new build directory. No JSON, dynamic module table, resolver, heap allocation, tasks or runtime registry are added to minimal firmware. The firmware has no dynamic feature-loading facility.
+
+Stage 0 validation uses two optional components: `diagnostics` provides a one-shot reset reason report, and `diagnostic-loopback` is a software-only identity test driver depending on diagnostics. Both are opt-in and never configure a peripheral. Their one-shot checks run at boot only when compiled in; they are intentionally not models of future active service lifecycle. The `diagnostics` preset selects both. These demonstrate actual component assembly without implementing real hardware drivers.
+
+CI asserts resolved IDs, actual ESP-IDF build component membership, PSRAM selection and presence/absence of registered symbols in the linked ELF. It runs both processor targets in both build modes and verifies representative PSRAM variants. Physical hardware validation remains distinct.

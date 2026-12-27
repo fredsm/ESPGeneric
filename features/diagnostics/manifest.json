@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "id": "diagnostics",
+  "kind": "feature",
+  "component": "eg_diagnostics",
+  "requires": [],
+  "link_symbols": [
+    "eg_diagnostics_report"
+  ]
+}

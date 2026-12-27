@@ -4,7 +4,7 @@ Every registered board is described by a `boards/**/board.json` file conforming 
 
 Processor capability flags and GPIO mask come from the selected ESP-IDF SoC headers. The host validator mirrors only the necessary target constraints; these are silicon constraints, never a board pinout. Native radio support is distinct from compiled services and wireless readiness.
 
-Board configuration declares a profile identity, target, native radio presence, routing confidence, explicitly reserved and assignable GPIOs, required driver IDs, initialization policy and supported memory variants. Generic profiles have empty GPIO allowlists, no required device drivers and a no-op initialization hook. A non-empty required driver list or specialized init is rejected until the corresponding registry and implementation exist. An unverified routing profile may not allow GPIO assignment. A verified profile must explicitly list safe assignable pins; reserved pins cannot appear there.
+Board configuration declares a profile identity, target, native radio presence, routing confidence, explicitly reserved and assignable GPIOs, required driver IDs, initialization policy and supported memory variants. Generic profiles have empty GPIO allowlists, no required device drivers and a no-op initialization hook. Required drivers are validated and automatically included by the composition resolver; unknown driver IDs and incompatible requirements are rejected. Specialized init remains unsupported. An unverified routing profile may not allow GPIO assignment. A verified profile must explicitly list safe assignable pins; reserved pins cannot appear there.
 
 ## Reference profiles
 
@@ -19,6 +19,6 @@ The F/R convention denotes configured flash/PSRAM MiB; R0 means PSRAM is disable
 
 CMake invokes the resolver before the ESP-IDF project, selects target-specific SDK defaults, generates a board-specific defaults file, and selects the PSRAM SDK component only when requested. The immutable generated C header is compiled into the board component with compile-time configuration checks. The JSON selection manifest is a host artifact, not bundled in firmware. A fingerprint protects each build directory from profile or variant changes; use a fresh build directory when changing either. The SDKCONFIG is isolated within its build directory.
 
-The board component exposes immutable metadata, safe pin eligibility checks and a metadata-only initialization contract. The platform component exposes target, CPU architecture and silicon capability flags. Neither initializes hardware. Physical board profiles, driver linkage, resource ownership, actual PSRAM detection and configurable GPIO are later work.
+The board component exposes immutable metadata, safe pin eligibility checks and a metadata-only initialization contract. The platform component exposes target, CPU architecture and silicon capability flags. Neither initializes hardware. Physical board profiles, real peripheral drivers, resource ownership, actual PSRAM detection and configurable GPIO remain later work. Optional component linkage is now handled by the build composition resolver.
 
 Host validation: `python -m unittest discover -s tests -v`.

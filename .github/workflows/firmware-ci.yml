@@ -10,17 +10,18 @@ permissions:
 
 jobs:
   profiles:
-    name: Board profile validation
+    name: Board and composition validation
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Validate registry and build isolation
+      - name: Validate registries and build isolation
         run: |
           python3 -m unittest discover -s tests -v
           python3 tools/board_profiles.py --list
+          python3 -m tools.build_selection --list
 
   firmware:
-    name: Build (${{ matrix.target }} / ${{ matrix.variant }})
+    name: Build (${{ matrix.target }} / ${{ matrix.variant }} / ${{ matrix.case }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -29,43 +30,84 @@ jobs:
         include:
           - target: esp32s3
             variant: f4r0
+            case: minimal
+            mode: board-specific
+            preset: minimal
+            drivers: ''
+            expect: ''
           - target: esp32p4
             variant: f4r0
+            case: minimal
+            mode: board-specific
+            preset: minimal
+            drivers: ''
+            expect: ''
+          - target: esp32s3
+            variant: f4r0
+            case: configurable
+            mode: generic-configurable
+            preset: minimal
+            drivers: diagnostic-loopback
+            expect: diagnostics,diagnostic-loopback
+          - target: esp32p4
+            variant: f4r0
+            case: configurable
+            mode: generic-configurable
+            preset: minimal
+            drivers: diagnostic-loopback
+            expect: diagnostics,diagnostic-loopback
           - target: esp32s3
             variant: f8r8-octal
+            case: preset
+            mode: board-specific
+            preset: diagnostics
+            drivers: ''
+            expect: diagnostics,diagnostic-loopback
           - target: esp32p4
             variant: f16r16-hex
+            case: preset
+            mode: board-specific
+            preset: diagnostics
+            drivers: ''
+            expect: diagnostics,diagnostic-loopback
     steps:
       - uses: actions/checkout@v4
-      - name: Build and measure firmware
+      - name: Build, verify composition and measure firmware
         env:
           TARGET: ${{ matrix.target }}
           VARIANT: ${{ matrix.variant }}
+          CASE: ${{ matrix.case }}
+          MODE: ${{ matrix.mode }}
+          PRESET: ${{ matrix.preset }}
+          DRIVERS: ${{ matrix.drivers }}
+          EXPECT: ${{ matrix.expect }}
         run: |
           docker run --rm -v "$PWD:/project" -w /project \
-            -e TARGET -e VARIANT espressif/idf:v5.5.2 bash -c '
+            -e TARGET -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e EXPECT espressif/idf:v5.5.2 bash -c '
               set -euo pipefail
               idf.py --version
-              out="build/generic-$TARGET/$VARIANT"
-              idf.py -B "$out" -DIDF_TARGET="$TARGET" -DESPGENERIC_BOARD="generic-$TARGET" -DESPGENERIC_MEMORY="$VARIANT" -DSDKCONFIG="$PWD/$out/sdkconfig" build
+              out="build/generic-$TARGET/$VARIANT/$CASE"
+              args=(-B "$out" -DIDF_TARGET="$TARGET" -DESPGENERIC_BOARD="generic-$TARGET" -DESPGENERIC_MEMORY="$VARIANT" -DESPGENERIC_MODE="$MODE" -DESPGENERIC_PRESET="$PRESET" -DESPGENERIC_DRIVERS="$DRIVERS" -DSDKCONFIG="$PWD/$out/sdkconfig")
+              idf.py "${args[@]}" build
               grep -Fx "CONFIG_IDF_TARGET=\"$TARGET\"" "$out/sdkconfig"
               test -s "$out/espgeneric.bin"
               test -s "$out/bootloader/bootloader.bin"
               test -s "$out/partition_table/partition-table.bin"
-              test -s "$out/generated/board/selection.json"
-              idf.py -B "$out" -DIDF_TARGET="$TARGET" -DESPGENERIC_BOARD="generic-$TARGET" -DESPGENERIC_MEMORY="$VARIANT" -DSDKCONFIG="$PWD/$out/sdkconfig" size | tee "$out/size.txt"
+              python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
+              idf.py "${args[@]}" size | tee "$out/size.txt"
               wc -c "$out/espgeneric.bin"
             '
-      - name: Upload firmware baseline
+      - name: Upload firmware and resolved build metadata
         uses: actions/upload-artifact@v4
         with:
-          name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}
+          name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}
           if-no-files-found: error
           path: |
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/espgeneric.bin
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/bootloader/bootloader.bin
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/partition_table/partition-table.bin
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/flasher_args.json
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/sdkconfig
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/size.txt
-            build/generic-${{ matrix.target }}/${{ matrix.variant }}/generated/board/selection.json
+            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/espgeneric.bin
+            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/bootloader/bootloader.bin
+            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/partition_table/partition-table.bin
+            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/flasher_args.json
+            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/sdkconfig
+            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/size.txt
+            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/generated/board/selection.json
+            build/generic-${{ matrix.target }}/${{ matrix.variant }}/${{ matrix.case }}/generated/composition/selection.json

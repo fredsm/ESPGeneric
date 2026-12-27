@@ -6,7 +6,7 @@ The same source tree supports separate ESP32-S3 and ESP32-P4 firmware builds. Bo
 
 ## Status
 
-Stage 0D–0F: processor and board profile foundation. Profiles are resolved at native CMake configuration time. Flash/PSRAM variants and compact read-only board metadata are available. No optional radios, external peripherals or UI are initialized; generic board routing is intentionally unverified. PlatformIO and Arduino are not required.
+Stage 0G–0I: processor and board profiles, host-resolved feature/driver manifests, dependency validation, build modes and presets. An optional one-shot diagnostic and software-only loopback driver prove component inclusion; the default minimal build excludes both. No optional radios, external peripherals or UI are initialized; generic board routing is intentionally unverified. PlatformIO and Arduino are not required.
 
 ## Build
 
@@ -26,16 +26,31 @@ idf.py -B build/generic-esp32p4/f4r0 -DIDF_TARGET=esp32p4 -DESPGENERIC_BOARD=gen
 idf.py -B build/generic-esp32s3/f8r8-octal -DIDF_TARGET=esp32s3 -DESPGENERIC_BOARD=generic-esp32s3 -DESPGENERIC_MEMORY=f8r8-octal build
 ```
 
-Target-only selection maps to the corresponding generic board and default memory variant. Always use a fresh build directory for a different board/memory variant (including builds from Stage 0A–0C). Generated SDK configuration lives in that build directory. The build rejects board-target mismatches and changed profile identities. The future interactive utility begins in Stage 0J.
+Target-only selection maps to the corresponding generic board and default memory variant. Always use a fresh build directory for a different board, memory or feature configuration (including builds from earlier stages). Generated SDK configuration lives in that build directory. The build rejects board-target mismatches and changed profile identities. The future interactive utility begins in Stage 0J.
 
 **Physical compatibility is not established by a successful build.** Generic profiles use DIO flash and unverified routing, with conservative PSRAM options for explicitly selected compatible hardware. Verify actual flash mode/size, PSRAM technology/capacity, console routing, chip revision and board wiring before flashing. F4R0 disables PSRAM use; it does not assert physical absence. GPIO assignment is denied by default.
 
-CI builds both targets with default and representative PSRAM variants and runs host-side board profile tests.
+List the optional modules and presets:
+
+```sh
+python -m tools.build_selection --list
+```
+
+Select additional drivers at native build time, for example:
+
+```sh
+idf.py -B build/generic-esp32s3/f4r0/diagnostics -DIDF_TARGET=esp32s3 -DESPGENERIC_BOARD=generic-esp32s3 -DESPGENERIC_MODE=generic-configurable -DESPGENERIC_DRIVERS=diagnostic-loopback build
+```
+
+The dependency resolver automatically includes the diagnostics feature. Build options also include `ESPGENERIC_PRESET` (`minimal` or `diagnostics`), `ESPGENERIC_FEATURES`, and `ESPGENERIC_EXCLUDE` (comma-separated module IDs). See [firmware composition](docs/build-composition.md).
+
+CI builds both modes and both processors with default and representative PSRAM variants, runs host tests and verifies actual component and ELF symbol inclusion/exclusion.
 
 ## Design
 
 - [Architecture and engineering rules](docs/architecture.md)
 - [Board profiles](docs/board-profiles.md)
+- [Build composition](docs/build-composition.md)
 - [Stage 0 implementation roadmap](docs/stage-0.md)
 
 The current branch is `main`. No license has been selected yet.

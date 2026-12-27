@@ -4,11 +4,17 @@ cmake_minimum_required(VERSION 3.16)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(ESPGENERIC_BOARD "" CACHE STRING "Board profile ID")
 set(ESPGENERIC_MEMORY "" CACHE STRING "Board memory variant")
+set(ESPGENERIC_MODE "board-specific" CACHE STRING "Firmware build mode")
+set(ESPGENERIC_PRESET "minimal" CACHE STRING "Build preset")
+set(ESPGENERIC_FEATURES "" CACHE STRING "Comma-separated optional features")
+set(ESPGENERIC_DRIVERS "" CACHE STRING "Comma-separated additional drivers")
+set(ESPGENERIC_EXCLUDE "" CACHE STRING "Comma-separated excluded modules")
 set(EG_REQUESTED_TARGET "${IDF_TARGET}")
 if(NOT EG_REQUESTED_TARGET AND DEFINED ENV{IDF_TARGET})
     set(EG_REQUESTED_TARGET "$ENV{IDF_TARGET}")
 endif()
 set(EG_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated/board")
+set(EG_COMPOSITION_DIR "${CMAKE_BINARY_DIR}/generated/composition")
 # Keep firmware/configuration identity isolated per native build directory.
 set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig" CACHE FILEPATH "Generated SDK configuration")
 get_filename_component(EG_CONFIG_PATH "${SDKCONFIG}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
@@ -16,20 +22,31 @@ if(NOT EG_CONFIG_PATH STREQUAL "${CMAKE_BINARY_DIR}/sdkconfig")
     message(FATAL_ERROR "Use the per-build SDKCONFIG at <build directory>/sdkconfig")
 endif()
 file(GLOB_RECURSE EG_BOARD_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/boards/*/board.json")
+file(GLOB_RECURSE EG_MODULE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/features/*/manifest.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/drivers/*/manifest.json")
+file(GLOB EG_PRESET_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/profiles/presets/*.json")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/board_profiles.py" ${EG_BOARD_FILES})
-execute_process(COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/board_profiles.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/build_selection.py"
+    ${EG_BOARD_FILES} ${EG_MODULE_FILES} ${EG_PRESET_FILES})
+execute_process(COMMAND "${Python3_EXECUTABLE}"
+    -m tools.build_selection
     "--board=${ESPGENERIC_BOARD}" "--variant=${ESPGENERIC_MEMORY}"
-    "--target=${EG_REQUESTED_TARGET}" "--out=${EG_GENERATED_DIR}"
+    "--target=${EG_REQUESTED_TARGET}" "--out=${CMAKE_BINARY_DIR}/generated"
+    "--mode=${ESPGENERIC_MODE}" "--preset=${ESPGENERIC_PRESET}"
+    "--features=${ESPGENERIC_FEATURES}" "--drivers=${ESPGENERIC_DRIVERS}"
+    "--exclude=${ESPGENERIC_EXCLUDE}"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     RESULT_VARIABLE EG_RESOLVER_RESULT)
 if(NOT EG_RESOLVER_RESULT EQUAL 0)
-    message(FATAL_ERROR "ESPGeneric board selection failed")
+    message(FATAL_ERROR "ESPGeneric build selection failed")
 endif()
 include("${EG_GENERATED_DIR}/selection.cmake")
+include("${EG_COMPOSITION_DIR}/selection.cmake")
 set(IDF_TARGET "${EG_RESOLVED_TARGET}" CACHE STRING "Processor selected by board" FORCE)
 set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.defaults;${EG_GENERATED_DIR}/sdkconfig.board")
-set(COMPONENTS main)
+set(COMPONENTS main ${EG_SELECTED_COMPONENTS})
 if(EG_ENABLE_PSRAM)
     list(APPEND COMPONENTS esp_psram)
 endif()

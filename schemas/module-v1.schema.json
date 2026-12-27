@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ESPGeneric feature or driver manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "kind",
+    "component",
+    "targets",
+    "modes",
+    "requires",
+    "conflicts",
+    "hardware",
+    "link_symbols"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+    },
+    "kind": {
+      "enum": [
+        "feature",
+        "driver"
+      ]
+    },
+    "component": {
+      "type": "string",
+      "pattern": "^eg_[a-z][a-z0-9_]{0,62}$"
+    },
+    "targets": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "esp32s3",
+          "esp32p4"
+        ]
+      }
+    },
+    "modes": {
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "board-specific",
+          "generic-configurable"
+        ]
+      }
+    },
+    "requires": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+      }
+    },
+    "hardware": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "native-radio",
+          "verified-routing",
+          "psram"
+        ]
+      }
+    },
+    "link_symbols": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
+      }
+    }
+  }
+}

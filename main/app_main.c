@@ -288,7 +288,7 @@ static void console_command(eg_console_command_t command, void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2C; target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 2A-2F; target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

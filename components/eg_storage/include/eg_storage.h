@@ -7,9 +7,12 @@
 extern "C" {
 #endif
 
-/* Fixed at two for Stage 2A–2C. All storage belongs to the selected feature. */
+/* Fixed capacities; all storage belongs to the selected feature. */
 #define EG_STORAGE_VOLUME_LIMIT 2
 #define EG_STORAGE_NO_VOLUME UINT8_MAX
+#define EG_STORAGE_HANDLE_LIMIT 4
+
+struct eg_fs_ops;
 
 typedef enum {
     EG_STORAGE_FLASH = 1, EG_STORAGE_SDSPI, EG_STORAGE_SDMMC
@@ -41,6 +44,7 @@ typedef struct {
     const eg_storage_ops_t *ops;
     void *context;
     uint8_t id, kind, capabilities;
+    const struct eg_fs_ops *filesystem; /* optional for mount-only providers */
 } eg_storage_provider_t;
 
 typedef struct {
@@ -48,6 +52,14 @@ typedef struct {
     uint8_t state;
     bool writable; /* true only while successfully mounted for write access */
 } eg_volume_status_t;
+
+/* Private bookkeeping: never access or modify these slots directly.
+ * token zero is free; native handles never escape the service. */
+typedef struct {
+    uintptr_t native;
+    uint32_t token;
+    uint8_t volume, kind, mode;
+} eg_storage_handle_slot_t;
 
 /* One initially zeroed instance, never copied, moved or reinitialized.
  * No worker, dynamic registry, heap or filesystem library. Providers own
@@ -58,6 +70,8 @@ typedef struct {
     const eg_storage_provider_t *providers;
     eg_capabilities_t *capabilities;
     eg_volume_status_t volumes[EG_STORAGE_VOLUME_LIMIT];
+    eg_storage_handle_slot_t handles[EG_STORAGE_HANDLE_LIMIT];
+    uint32_t last_token;
     uint8_t order[EG_STORAGE_VOLUME_LIMIT], count, mounted;
     bool initialized, running, busy;
 } eg_storage_t;
@@ -68,8 +82,10 @@ esp_err_t eg_storage_init(eg_storage_t *storage, const eg_storage_provider_t *pr
                           size_t count, eg_capabilities_t *capabilities);
 const eg_volume_status_t *eg_storage_status(const eg_storage_t *storage, uint8_t id);
 esp_err_t eg_storage_mount(eg_storage_t *storage, uint8_t id, bool writable);
+/* Explicit unmount refuses while any file or directory handle remains. */
 esp_err_t eg_storage_unmount(eg_storage_t *storage, uint8_t id);
-/* Reverse successful mount order, attempt independent volumes even after a
+/* Close handles in reverse opening order per volume, then unmount in
+ * reverse successful mount order. Attempt independent volumes even after a
  * failure, prohibit future mounts, retain and report uncertain cleanup.
  * Safe to call again; never retries a quarantined provider. */
 esp_err_t eg_storage_shutdown(eg_storage_t *storage);

@@ -61,12 +61,71 @@ by the storage owner and reflects at least one successful active mount, not
 service init, a board declaration or hardware detection. Quarantined volumes
 are not ready. No change to the 16-byte capability registry.
 
-At the default two-volume limit the 32-bit registry is compile-time capped at
-40 bytes; provider descriptors/contexts and native storage allocations are
-separate. No dedicated tasks, polling, event queue, cache, wrapper heap,
-filesystem library, SD library or new NVS/partition layout in 2A–2C. File
-handles and configurable capacity are later design points. Stage 2A–2C does
-not provide a functional filesystem.
+At 2A–2C the two-volume 32-bit registry was 40 bytes. The 2D–2F extension
+below caps the combined volume and file/directory registry at 92 bytes;
+provider descriptors/contexts and native storage allocations are separate. No dedicated tasks, polling, event queue, cache, wrapper heap,
+filesystem library, SD library or new NVS/partition layout in 2A–2C. Stage 2A–2C did not provide file handles. Configurable capacity remains a later
+design point. Neither phase provides a functional native filesystem.
+
+## 2D–2F: implemented
+
+- **2D:** The same optional `eg_storage` component exposes `eg_fs.h`: explicit
+  file open/close, read/write and 64-bit seek. Calls are synchronous and
+  bounded to 4096 bytes per transfer using caller buffers, with explicit
+  actual byte counts (including partial success on error). Zero-length
+  transfers validate the handle and mode but do not call the provider.
+- **2E:** Single-entry directory iteration with explicit EOF, caller-owned
+  256-byte name storage, file/directory kind and 64-bit size; stat, mkdir,
+  nonrecursive remove and same-volume rename. No directory listing arrays,
+  hidden caches, timestamps invented by the wrapper, or automatic overwrite.
+- **2F:** Four shared file/directory slots in the storage registry, including
+  uncertain native handles. Nonzero 32-bit tokens are never reused during
+  one initialized manager lifetime; token exhaustion fails closed. Validate
+  handle kind, open mode and mounted/write policy before callbacks. No
+  per-client identity or dynamic capacity policy yet (2P–2Q).
+
+The manager passes canonical volume-relative paths unchanged. Maximum 255
+bytes, with slash separators only; empty root is permitted only for stat and
+directory open. Absolute paths, drive prefixes, traversal, dot/space suffix
+aliases, empty segments, alternate separators, control characters and FAT-style
+invalid ASCII characters are denied. Lead/trailing spaces in components are
+also refused. Non-ASCII bytes are passed through for provider encoding
+validation. Provider must confine paths to its volume and reject escaping
+aliases, including symlink-like semantics if ever supported. This wrapper
+does not claim to normalize Unicode, enforce a native filesystem's complete
+naming constraints or resolve paths on real media.
+
+A verified provider declares its optional immutable filesystem operation table
+alongside the existing mount operations. Mount-only providers still work.
+Filesystem providers must supply file read/open/close/seek, directory
+open/next/close and stat; writable providers additionally supply write,
+mkdir, remove and rename. Open mode flags must include read and/or write;
+create, truncate, append and exclusive require write, exclusive requires
+create, and truncate + append is rejected. Providers enforce flagged
+semantics (including open conflicts and rename without silent overwrite)
+or fail. The wrapper denies rename/remove while any handle is live on the
+volume, avoiding tracking filenames or unsafe mutation under active handles.
+
+Native open failure with a published object triggers a close attempt. A clean
+error without an object requires the provider to confirm no resources acquired.
+A reported success without an object or any failed close quarantines just that
+volume, retaining uncertain slots and native resources; no further access or
+unmount is allowed. Explicit unmount refuses while handles remain. Shutdown
+closes handles newest-first within each volume before reverse-order unmount;
+failed close skips native unmount and other access to that volume and retains
+its error for core dependency retention. Independent volumes still shut down.
+Multiple providers must own independent native resources for now. Media removal,
+filesystem corruption recovery and provider-specific runtime allocation remain
+later stages, not inferred from host tests.
+
+No new worker, mutex, task, allocation, native filesystem, mount at boot,
+partition change or PSRAM requirement. Combined storage registry capped at
+92 bytes on S3/P4 (52 additional bytes vs 2A–2C); native objects, provider
+descriptors and caller-provided directory entry/buffers are separate.
+The existing 21 native builds and partition layout checks remain; storage-only
+initial image/bin ceilings increase from +4 KiB to +8 KiB over the original
+minimal reference for the new API, retaining the +512 byte DIRAM ceiling and
+all other budgets. No actual filesystem provider is included.
 
 ## Verification
 
@@ -79,10 +138,12 @@ python tools/build.py --board generic-esp32p4 --mode generic-configurable --feat
 Two new native cases select only storage; the existing 19 native configurations
 remain untouched. Composition verification checks selected and excluded ELF
 symbols, and rejects all native filesystem/SD/wear-levelling components in this
-phase. New storage-only initial ceilings are the existing measured Stage 0
-minimal references plus 4 KiB binary/image and 512 bytes linked DIRAM; no
-existing ceilings change. Host tests exercise schema and selection on both
+phase. Storage-only ceilings described above retain the original Stage 0 reference;
+all non-storage ceilings are unchanged. Host tests exercise schema and selection on both
 targets, fake providers, callback re-entry, read-only selection, duplicate
 mounts, clean rollback, lost cleanup, independent volumes, reverse shutdown,
-safe boot and lifecycle dependency retention. Physical testing is pending;
+safe boot and lifecycle dependency retention. New filesystem fake-provider tests
+cover path/mode denial, file/directory operations, capacity and stale tokens,
+partial I/O, invalid provider outputs, clean and uncertain cleanup, and safe
+shutdown with handles. Physical testing is pending;
 fake providers must never be flashed as real hardware.

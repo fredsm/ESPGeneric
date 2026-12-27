@@ -1,11 +1,11 @@
-#include "eg_storage.h"
+#include "eg_storage_private.h"
 
 _Static_assert(EG_STORAGE_VOLUME_LIMIT == 2, "Stage 2 foundation volume limit");
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_storage_t) <= 40, "storage registry must remain compact");
+_Static_assert(sizeof(eg_storage_t) <= 92, "storage registry must remain compact");
 #endif
 
-static size_t find(const eg_storage_t *s, uint8_t id)
+size_t eg_storage_find(const eg_storage_t *s, uint8_t id)
 {
     if (s && s->initialized)
         for (size_t i = 0; i < s->count; ++i)
@@ -31,7 +31,7 @@ esp_err_t eg_storage_init(eg_storage_t *s, const eg_storage_provider_t *p,
         if (d->id == EG_STORAGE_NO_VOLUME || d->kind < EG_STORAGE_FLASH ||
             d->kind > EG_STORAGE_SDMMC || !(d->capabilities & EG_STORAGE_READ) ||
             (d->capabilities & ~(EG_STORAGE_READ | EG_STORAGE_WRITE | EG_STORAGE_REMOVABLE)) ||
-            !d->ops || !d->ops->mount || !d->ops->unmount)
+            !d->ops || !d->ops->mount || !d->ops->unmount || !eg_fs_provider_valid(d))
             return ESP_ERR_INVALID_ARG;
         for (size_t j = 0; j < i; ++j)
             if (p[j].id == d->id) return ESP_ERR_INVALID_ARG;
@@ -44,7 +44,7 @@ esp_err_t eg_storage_init(eg_storage_t *s, const eg_storage_provider_t *p,
 
 const eg_volume_status_t *eg_storage_status(const eg_storage_t *s, uint8_t id)
 {
-    const size_t i = find(s, id);
+    const size_t i = eg_storage_find(s, id);
     return i < EG_STORAGE_VOLUME_LIMIT ? &s->volumes[i] : NULL;
 }
 
@@ -66,7 +66,7 @@ esp_err_t eg_storage_mount(eg_storage_t *s, uint8_t id, bool writable)
 {
     if (!s) return ESP_ERR_INVALID_ARG;
     if (!s->running || s->busy) return ESP_ERR_INVALID_STATE;
-    const size_t i = find(s, id);
+    const size_t i = eg_storage_find(s, id);
     if (i == EG_STORAGE_VOLUME_LIMIT) return ESP_ERR_NOT_FOUND;
     eg_volume_status_t *v = &s->volumes[i];
     const eg_storage_provider_t *p = &s->providers[i];
@@ -89,29 +89,42 @@ esp_err_t eg_storage_mount(eg_storage_t *s, uint8_t id, bool writable)
 
 /* Drop the ready indication BEFORE invoking a potentially failing unmount.
  * Keep other successful volumes ready. Order contains only mounted volumes. */
-static esp_err_t unmount_slot(eg_storage_t *s, size_t i)
+static bool remove_mounted(eg_storage_t *s, size_t i)
 {
     for (size_t n = 0; n < s->mounted; ++n) {
         if (s->order[n] != i) continue;
         for (size_t j = n + 1; j < s->mounted; ++j) s->order[j - 1] = s->order[j];
         --s->mounted;
         publish_ready(s);
-        s->volumes[i].error = cleanup(s, i);
-        return s->volumes[i].error;
+        return true;
     }
-    return ESP_ERR_INVALID_STATE;
+    return false;
+}
+
+void eg_storage_quarantine(eg_storage_t *s, size_t i, esp_err_t error, esp_err_t cleanup_error)
+{
+    (void)remove_mounted(s, i);
+    s->volumes[i] = (eg_volume_status_t){.error=error, .cleanup_error=cleanup_error,
+                                          .state=EG_VOLUME_QUARANTINED};
+}
+
+static esp_err_t unmount_slot(eg_storage_t *s, size_t i)
+{
+    if (!remove_mounted(s, i)) return ESP_ERR_INVALID_STATE;
+    s->volumes[i].error = cleanup(s, i);
+    return s->volumes[i].error;
 }
 
 esp_err_t eg_storage_unmount(eg_storage_t *s, uint8_t id)
 {
     if (!s) return ESP_ERR_INVALID_ARG;
     if (!s->running || s->busy) return ESP_ERR_INVALID_STATE;
-    const size_t i = find(s, id);
+    const size_t i = eg_storage_find(s, id);
     if (i == EG_STORAGE_VOLUME_LIMIT) return ESP_ERR_NOT_FOUND;
     eg_volume_status_t *v = &s->volumes[i];
     if (v->state == EG_VOLUME_UNMOUNTED) return ESP_OK;
     if (v->state == EG_VOLUME_QUARANTINED) return v->cleanup_error;
-    if (v->state != EG_VOLUME_MOUNTED) return ESP_ERR_INVALID_STATE;
+    if (v->state != EG_VOLUME_MOUNTED || eg_fs_has_handles(s, i)) return ESP_ERR_INVALID_STATE;
     s->busy = true;
     const esp_err_t err = unmount_slot(s, i);
     s->busy = false;
@@ -124,7 +137,12 @@ esp_err_t eg_storage_shutdown(eg_storage_t *s)
     if (!s->initialized || s->busy) return ESP_ERR_INVALID_STATE;
     s->busy = true;
     s->running = false;
-    while (s->mounted) (void)unmount_slot(s, s->order[s->mounted - 1]);
+    while (s->mounted) {
+        const size_t i = s->order[s->mounted - 1];
+        /* Failed close quarantines/removes the volume instead of unmounting
+         * underneath an uncertain native object. Other volumes still stop. */
+        if (eg_fs_close_volume(s, i) == ESP_OK) (void)unmount_slot(s, i);
+    }
     /* Retain the original cleanup error, including earlier failed mounts. */
     esp_err_t err = ESP_OK;
     for (size_t i = 0; i < s->count; ++i)

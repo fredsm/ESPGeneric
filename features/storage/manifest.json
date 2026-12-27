@@ -19,6 +19,17 @@
     "eg_storage_status",
     "eg_storage_mount",
     "eg_storage_unmount",
-    "eg_storage_shutdown"
+    "eg_storage_shutdown",
+    "eg_fs_open",
+    "eg_fs_close",
+    "eg_fs_read",
+    "eg_fs_write",
+    "eg_fs_seek",
+    "eg_fs_dir_open",
+    "eg_fs_dir_next",
+    "eg_fs_stat",
+    "eg_fs_mkdir",
+    "eg_fs_remove",
+    "eg_fs_rename"
   ]
 }

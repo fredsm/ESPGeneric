@@ -30,6 +30,12 @@ class StorageTests(unittest.TestCase):
                                   (out / "eg_features_generated.h").read_text())
 
     def test_storage_runtime(self):
+        self._run_runtime("storage_runtime_test.c")
+
+    def test_filesystem_runtime(self):
+        self._run_runtime("filesystem_runtime_test.c")
+
+    def _run_runtime(self, source):
         cc = shutil.which(os.environ.get("CC", "cc"))
         if not cc:
             if os.environ.get("CI"):
@@ -41,11 +47,12 @@ class StorageTests(unittest.TestCase):
             exe = Path(tmp) / ("storage.exe" if os.name == "nt" else "storage")
             includes = [components / name / "include" for name in (*names, "eg_platform")]
             sources = [components / name / (name + ".c") for name in names]
+            sources.append(components / "eg_storage" / "eg_fs.c")
             subprocess.run([
                 cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                 "-I", str(ROOT / "tests/stubs"),
                 *[arg for path in includes for arg in ("-I", str(path))],
-                *map(str, sources), str(ROOT / "tests/storage_runtime_test.c"),
+                *map(str, sources), str(ROOT / "tests" / source),
                 "-o", str(exe),
             ], check=True)
             subprocess.run([str(exe)], check=True)

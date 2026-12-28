@@ -183,6 +183,57 @@ authoritative. No automatic hardware discovery or activation.
   delta threshold, clipping, wrong kind/time, readback, standby, late
   completion, cleanup quarantine and invalid vector shape/range.
 
+## 7M-7O - Electrical monitoring and expansion
+
+- 7M: optional `sensor-ina219` at 0x40-0x4f. Explicit board
+  `shunt_milliohms` (integer 1-1000) is mandatory; resistor sizing and
+  hardware limits remain a board responsibility. Triggered single-shot
+  shunt and bus conversion, 25 ms cooperative deadline, signed current
+  (mA), bus voltage (mV) and signed bus power (mW). Readiness, overflow,
+  config, range and late-result checks; no calibration-register writes
+  or battery-manager replacement. Each scalar request is a fresh
+  conversion. Return to checked power-down on completion or close.
+- 7N: optional `gpio-mcp23017` at 0x20-0x27. The verified board provides
+  explicit 16-bit `input_mask`, `output_mask` and `initial_mask`;
+  direction masks must be disjoint, nonempty together, and initial high
+  bits must belong to outputs. Require a dedicated expander in known
+  reset BANK=0 sequential register mode, all pins input, no inversion,
+  pull-ups or interrupts. No writes on open. Local pins 0-15 are NOT
+  native GPIO IDs; individual task-owned leases authorize reads/writes.
+  Preload board-approved latch level before enabling an output, preserve
+  other pin bits and check readback; release/close returns outputs to
+  high impedance. External bias must establish any required inactive
+  state. No automatic reset, pin scan, interrupts or output restoration.
+- 7O: optional `onewire-native` standard-speed transport plus
+  `sensor-ds18b20` temperature provider. Use a dedicated, verified
+  output-capable GPIO with direction=output, initial=1, pull=none and
+  active_low=false (implemented only as open drain, never push-pull).
+  External pull-up to appropriate GPIO voltage and a separately powered
+  single DS18B20 are required; no parasite power, strong pull-up,
+  multidrop search, overdrive or automatic enumeration. Check ROM
+  family/CRC and external power on open, use addressed conversion,
+  observe busy and ready, then validate scratchpad CRC and signed
+  temperature in millidegrees C. Deadline 800 ms, expiry 1 s. Bounded
+  software slots, short critical sections under 80 us nominal; no
+  RMT allocation or background polling. Hardware waveform, clock
+  scaling compatibility and electrical qualification remain pending.
+- INA219 and MCP23017 borrow the existing opened I2C bus; DS18B20 owns
+  only its dedicated GPIO. No persistent settings, global sample cache,
+  application heap, task, queue, PSRAM, display or network dependency.
+  Caller-owned 32-bit context limits: INA219 96, MCP23017 120, raw
+  1-Wire 72 and DS18B20 104 bytes (includes its raw transport).
+  Board record size and existing manager layout are unchanged. Failed
+  cleanup retains uncertain hardware ownership. Conservative automatic
+  sleep exclusion remains until 7S-7U.
+- Two headless synthetic f4r0 CI jobs cover all eight environmental,
+  motion and electrical providers together. Limits use verified
+  environmental baseline (run 52384865917) plus 24 KiB image/bin and
+  2 KiB static DIRAM, including the 7J-7L group. Prior gates unchanged.
+  Host tests exercise both generated target boards, shared raw I2C,
+  signed measurements, invalid conversion status, pin authorization,
+  latch order, high-Z cleanup, simulated 1-Wire slots and CRC errors.
+  Fixtures are compile/test descriptions, never flashable boards.
+
 ## Remaining groups
 
 | Group | Scope |
@@ -191,7 +242,7 @@ authoritative. No automatic hardware discovery or activation.
 | 7D-7F | Complete: native ADC, PWM and pulse measurement |
 | 7G-7I | Complete: SHT31, BME280 and BH1750 environmental sensors |
 | 7J-7L | Complete: XYZ motion contract, LIS3DH and MPU6050 |
-| 7M-7O | Electrical monitoring and expansion |
+| 7M-7O | Complete: INA219, MCP23017 and native 1-Wire/DS18B20 |
 | 7P-7R | External RTC and GNSS |
 | 7S-7U | Power coordination, diagnostics and reference tools |
 | 7V-7X | Validation and closure |

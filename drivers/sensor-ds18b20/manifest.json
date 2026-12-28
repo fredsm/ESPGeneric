@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "sensor-ds18b20",
+  "kind": "driver",
+  "component": "eg_ds18b20",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "peripheral-manager",
+    "onewire-native"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "gpio"
+  ],
+  "link_symbols": [
+    "eg_ds18b20_open",
+    "eg_ds18b20_read",
+    "eg_ds18b20_close"
+  ]
+}

@@ -56,7 +56,10 @@ typedef struct {
     bool peripheral; /* explicit Stage 7 catalog membership; no activation */
     union {
         struct { uint8_t pin, output, initial, pull, active_low, native_slot; uint16_t native_setting; } gpio;
-        struct { uint8_t address; } i2c;
+        struct { uint8_t address; union {
+            uint16_t shunt_milliohms;
+            struct { uint16_t inputs, outputs, initial; } expander;
+        }; } i2c;
         struct { uint32_t clock_hz; uint8_t cs, mode, cs_active_high; } spi;
     } config;
 } eg_board_device_t;

@@ -477,6 +477,26 @@
                 "type": "integer",
                 "minimum": 8,
                 "maximum": 119
+              },
+              "shunt_milliohms": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "input_mask": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "output_mask": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "initial_mask": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
               }
             }
           },

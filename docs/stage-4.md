@@ -383,6 +383,62 @@ Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-i
   independent holds/peer guards, early wake, rejected entry, retained cleanup,
   and disabled backend/PSRAM on both targets.
 
+## 4S-4U: Power diagnostics, wake reporting and persistent preference
+
+- **4S:** Optional `eg_power_diagnostics` combines the existing policy
+  snapshot, authoritative light/deep blocker masks, automatic-only flags
+  (idle age, pending events, deadline proximity), and the candidate timer.
+  This shares the automatic timing calculation with idle entry; no query
+  changes policy, resets idle age, samples a battery or starts hardware.
+  A snapshot is not an admission reservation. Optional console `power`
+  prints configured frequency bounds, effective profile, owner masks, sleep
+  blockers and wake information; no command can force sleep.
+- **4T:** Retain one boot-local sleep result (mode, automatic/explicit,
+  elapsed uptime, primary wake reason/GPIO, separate entry/cleanup errors)
+  and two saturating 16-bit counters of admitted transactions which returned
+  and successful light-sleep resumes. Refused admission does not overwrite
+  history. An admitted timer setup failure counts; a cleanup failure after
+  successful sleep counts as resumed while exposing pending cleanup separately.
+  Deep-sleep success never returns; its next boot is captured by the existing
+  independent boot wake snapshot. No log ring, timer, instrumentation,
+  periodic update or NVS write; counters reset on boot. Context <=88 B
+  on 32-bit targets (previous <=56 B). Nothing grows in non-power builds.
+- **4U:** Existing eight-byte config blob, same key/partition and NVS
+  transaction. Schema 1 loads unchanged with OFF; schema 2 stores the
+  boolean in the first reserved byte. Explicit saves encode schema 1 when
+  OFF (downgrade-compatible) and schema 2 when ON. Unknown/corrupt
+  versions or failed I/O retain read-only safe-boot behavior; older firmware
+  refuses schema 2. No migration write at load, no wire-size/partition expansion,
+  no performance preference. Non-power compositions preserve the flag but
+  ignore it. Power+console exposes staged `config powersaving on/off`,
+  existing save/discard, and read-only diagnostics; like other core settings,
+  save applies on next boot. Safe boot never starts power. The console and
+  PSRAM raw-sleep exclusions remain unchanged; the console can provision a
+  flag for a compatible non-console firmware, preserving the NVS partition.
+- **Runtime binding:** On a successful normal boot with Power Saving ON,
+  a known coordinated non-console/no-PSRAM composition can reuse the existing
+  main task as a temporary idle owner. It drains pending core events, checks
+  all guards, and uses a blocking FreeRTOS task delay for the five-second
+  idle threshold (not a new timer object or task). Before idle entry it
+  supplies the existing SDK ESP Timer's earliest alarm to the guarded
+  idle step; the current boot-only firmware has no scheduled application
+  work. A close deadline skips sleep; a persistent inhibitor or transaction
+  error terminates the loop, without implicit cleanup or busy retries.
+  OFF, safe/degraded boot and unavailable backends retain prior return
+  behavior. When an application dispatcher is introduced it must replace
+  this boot-only loop and supply ALL work deadlines and inhibitors, including
+  RTOS/SDK work not covered by ESP Timer. No automatic deep sleep or GPIO
+  wake, and no automatic driver/radio/storage start. Physical sleep and
+  wake timing remain unqualified; the owner stack is retained only in the
+  opt-in eligible idle runtime (no new stack allocation).
+- CI adds a power+console case on both targets to verify command inclusion,
+  backend exclusion and memory gates; provisional ceilings use the measured
+  run 49 standalone power baseline plus 24 KiB image/bin and 8 KiB DIRAM
+  for console and diagnostic integration. Other ceilings are unchanged.
+  Tests cover legacy/default/new records, explicit save, failed commit,
+  malformed flags, safe mode, non-power console isolation, diagnostic
+  semantics, saturated counters and boot-only idle gate.
+
 ## Remaining implementation plan
 
 | Group | Scope |
@@ -391,8 +447,8 @@ Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-i
 | 4G-4I | Complete: explicit guarded light/deep sleep, bounded timer/verified RTC GPIO and resume results |
 | 4J-4L | Complete: connection, storage and resource sleep admission; no forced eviction |
 | 4M-4O | Complete: optional board-declared battery/source monitoring, calibrated ADC/provider, unknown states and voltage thresholds |
-| 4P-4R | Complete: cooperative idle admission, bounded deadline-aware automatic light-sleep service; owner dispatcher binding pending |
-| 4S-4U | Power diagnostics, inhibitors and wake reporting, explicit setting persistence/UI |
+| 4P-4R | Complete: cooperative idle admission, bounded deadline-aware automatic light-sleep service |
+| 4S-4U | Complete: compact diagnostics, boot/last wake, persisted ON/OFF preference and boot-only idle runtime |
 | 4V-4X | Lifecycle, coexistence, measured budgets and physical qualification/closure |
 
 Physical validation must prove driver

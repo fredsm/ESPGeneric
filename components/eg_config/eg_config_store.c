@@ -42,7 +42,8 @@ eg_config_save_result_t eg_config_save(eg_config_state_t *state, eg_config_t val
     uint8_t wire[EG_CONFIG_WIRE_SIZE];
     if (!eg_config_encode(value, wire)) return EG_SAVE_INVALID;
     if (!eg_config_writable(state)) return EG_SAVE_BLOCKED;
-    if (state->value.safe_boot == value.safe_boot && state->value.boot_report == value.boot_report)
+    if (state->value.safe_boot == value.safe_boot && state->value.boot_report == value.boot_report &&
+        state->value.power_saving == value.power_saving)
         return EG_SAVE_UNCHANGED;
 
     esp_err_t error = nvs_flash_init_partition(PARTITION);

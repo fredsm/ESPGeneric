@@ -72,8 +72,32 @@ typedef struct {
     bool power_saving, running, clock_valid, policy_allows_light_sleep;
 } eg_power_status_t;
 
+/* Boot-local, saturating counts of admitted transactions which returned.
+ * Refused admission is visible in blockers, not counted as a native attempt.
+ * Successful deep sleep resets the boot; boot wake remains separate. */
+typedef struct {
+    eg_power_sleep_result_t last;
+    uint16_t attempts, resumes;
+    uint8_t last_mode;
+    bool last_automatic;
+} eg_power_sleep_stats_t;
+
+enum {
+    EG_POWER_IDLE_BLOCK_ACTIVITY = 1u,
+    EG_POWER_IDLE_BLOCK_EVENTS = 2u,
+    EG_POWER_IDLE_BLOCK_DEADLINE = 4u
+};
+typedef struct {
+    eg_power_status_t status;
+    eg_power_sleep_stats_t sleep;
+    uint64_t idle_timer_us; /* candidate, not a reservation */
+    uint16_t light_blockers, deep_blockers;
+    uint8_t idle_blockers; /* additional automatic-only conditions */
+} eg_power_diag_t;
+
 typedef struct {
     uint64_t last_activity_us;
+    eg_power_sleep_stats_t stats;
     eg_capabilities_t *capabilities;
     eg_event_bus_t *events;
     uint16_t performance_owners, no_sleep_owners;
@@ -113,6 +137,11 @@ esp_err_t eg_power_sleep_bind(eg_power_t *manager, eg_resources_t *resources, un
  * Pure owner-task callback: no native resource operations, mutation, reentry or waiting. */
 esp_err_t eg_power_sleep_set_guard(eg_power_t *manager, eg_power_sleep_guard_t guard);
 uint16_t eg_power_sleep_blockers(const eg_power_t *manager, eg_power_sleep_mode_t mode);
+/* Read-only boot-local snapshot. Pass the next absolute deadline, or
+ * EG_POWER_NO_DEADLINE. Zero blockers and a nonzero candidate timer indicate
+ * current eligibility only; SDK acceptance and actual wake are not promised. */
+esp_err_t eg_power_diagnostics(const eg_power_t *manager, uint64_t earliest_due_us,
+                               eg_power_diag_t *out);
 /* Explicit owner-task operation: light requires Power Saving ON, deep requires
  * deliberate invocation and never returns on success. Both refuse any holds,
  * uncoordinated compositions, claimed resources or invalid clock. This service
@@ -137,6 +166,13 @@ esp_err_t eg_power_sleep(eg_power_t *manager, const eg_power_sleep_request_t *re
  * NO_SLEEP or keep its manager nonquiescent; unknown work is not idle. */
 esp_err_t eg_power_idle_step(eg_power_t *manager, uint64_t earliest_due_us,
                             eg_power_idle_result_t *result);
+/* Current boot-only runtime: the existing main task has no application
+ * dispatcher yet. Run only after normal boot and only for a supported,
+ * quiescent composition with the persisted switch ON. Blocks using the
+ * existing task delay between idle boundaries; returns on inhibition or
+ * transaction error. No new task/timer, no console/PSRAM entry. Future
+ * dispatchers replace this loop with their own deadline-aware idle_step. */
+esp_err_t eg_power_run_idle(eg_power_t *manager);
 /* Retry retained wake configuration/pin cleanup after an unexpected failure.
  * Further sleep and shutdown are denied while cleanup remains pending. */
 esp_err_t eg_power_sleep_cleanup(eg_power_t *manager);

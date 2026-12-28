@@ -6,10 +6,10 @@
 extern "C" {
 #endif
 
-#define EG_CONFIG_SCHEMA 1
+#define EG_CONFIG_SCHEMA 2
 #define EG_CONFIG_WIRE_SIZE 8
 
-typedef struct { uint8_t safe_boot, boot_report; } eg_config_t;
+typedef struct { uint8_t safe_boot, boot_report, power_saving; } eg_config_t;
 typedef enum {
     EG_CONFIG_DEFAULTS, EG_CONFIG_LOADED, EG_CONFIG_INVALID,
     EG_CONFIG_UNSUPPORTED, EG_CONFIG_UNAVAILABLE

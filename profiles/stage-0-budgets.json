@@ -1230,6 +1230,42 @@
       },
       "reference_commit": "f8aab42ad3ad81b15fa97a3c3948cc0fd9bee15e",
       "reference_run": 52205281620
+    },
+    "esp32s3/power-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "power",
+        "serial-console"
+      ],
+      "baseline": {
+        "bin": 186304,
+        "diram": 56187,
+        "image": 186179
+      },
+      "limit": {
+        "bin": 210880,
+        "diram": 64379,
+        "image": 210755
+      }
+    },
+    "esp32p4/power-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "power",
+        "serial-console"
+      ],
+      "baseline": {
+        "bin": 201808,
+        "diram": 77388,
+        "image": 201472
+      },
+      "limit": {
+        "bin": 226384,
+        "diram": 85580,
+        "image": 226048
+      }
     }
   },
   "stage2_storage_reference": {

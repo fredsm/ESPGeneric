@@ -8,6 +8,9 @@
 
 #if EG_POWER_EXPLICIT_SLEEP && !CONFIG_SPIRAM
 #define SLEEP_ENTRY_COMPILED 1
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #else
 #define SLEEP_ENTRY_COMPILED 0
 #endif
@@ -133,8 +136,8 @@ esp_err_t eg_power_sleep_cleanup(eg_power_t *m)
 #endif
 }
 
-esp_err_t eg_power_sleep(eg_power_t *m, const eg_power_sleep_request_t *req,
-                         eg_power_sleep_result_t *out)
+static esp_err_t sleep_transaction(eg_power_t *m, const eg_power_sleep_request_t *req,
+                                   eg_power_sleep_result_t *out, bool automatic)
 {
     if (!out) return ESP_ERR_INVALID_ARG;
     *out=(eg_power_sleep_result_t){.wake_gpio=EG_POWER_WAKE_NO_GPIO};
@@ -193,15 +196,67 @@ esp_err_t eg_power_sleep(eg_power_t *m, const eg_power_sleep_request_t *req,
     out->entry_error=err;
     out->cleanup_error=eg_power_sleep_cleanup(m);
     if (attempted) (void)eg_power_activity(m);
+    m->stats.last=*out;
+    m->stats.last_mode=req->mode;
+    m->stats.last_automatic=automatic;
+    if (m->stats.attempts<UINT16_MAX) ++m->stats.attempts;
+    if (out->resumed && m->stats.resumes<UINT16_MAX) ++m->stats.resumes;
     return err!=ESP_OK ? err : out->cleanup_error;
 #else
-    (void)m;
+    (void)m; (void)automatic;
     return out->entry_error=ESP_ERR_INVALID_STATE;
 #endif
 }
 
-/* The owner calls this at a genuine idle boundary. No timer object, extra
- * context, task, wake-source registration or deadline ownership is required. */
+esp_err_t eg_power_sleep(eg_power_t *m, const eg_power_sleep_request_t *req,
+                         eg_power_sleep_result_t *out)
+{
+    return sleep_transaction(m,req,out,false);
+}
+
+/* Shared automatic admission calculation, also used by diagnostics. Never
+ * add an extra peer operation, event, or wake source merely to inspect it. */
+static uint64_t idle_window(const eg_power_t *m, const eg_power_status_t *s,
+                            uint64_t due, uint8_t *blocked)
+{
+    uint8_t flags=0;
+    if (!s->clock_valid || s->idle_us<EG_POWER_IDLE_AFTER_US)
+        flags|=EG_POWER_IDLE_BLOCK_ACTIVITY;
+    if (m->events && (m->events->count || m->events->dispatching))
+        flags|=EG_POWER_IDLE_BLOCK_EVENTS;
+    uint64_t duration=EG_POWER_IDLE_MAX_SLEEP_US;
+    const uint64_t now=eg_system_uptime_us();
+    if (now<s->last_activity_us+s->idle_us)
+        flags|=EG_POWER_IDLE_BLOCK_ACTIVITY;
+    if (due!=EG_POWER_NO_DEADLINE) {
+        if (due<=now || due-now<EG_POWER_SLEEP_MIN_US+EG_POWER_IDLE_WAKE_MARGIN_US)
+            flags|=EG_POWER_IDLE_BLOCK_DEADLINE;
+        else {
+            const uint64_t window=due-now-EG_POWER_IDLE_WAKE_MARGIN_US;
+            if (window<duration) duration=window;
+        }
+    }
+    *blocked=flags;
+    return flags ? 0 : duration;
+}
+
+esp_err_t eg_power_diagnostics(const eg_power_t *m, uint64_t due, eg_power_diag_t *out)
+{
+    if (!out) return ESP_ERR_INVALID_ARG;
+    *out=(eg_power_diag_t){0};
+    esp_err_t err=eg_power_status(m,&out->status);
+    if (err!=ESP_OK) return err;
+    out->sleep=m->stats;
+    if (!out->sleep.attempts) out->sleep.last.wake_gpio=EG_POWER_WAKE_NO_GPIO;
+    out->light_blockers=eg_power_sleep_blockers(m,EG_POWER_LIGHT_SLEEP);
+    out->deep_blockers=eg_power_sleep_blockers(m,EG_POWER_DEEP_SLEEP);
+    uint64_t window=idle_window(m,&out->status,due,&out->idle_blockers);
+    if (!out->light_blockers && out->status.policy_allows_light_sleep)
+        out->idle_timer_us=window;
+    return ESP_OK;
+}
+
+/* The owner calls this at a genuine idle boundary. */
 esp_err_t eg_power_idle_step(eg_power_t *m, uint64_t due, eg_power_idle_result_t *out)
 {
     if (!out) return ESP_ERR_INVALID_ARG;
@@ -210,29 +265,49 @@ esp_err_t eg_power_idle_step(eg_power_t *m, uint64_t due, eg_power_idle_result_t
 #if SLEEP_ENTRY_COMPILED
     eg_power_status_t s;
     if (eg_power_status(m,&s)!=ESP_OK || !s.policy_allows_light_sleep ||
-        s.idle_us<EG_POWER_IDLE_AFTER_US || (m->events && m->events->count) ||
         eg_power_sleep_blockers(m,EG_POWER_LIGHT_SLEEP)) return ESP_OK;
-
-    /* Take a fresh timestamp after the guard; subtract before arithmetic
-     * to avoid overflowing even with deadlines near UINT64_MAX. */
-    const uint64_t now=eg_system_uptime_us();
-    if (now<s.last_activity_us+s.idle_us) return ESP_OK;
-    uint64_t duration=EG_POWER_IDLE_MAX_SLEEP_US;
-    if (due!=EG_POWER_NO_DEADLINE) {
-        if (due<=now || due-now<EG_POWER_SLEEP_MIN_US+EG_POWER_IDLE_WAKE_MARGIN_US)
-            return ESP_OK;
-        const uint64_t window=due-now-EG_POWER_IDLE_WAKE_MARGIN_US;
-        if (window<duration) duration=window;
-    }
+    uint8_t blocked;
+    const uint64_t duration=idle_window(m,&s,due,&blocked);
+    if (!duration) return ESP_OK;
     const eg_power_sleep_request_t request={.mode=EG_POWER_LIGHT_SLEEP,.timer_us=duration};
     out->timer_us=duration;
-    const esp_err_t err=eg_power_sleep(m,&request,&out->sleep);
-    /* Includes failures before native entry, e.g. timer setup rejection.
-     * Prevent immediate retries; retained cleanup still inhibits entry. */
+    const esp_err_t err=sleep_transaction(m,&request,&out->sleep,true);
     (void)eg_power_activity(m);
     return err;
 #else
     (void)due;
+    return ESP_OK;
+#endif
+}
+
+
+/* Current firmware has no tool dispatcher or async application scheduling.
+ * Reuse the existing boot task ONLY when the user enabled Power Saving.
+ * Never retain a task to poll permanent inhibitors or retry a failed entry. */
+esp_err_t eg_power_run_idle(eg_power_t *m)
+{
+#if SLEEP_ENTRY_COMPILED
+    if (!owner_task_ready(m)) return ESP_ERR_INVALID_STATE;
+    if (!m->power_saving || !m->sleep_guard || eg_power_sleep_blockers(m,EG_POWER_LIGHT_SLEEP)) return ESP_OK;
+    (void)eg_power_activity(m); /* startup work just completed */
+    for (;;) {
+        if (m->events && m->events->count) {
+            (void)eg_events_dispatch(m->events,EG_EVENT_CAPACITY);
+            (void)eg_power_activity(m);
+            if (m->events->count) return ESP_OK;
+        }
+        if (eg_power_sleep_blockers(m,EG_POWER_LIGHT_SLEEP)) return ESP_OK;
+        /* No periodic timer object: the owner task blocks on the existing
+         * RTOS tick. A close SDK timer keeps us awake for this interval. */
+        vTaskDelay(pdMS_TO_TICKS(EG_POWER_IDLE_AFTER_US/1000)+1);
+        const int64_t alarm=esp_timer_get_next_alarm();
+        const uint64_t due=alarm>0 ? (uint64_t)alarm : 0;
+        eg_power_idle_result_t out;
+        esp_err_t err=eg_power_idle_step(m,due,&out);
+        if (err!=ESP_OK) return err;
+    }
+#else
+    (void)m;
     return ESP_OK;
 #endif
 }

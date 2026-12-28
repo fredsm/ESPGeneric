@@ -3,7 +3,7 @@ idf_build_get_property(eg_build_dir BUILD_DIR)
 include("${eg_build_dir}/generated/composition/selection.cmake")
 idf_component_register(SRCS "eg_power.c" "eg_power_sleep.c" INCLUDE_DIRS "include"
     REQUIRES eg_capabilities eg_events eg_resources esp_common
-    PRIV_REQUIRES eg_system eg_board esp_pm esp_hw_support esp_driver_gpio)
+    PRIV_REQUIRES eg_system eg_board esp_pm esp_hw_support esp_driver_gpio esp_timer freertos)
 if(EG_POWER_COORDINATED_SLEEP)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE EG_POWER_EXPLICIT_SLEEP=1)
 endif()
@@ -21,4 +21,6 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u eg_power_sleep_blockers"
     "-u eg_power_sleep"
     "-u eg_power_sleep_cleanup"
-    "-u eg_power_idle_step")
+    "-u eg_power_idle_step"
+    "-u eg_power_diagnostics"
+    "-u eg_power_run_idle")

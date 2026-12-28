@@ -368,6 +368,7 @@ static int32_t power_init(void)
     if (err!=ESP_OK) return err;
     err=eg_power_sleep_bind(&power,&resources,M_POWER);
     if (err==ESP_OK) err=eg_power_sleep_set_guard(&power,power_sleep_guard);
+    if (err==ESP_OK) err=eg_power_set_saving(&power,config.value.power_saving!=0);
     if (err!=ESP_OK) (void)eg_power_shutdown(&power);
     return err;
 }
@@ -485,6 +486,31 @@ static void console_connections(void)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_POWER
+static void console_power(void)
+{
+    eg_power_diag_t d;
+    if (eg_power_diagnostics(&power,EG_POWER_NO_DEADLINE,&d)!=ESP_OK) {
+        puts("Power not initialized");
+        return;
+    }
+    printf("profile=%u saving=%u native=%u freq=%u..%uMHz idle_us=%" PRIu64
+           " owners=0x%x/0x%x light=0x%x deep=0x%x idle=0x%x\n",
+           (unsigned)d.status.profile,(unsigned)d.status.power_saving,
+           (unsigned)d.status.native_ready,(unsigned)d.status.min_freq_mhz,
+           (unsigned)d.status.max_freq_mhz,d.status.idle_us,
+           (unsigned)d.status.performance_owners,(unsigned)d.status.no_sleep_owners,
+           (unsigned)d.light_blockers,(unsigned)d.deep_blockers,(unsigned)d.idle_blockers);
+    printf("boot_wake=%u/%u attempts=%u resumes=%u last_mode=%u auto=%u wake=%u/%u"
+           " elapsed_us=%" PRIu64 " entry=%" PRId32 " cleanup=%" PRId32 "\n",
+           (unsigned)d.status.boot_wake_reason,(unsigned)d.status.boot_wake_gpio,
+           (unsigned)d.sleep.attempts,(unsigned)d.sleep.resumes,
+           (unsigned)d.sleep.last_mode,(unsigned)d.sleep.last_automatic,
+           (unsigned)d.sleep.last.wake_reason,(unsigned)d.sleep.last.wake_gpio,
+           d.sleep.last.elapsed_us,(int32_t)d.sleep.last.entry_error,(int32_t)d.sleep.last.cleanup_error);
+}
+#endif
+
 static void console_config(const eg_config_t *pending)
 {
     printf("schema=%u status=%u nvs_error=%" PRId32 " writable=%s\n",
@@ -493,6 +519,10 @@ static void console_config(const eg_config_t *pending)
     printf("loaded: boot=%s report=%s; staged: boot=%s report=%s\n",
            config.value.safe_boot ? "safe" : "normal", config.value.boot_report ? "on" : "off",
            pending->safe_boot ? "safe" : "normal", pending->boot_report ? "on" : "off");
+#ifdef EG_BUILD_HAS_POWER
+    printf("power saving: loaded=%s staged=%s (applies on reboot)\n",
+           config.value.power_saving ? "on" : "off",pending->power_saving ? "on" : "off");
+#endif
 }
 
 static void console_command(eg_console_command_t command, void *context)
@@ -516,6 +546,9 @@ static void console_command(eg_console_command_t command, void *context)
 #endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
         puts("connections (read-only status)");
+#endif
+#ifdef EG_BUILD_HAS_POWER
+        puts("power (read-only status) | config powersaving on | config powersaving off");
 #endif
         break;
     case EG_CONSOLE_STATUS:
@@ -551,6 +584,20 @@ static void console_command(eg_console_command_t command, void *context)
     case EG_CONSOLE_CONNECTIONS:
 #ifdef EG_BUILD_HAS_CONNECTIVITY
         console_connections();
+#endif
+        break;
+    case EG_CONSOLE_POWER:
+#ifdef EG_BUILD_HAS_POWER
+        console_power();
+#endif
+        break;
+    case EG_CONSOLE_POWER_SAVING_ON:
+    case EG_CONSOLE_POWER_SAVING_OFF:
+#ifdef EG_BUILD_HAS_POWER
+        if (!eg_config_writable(&config)) { puts("Settings read-only"); break; }
+        pending->power_saving = command == EG_CONSOLE_POWER_SAVING_ON;
+        puts("Staged only; config save applies on next boot");
+        console_config(pending);
 #endif
         break;
     case EG_CONSOLE_CONFIG_SHOW: console_config(pending); break;
@@ -612,5 +659,11 @@ void app_main(void)
     eg_config_t pending = config.value;
     const int32_t error = eg_console_run(console_command, &pending);
     if (error) ESP_LOGE(TAG, "Console unavailable: %" PRId32, error);
+#elif defined(EG_BUILD_HAS_POWER)
+    if (mode == EG_BOOT_NORMAL && config.value.power_saving &&
+        lifecycle.states[M_POWER] == EG_MANAGER_ACTIVE) {
+        const esp_err_t error=eg_power_run_idle(&power);
+        if (error!=ESP_OK) ESP_LOGW(TAG,"Power idle stopped: %" PRId32,(int32_t)error);
+    }
 #endif
 }

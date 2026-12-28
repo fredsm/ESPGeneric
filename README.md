@@ -92,3 +92,5 @@ Stage 7G-7I adds optional SHT31, BME280 and BH1750 environmental sensors with fi
 Stage 7J-7L adds coherent XYZ motion observations, optional LIS3DH and MPU6050 native I2C providers, and bounded caller-driven motion-change reporting.
 
 Stage 7M-7O adds optional INA219 electrical monitoring, permission-scoped MCP23017 GPIO expansion and dedicated open-drain 1-Wire with DS18B20 temperature sensing.
+
+Stage 7P-7R adds optional DS3231 read-only UTC calendar access and bounded RX-only NMEA GNSS with explicit fresh position/time snapshots and session-based UART ownership.

@@ -1,0 +1,188 @@
+{
+  "schema_version": 2,
+  "id": "rtc-gnss-esp32s3",
+  "name": "Synthetic RTC GNSS and peripheral coexistence CI - do not flash",
+  "target": "esp32s3",
+  "routing_verified": true,
+  "native_radio": true,
+  "reserved_pins": [
+    19,
+    20,
+    43,
+    44
+  ],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f4r0",
+  "memory_variants": [
+    {
+      "id": "f4r0",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f8r0",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f4r2-quad",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 2,
+      "psram_mode": "quad"
+    },
+    {
+      "id": "f8r8-octal",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    },
+    {
+      "id": "f16r8-octal",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    }
+  ],
+  "assignable_pins": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "identity": {
+    "manufacturer": "Test only",
+    "model": "Peripheral catalog fixture",
+    "revision": "1"
+  },
+  "routing_reference": "Synthetic compile fixture, not a physical board",
+  "input_only_pins": [],
+  "interfaces": [
+    {
+      "id": "sensor-bus",
+      "kind": "i2c",
+      "instance": 0,
+      "pins": {
+        "sda": 7,
+        "scl": 8
+      },
+      "rate": 100000
+    },
+    {
+      "id": "gnss-uart",
+      "kind": "uart",
+      "instance": 1,
+      "pins": {
+        "tx": null,
+        "rx": 4
+      },
+      "rate": 9600
+    }
+  ],
+  "devices": [
+    {
+      "id": "lis3dh",
+      "kind": "i2c",
+      "driver": "sensor-lis3dh",
+      "interface": "sensor-bus",
+      "address": 24,
+      "peripheral": true
+    },
+    {
+      "id": "mpu6050",
+      "kind": "i2c",
+      "driver": "sensor-mpu6050",
+      "interface": "sensor-bus",
+      "address": 105,
+      "peripheral": true
+    },
+    {
+      "id": "sht31",
+      "kind": "i2c",
+      "driver": "sensor-sht31",
+      "interface": "sensor-bus",
+      "address": 68,
+      "peripheral": true
+    },
+    {
+      "id": "bme280",
+      "kind": "i2c",
+      "driver": "sensor-bme280",
+      "interface": "sensor-bus",
+      "address": 118,
+      "peripheral": true
+    },
+    {
+      "id": "bh1750",
+      "kind": "i2c",
+      "driver": "sensor-bh1750",
+      "interface": "sensor-bus",
+      "address": 35,
+      "peripheral": true
+    },
+    {
+      "id": "legacy",
+      "kind": "i2c",
+      "driver": "i2c",
+      "interface": "sensor-bus",
+      "address": 64
+    },
+    {
+      "id": "ina219",
+      "kind": "i2c",
+      "driver": "sensor-ina219",
+      "interface": "sensor-bus",
+      "address": 65,
+      "peripheral": true,
+      "shunt_milliohms": 100
+    },
+    {
+      "id": "mcp23017",
+      "kind": "i2c",
+      "driver": "gpio-mcp23017",
+      "interface": "sensor-bus",
+      "address": 32,
+      "peripheral": true,
+      "input_mask": 257,
+      "output_mask": 514,
+      "initial_mask": 512
+    },
+    {
+      "id": "ds18b20",
+      "kind": "gpio",
+      "driver": "sensor-ds18b20",
+      "pin": 3,
+      "direction": "output",
+      "initial": 1,
+      "pull": "none",
+      "active_low": false,
+      "peripheral": true
+    },
+    {
+      "id": "rtc",
+      "kind": "i2c",
+      "driver": "rtc-ds3231",
+      "interface": "sensor-bus",
+      "address": 104,
+      "peripheral": true
+    },
+    {
+      "id": "gnss",
+      "kind": "uart",
+      "driver": "gnss-nmea",
+      "interface": "gnss-uart",
+      "peripheral": true
+    }
+  ]
+}

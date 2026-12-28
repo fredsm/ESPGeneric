@@ -20,7 +20,7 @@ class CppRuntimeTests(unittest.TestCase):
         include_args = [arg for path in sorted(components.glob("*/include"))
                         for arg in ("-I", str(path))]
         include_args += ["-I", str(root / "tests/stubs")]
-        names = ("eg_events", "eg_lifecycle", "eg_resources", "eg_capabilities", "eg_config", "eg_console")
+        names = ("eg_events", "eg_lifecycle", "eg_resources", "eg_capabilities", "eg_config", "eg_console", "eg_power")
         with tempfile.TemporaryDirectory() as tmp:
             objects = []
             for name in names:

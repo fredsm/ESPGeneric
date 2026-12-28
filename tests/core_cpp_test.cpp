@@ -11,6 +11,8 @@
 #include "eg_console.h"
 #include "eg_diagnostics.h"
 #include "eg_diag_loopback.h"
+#include "eg_power.h"
+extern "C" uint64_t eg_system_uptime_us(void){return 0;}
 
 int main()
 {
@@ -26,7 +28,13 @@ int main()
     eg_resources_t resources{};
     eg_resources_init(&resources, nullptr);
     eg_capabilities_t caps{};
-    assert(eg_capabilities_init(&caps, EG_CAP_SPI, 0, 0));
+    assert(eg_capabilities_init(&caps, EG_CAP_SPI, 0, EG_CAP_POWER));
+    eg_power_t power{};
+    assert(!eg_power_init(&power,&caps,nullptr));
+    assert(!eg_power_set_saving(&power,true));
+    eg_power_status_t state{};
+    assert(!eg_power_status(&power,&state)&&state.profile==EG_POWER_SAVING);
+    assert(!eg_power_shutdown(&power));
     uint8_t wire[EG_CONFIG_WIRE_SIZE]{};
     assert(eg_config_encode(eg_config_defaults(), wire));
     eg_console_parser_t parser{};

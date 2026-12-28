@@ -184,6 +184,22 @@ jobs:
             expect: connectivity,serial-console
           - target: esp32s3
             variant: f4r0
+            case: power
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: power
+            expect: power
+          - target: esp32p4
+            variant: f4r0
+            case: power
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: power
+            expect: power
+          - target: esp32s3
+            variant: f4r0
             case: network
             mode: generic-configurable
             preset: minimal
@@ -507,6 +523,12 @@ jobs:
                 grep -Fx "CONFIG_ESP_HOSTED_HOST_SDIO_CLK_KHZ=20000" "$out/sdkconfig"
                 grep -Fx "# CONFIG_ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN is not set" "$out/sdkconfig"
                 grep -Fx "# CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE is not set" "$out/sdkconfig"
+              fi
+              if [[ "$CASE" == "power" ]]; then
+                # Policy-only foundation must not enable the SDK PM governor.
+                if grep -Fxq "CONFIG_PM_ENABLE=y" "$out/sdkconfig"; then
+                  echo "Unexpected native power management in policy-only build"; exit 1
+                fi
               fi
               python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
               python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"

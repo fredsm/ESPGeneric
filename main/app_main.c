@@ -30,6 +30,9 @@
 #ifdef EG_BUILD_HAS_CONNECTIVITY
 #include "eg_connectivity.h"
 #endif
+#ifdef EG_BUILD_HAS_POWER
+#include "eg_power.h"
+#endif
 #ifdef EG_BUILD_HAS_STORAGE
 #include "eg_storage.h"
 #ifdef EG_BUILD_HAS_STORAGE_FLASH
@@ -54,7 +57,7 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK };
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER };
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
@@ -72,6 +75,9 @@ static eg_network_t network;
 #endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
 static eg_connectivity_t connectivity;
+#endif
+#ifdef EG_BUILD_HAS_POWER
+static eg_power_t power;
 #endif
 #ifdef EG_BUILD_HAS_STORAGE
 static eg_storage_t storage;
@@ -307,6 +313,18 @@ static int32_t network_stop(void)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_POWER
+static int32_t power_init(void)
+{
+    /* Metadata/policy only. No clock scaling or sleep in Stage 4A-4C. */
+    return eg_power_init(&power,&capabilities,&events);
+}
+static int32_t power_stop(void)
+{
+    return eg_power_shutdown(&power);
+}
+#endif
+
 static const eg_manager_t managers[] = {
     {.id=M_PLATFORM, .name="platform", .flags=EG_MANAGER_REQUIRED},
     {.id=M_SYSTEM, .name="system", .flags=EG_MANAGER_REQUIRED,
@@ -317,6 +335,10 @@ static const eg_manager_t managers[] = {
      .dependencies=EG_MANAGER_BIT(M_BOARD), .init=resources_init},
     {.id=M_CAPABILITIES, .name="capabilities", .flags=EG_MANAGER_REQUIRED,
      .dependencies=EG_MANAGER_BIT(M_RESOURCES), .init=capabilities_init},
+#ifdef EG_BUILD_HAS_POWER
+    {.id=M_POWER, .name="power", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=power_init, .stop=power_stop},
+#endif
 #ifdef EG_BUILD_HAS_NETWORK
     {.id=M_NETWORK, .name="network", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_CONNECTIVITY), .init=network_init, .stop=network_stop},

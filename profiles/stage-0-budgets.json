@@ -987,6 +987,44 @@
       },
       "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
       "reference_run": 52184794002
+    },
+    "esp32p4/power": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "power"
+      ],
+      "baseline": {
+        "bin": 177200,
+        "diram": 66568,
+        "image": 176886
+      },
+      "limit": {
+        "bin": 181296,
+        "diram": 67080,
+        "image": 180982
+      },
+      "reference_commit": "c7a75b9c71861a493b2e1e7609c2bb609e2c661d",
+      "reference_run": 52189369528
+    },
+    "esp32s3/power": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "power"
+      ],
+      "baseline": {
+        "bin": 169168,
+        "diram": 48879,
+        "image": 169059
+      },
+      "limit": {
+        "bin": 173264,
+        "diram": 49391,
+        "image": 173155
+      },
+      "reference_commit": "c7a75b9c71861a493b2e1e7609c2bb609e2c661d",
+      "reference_run": 52189369528
     }
   },
   "stage2_storage_reference": {

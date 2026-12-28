@@ -54,3 +54,5 @@ Stage 3D–3F separates the optional network IP stack from the provider-independ
 Stage 3G–3I registers optional S3 native STA metadata through the Connection Manager. All operations are owner-task-only except the short SDK event bridge. Native Wi-Fi and scan results are released on confirmed shutdown; no automatic radio activation or credential persistence. P4 remains radio-less unless a future companion provider is selected.
 
 Stage 3M-3O adds optional native P4 IP101 and SPI W5500 Ethernet providers using one logical Ethernet lease and the existing network event bridge. Only explicitly verified board bindings can activate hardware. Both providers use native SDK tasks and DMA only when leased; no new application task.
+
+The optional [Power Manager](stage-4.md) arbitrates a single Power Saving ON/OFF preference, temporary Performance holds and independent no-sleep requirements with the existing owner-task and event contracts. In 4A-4C it is a policy-only service; the Connection, Storage and Resource Managers retain hardware ownership, and native CPU/sleep integration follows in later stages.

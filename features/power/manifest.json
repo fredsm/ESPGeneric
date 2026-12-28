@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "power",
+  "kind": "feature",
+  "component": "eg_power",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_power_init",
+    "eg_power_set_saving",
+    "eg_power_request",
+    "eg_power_release",
+    "eg_power_activity",
+    "eg_power_status",
+    "eg_power_shutdown"
+  ]
+}

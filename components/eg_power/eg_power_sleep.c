@@ -297,9 +297,12 @@ esp_err_t eg_power_run_idle(eg_power_t *m)
             if (m->events->count) return ESP_OK;
         }
         if (eg_power_sleep_blockers(m,EG_POWER_LIGHT_SLEEP)) return ESP_OK;
-        /* No periodic timer object: the owner task blocks on the existing
-         * RTOS tick. A close SDK timer keeps us awake for this interval. */
-        vTaskDelay(pdMS_TO_TICKS(EG_POWER_IDLE_AFTER_US/1000)+1);
+        /* This boot-only task owns its unused notification slot; reuse the
+         * SDK's existing notification wait primitive instead of linking
+         * another RTOS delay path. Unexpected notification ends this loop:
+         * never sleep through a signal. The future dispatcher owns its wait. */
+        if (ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(EG_POWER_IDLE_AFTER_US/1000)+1))
+            return ESP_OK;
         const int64_t alarm=esp_timer_get_next_alarm();
         const uint64_t due=alarm>0 ? (uint64_t)alarm : 0;
         eg_power_idle_result_t out;

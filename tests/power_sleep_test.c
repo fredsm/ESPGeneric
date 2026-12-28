@@ -13,11 +13,15 @@ static uint64_t early_wake_us;
 static uint16_t peer_blocks;
 static int64_t next_alarm=INT64_MAX;
 static unsigned delays, stop_after_delays;
+static uint32_t notification;
 int64_t esp_timer_get_next_alarm(void){return next_alarm;}
-void vTaskDelay(TickType_t ticks)
+uint32_t ulTaskNotifyTake(int clear, TickType_t ticks)
 {
-    assert(ticks>0);++delays;now+=(uint64_t)ticks*1000;
+    assert(clear==pdTRUE&&ticks>0);++delays;
+    if (notification) {uint32_t value=notification;notification=0;return value;}
+    now+=(uint64_t)ticks*1000;
     if (stop_after_delays && delays>=stop_after_delays) peer_blocks=EG_POWER_BLOCK_NETWORK;
+    return 0;
 }
 static uint16_t guard(void){return peer_blocks;}
 enum { FAIL_TIMER=1, FAIL_EXT1=2, FAIL_ENTRY=4, FAIL_TIMER_CLEANUP=8,
@@ -281,6 +285,8 @@ int main(void)
     assert(!eg_power_set_saving(&p,false));
     assert(!eg_power_run_idle(&p)&&delays==5);
     assert(!eg_power_set_saving(&p,true));
+    notification=1;
+    assert(!eg_power_run_idle(&p)&&delays==6&&!notification&&light_calls==entries);
     (void)eg_events_dispatch(&ev,EG_EVENT_CAPACITY);
     /* Saturating boot-local counters never wrap. */
     p.stats.attempts=UINT16_MAX;p.stats.resumes=UINT16_MAX;

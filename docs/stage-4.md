@@ -418,8 +418,10 @@ Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-i
 - **Runtime binding:** On a successful normal boot with Power Saving ON,
   a known coordinated non-console/no-PSRAM composition can reuse the existing
   main task as a temporary idle owner. It drains pending core events, checks
-  all guards, and uses a blocking FreeRTOS task delay for the five-second
-  idle threshold (not a new timer object or task). Before idle entry it
+  all guards, and uses a blocking FreeRTOS task notification wait for the five-second
+  idle threshold (not a new timer object or task). This boot-only owner
+  exclusively owns its otherwise unused notification slot; an unexpected
+  notification terminates the loop rather than sleeping through it. Before idle entry it
   supplies the existing SDK ESP Timer's earliest alarm to the guarded
   idle step; the current boot-only firmware has no scheduled application
   work. A close deadline skips sleep; a persistent inhibitor or transaction

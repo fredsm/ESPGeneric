@@ -15,6 +15,12 @@ static bool active(const eg_tool_slot_t *s)
 {
     return s && (s->state==EG_TOOL_STARTING || s->state==EG_TOOL_RUNNING || s->state==EG_TOOL_STOPPING);
 }
+static bool run_allowed(const eg_tools_t *m, const eg_tool_slot_t *s)
+{
+    return (m->capabilities->ready & EG_CAP_TOOLS) &&
+           !(s->tool->required & ~s->tool->may_be_inactive & ~m->capabilities->ready) &&
+           (!m->binding->enabled || m->binding->enabled(m->binding->context,s->tool->id));
+}
 static bool retained(const eg_tool_slot_t *s)
 {
     return s && s->state==EG_TOOL_CLEANUP_FAILED;
@@ -97,7 +103,9 @@ esp_err_t eg_tools_bind(eg_tools_t *m, const eg_tool_binding_t *b)
         return ESP_ERR_INVALID_ARG;
     if (!mutable(m) || m->binding || b->background == &m->foreground ||
         (b->events && b->events->dispatching) ||
-        (b->background && (b->background->state != EG_TOOL_IDLE || b->background->tool)))
+        (b->background && (b->background->state != EG_TOOL_IDLE || b->background->tool ||
+                          b->background->token || b->background->due_us || b->background->error ||
+                          b->background->cleanup_error || b->background->result.type || b->background->result.value)))
         return ESP_ERR_INVALID_STATE;
     m->binding=b;
     return ESP_OK;
@@ -257,8 +265,7 @@ esp_err_t eg_tools_pump(eg_tools_t *m, uint64_t now)
         eg_tool_slot_t *s=slot(m,i!=0);
         if (!active(s)) continue;
         esp_err_t err=ESP_OK;
-        if (!(m->capabilities->ready & EG_CAP_TOOLS) ||
-            (s->tool->required & ~s->tool->may_be_inactive & ~m->capabilities->ready))
+        if (!run_allowed(m,s))
             err=finish(m,i!=0,EG_TOOL_EXIT_ERROR,ESP_ERR_INVALID_STATE);
         else if (s->due_us<=now) err=advance(m,i!=0,now,NULL);
         if (!first && err) first=err;
@@ -272,6 +279,8 @@ uint64_t eg_tools_next_due(const eg_tools_t *m)
     if (!m || !m->initialized) return EG_TOOL_NO_DEADLINE;
     uint64_t due=active(&m->foreground) ? m->foreground.due_us : EG_TOOL_NO_DEADLINE;
     const eg_tool_slot_t *s=m->binding ? m->binding->background : NULL;
+    if ((active(&m->foreground) && !run_allowed(m,&m->foreground)) ||
+        (active(s) && !run_allowed(m,s))) return 0;
     if (active(s) && s->due_us<due) due=s->due_us;
     return due;
 }

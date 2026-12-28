@@ -88,18 +88,29 @@ def evaluate_budget(budgets, board, selection, case, actual):
         require(all(type(v) is int and v > 0 for v in
                     (actual[key_], entry["baseline"][key_], entry["limit"][key_])) and
                 entry["baseline"][key_] <= entry["limit"][key_], "invalid budget values")
+    # Preserve earlier gates; Stage 6 closure additionally fences measured growth.
+    limit = dict(entry["limit"])
+    ref = budgets.get("stage6_final_reference", {})
+    measured = ref.get("measurements", {}).get(key)
+    if measured is not None:
+        growth = ref["growth"]
+        require(set(measured) == METRICS and set(growth) == METRICS, "invalid closure metrics")
+        for metric in METRICS:
+            require(type(measured[metric]) is int and 0 < measured[metric] <= limit[metric] and
+                    type(growth[metric]) is int and growth[metric] >= 0, "invalid closure budget")
+            limit[metric] = min(limit[metric], measured[metric] + growth[metric])
     return {
         "schema_version": 1, "case": key, "sdk": SDK_VERSION,
         "reference_commit": entry.get("reference_commit", budgets["reference_commit"]),
-        "actual": actual, "baseline": entry["baseline"], "limit": entry["limit"],
-        "passed": all(actual[k] <= entry["limit"][k] for k in METRICS)
+        "actual": actual, "baseline": entry["baseline"], "limit": limit,
+        "passed": all(actual[k] <= limit[k] for k in METRICS)
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
-    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset", "gpio", "i2c", "spi", "uart", "reference-minimal", "reference-integrated", "reference-psram", "storage", "storage-flash", "storage-sdspi", "storage-combined", "storage-sdmmc", "storage-flash-sdmmc", "storage-dual-sd", "storage-console", "connectivity", "network", "wifi-native", "wifi-hotspot", "ethernet-native", "ethernet-spi", "wifi-ethernet", "wifi-hosted", "hosted-ethernet", "ble-native", "wifi-ble", "connectivity-console", "connectivity-full", "power", "power-wifi", "power-ethernet", "power-storage", "power-battery", "battery-policy", "reference-power", "power-console", "power-psram", "display", "touch", "input", "presentation", "presentation-power", "lcd-spi", "lcd-qspi-fixture", "render-basic", "oled-fixture", "rgb-fixture", "dsi-fixture", "touch-cap-fixture", "touch-spi-fixture", "touch-display-fixture", "input-gpio-fixture", "input-combined-fixture", "presentation-coordinated", "presentation-pwm-fixture", "presentation-full-fixture", "tool-runtime", "tool-services", "tool-console", "ui-manager", "ui-manager-fixture", "ui-input", "ui-input-fixture", "ui-render", "ui-render-fixture", "ui-render-scanout", "reference-tools", "reference-console", "reference-ui"))
+    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset", "gpio", "i2c", "spi", "uart", "reference-minimal", "reference-integrated", "reference-psram", "storage", "storage-flash", "storage-sdspi", "storage-combined", "storage-sdmmc", "storage-flash-sdmmc", "storage-dual-sd", "storage-console", "connectivity", "network", "wifi-native", "wifi-hotspot", "ethernet-native", "ethernet-spi", "wifi-ethernet", "wifi-hosted", "hosted-ethernet", "ble-native", "wifi-ble", "connectivity-console", "connectivity-full", "power", "power-wifi", "power-ethernet", "power-storage", "power-battery", "battery-policy", "reference-power", "power-console", "power-psram", "display", "touch", "input", "presentation", "presentation-power", "lcd-spi", "lcd-qspi-fixture", "render-basic", "oled-fixture", "rgb-fixture", "dsi-fixture", "touch-cap-fixture", "touch-spi-fixture", "touch-display-fixture", "input-gpio-fixture", "input-combined-fixture", "presentation-coordinated", "presentation-pwm-fixture", "presentation-full-fixture", "tool-runtime", "tool-services", "tool-console", "ui-manager", "ui-manager-fixture", "ui-input", "ui-input-fixture", "ui-render", "ui-render-fixture", "ui-render-scanout", "reference-tools", "reference-console", "reference-ui", "stage6-headless-complete", "stage6-ui-complete"))
     args = parser.parse_args()
     try:
         build = args.build.resolve()

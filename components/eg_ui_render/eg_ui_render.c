@@ -104,10 +104,11 @@ static esp_err_t packet(eg_ui_render_t *r,const eg_ui_status_t *s,
             box.y=cut;box.height=(uint16_t)(end-cut);
             label=run_label(d,eg_tools_availability(r->ui->tools,s->current),run);
             if(run->state==EG_TOOL_COMPLETED && run->result.type>=EG_TOOL_VALUE_BOOL &&
-               run->result.type<=EG_TOOL_VALUE_U32){result_label(result,&run->result);label=result;}
+               run->result.type<=EG_TOOL_VALUE_U32){result_label(result,&run->result);label=strlen(result)>box.width/6u?result+10:result;}
         }else if(r->region==3 && actions){
             box.y=end;box.height-=end;tile=true;selected=r->action_ready;
-            label=selected?"RUN":d && d->ops && d->ops->argument_types[0]?"ARGS REQUIRED":"UNAVAILABLE";
+            label=selected?"RUN":eg_tools_availability(r->ui->tools,s->current)==EG_TOOL_DISABLED?"DISABLED":
+                d && d->ops && d->ops->argument_types[0]?"ARGS REQUIRED":"UNAVAILABLE";
         }
     } else if(r->region){
         const eg_tool_descriptor_t *d=eg_ui_item(r->ui,r->region-1u);
@@ -161,7 +162,7 @@ esp_err_t eg_ui_render_step(eg_ui_render_t *r,uint8_t focus,uint8_t budget,
         if(r->ready!=ready || r->policy!=policy || r->token!=run.token || r->state!=run.state ||
            r->result!=run.result.value || r->result_type!=run.result.type ||
            r->error!=run.error || r->cleanup!=run.cleanup_error)mark(r,2);
-        if(action_layout(r,&s) && r->action_ready!=action)mark(r,3);
+        if(action_layout(r,&s) && (r->action_ready!=action || r->policy!=policy))mark(r,3);
     }else{
         if(r->ready!=ready || r->policy!=policy)for(unsigned i=0;i<cells;i++){
             const eg_tool_descriptor_t *d=eg_ui_item(r->ui,(uint8_t)i);

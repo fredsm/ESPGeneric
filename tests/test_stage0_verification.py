@@ -48,6 +48,32 @@ class Stage0VerificationTests(unittest.TestCase):
             evaluate_budget(self.budgets, dict(board, id="generic-esp32s3"),
                             selection, "reference-psram", actual)
 
+    def test_stage6_final_regression_fence(self):
+        ref = self.budgets["stage6_final_reference"]
+        self.assertEqual(len(ref["measurements"]), 26)
+        for key, actual in ref["measurements"].items():
+            target, case = key.split("/")
+            entry = self.budgets["cases"][key]
+            board = {"id": entry.get("board", "generic-" + target),
+                     "target": target, "memory": {"id": entry["variant"]}}
+            selection = {"mode": entry["mode"], "selected": entry["selected"]}
+            report = evaluate_budget(self.budgets, board, selection, case, actual)
+            self.assertTrue(report["passed"], key)
+            for metric, limit in report["limit"].items():
+                self.assertEqual(limit, min(entry["limit"][metric], actual[metric]+ref["growth"][metric]))
+                self.assertFalse(evaluate_budget(self.budgets, board, selection, case,
+                                                dict(actual, **{metric: limit+1}))["passed"])
+        for target in ("esp32s3", "esp32p4"):
+            headless = self.budgets["cases"][target+"/stage6-headless-complete"]["selected"]
+            ui = self.budgets["cases"][target+"/stage6-ui-complete"]["selected"]
+            self.assertNotIn("display", headless)
+            self.assertNotIn("ui-manager", headless)
+            self.assertIn("tool-console", headless)
+            self.assertIn("reference-tools", headless)
+            self.assertIn("display-scanout", ui)
+            self.assertIn("reference-tools", ui)
+            self.assertNotIn("serial-console", ui)
+
     def test_flash_map_guards(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

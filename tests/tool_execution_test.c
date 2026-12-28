@@ -45,6 +45,12 @@ static esp_err_t stop(void *ctx,uint8_t owner,eg_tool_exit_t reason)
 }
 static const eg_tool_ops_t ops={.start=start,.step=step,.stop=stop};
 
+static bool allow_policy=true;
+static bool enabled(void *context,uint16_t id)
+{
+    (void)context;
+    return id!=1 || allow_policy;
+}
 static void edge_cases(void)
 {
     eg_capabilities_t caps;
@@ -94,12 +100,14 @@ int main(void)
     };
     eg_tool_services_t services={.resources=&resources};
     eg_tool_binding_t binding={.admit=eg_tool_services_admit,.retire=eg_tool_services_retire,
-        .context=&services,.events=&events,.background=&bg,.foreground_owner=16,.background_owner=17};
+        .context=&services,.enabled=enabled,.events=&events,.background=&bg,.foreground_owner=16,.background_owner=17};
     assert(eg_capabilities_init(&caps,0,0,EG_CAP_TOOLS|EG_CAP_STORAGE));
     assert(eg_tools_init(&m,catalog,4,&caps));
     assert(eg_tools_start(&m,1,false,0)==ESP_ERR_INVALID_STATE);
     binding.background_owner=16;assert(eg_tools_bind(&m,&binding)==ESP_ERR_INVALID_ARG);
-    binding.background_owner=17;assert(eg_tools_bind(&m,&binding)==ESP_OK);
+    binding.background_owner=17;bg.token=1;assert(eg_tools_bind(&m,&binding)==ESP_ERR_INVALID_STATE);
+    bg.token=0;bg.result.value=1;assert(eg_tools_bind(&m,&binding)==ESP_ERR_INVALID_STATE);
+    bg.result.value=0;assert(eg_tools_bind(&m,&binding)==ESP_OK);
     assert(eg_tools_bind(&m,&binding)==ESP_ERR_INVALID_STATE);
     assert(eg_tools_quiescent(&m));
     assert(eg_tools_start(&m,4,false,0)==ESP_ERR_NOT_SUPPORTED);
@@ -133,16 +141,31 @@ int main(void)
     b.complete=true;assert(!eg_tools_wake(&m,2,1010));assert(!eg_tools_pump(&m,1010));
     assert(eg_tools_status(&m,true,&status) && status.state==EG_TOOL_COMPLETED && b.stops==1);
     assert(eg_tools_quiescent(&m));
+    f.immediate=false;b.complete=false;
+    assert(!eg_tools_start(&m,1,false,1010));
+    assert(!eg_tools_start(&m,2,true,1010));
+    assert(eg_tools_next_due(&m)==EG_TOOL_NO_DEADLINE);
+    allow_policy=false;
+    assert(eg_tools_next_due(&m)==0);
+    assert(eg_tools_pump(&m,1010)==ESP_ERR_INVALID_STATE);
+    assert(eg_tools_status(&m,false,&status) && status.state==EG_TOOL_FAILED);
+    assert(eg_tools_status(&m,true,&status) && status.state==EG_TOOL_RUNNING);
+    assert(eg_tools_next_due(&m)==EG_TOOL_NO_DEADLINE);
+    assert(!eg_tools_cancel(&m,2));
+    allow_policy=true;
+    f.immediate=true;
 
     f.start_error=ESP_FAIL;assert(eg_tools_start(&m,1,false,1010)==ESP_FAIL);
-    assert(f.stops==2 && f.reason==EG_TOOL_EXIT_ERROR && !resources.count);
+    assert(f.stops==3 && f.reason==EG_TOOL_EXIT_ERROR && !resources.count);
     assert(eg_tools_status(&m,false,&status) && status.state==EG_TOOL_FAILED && status.error==ESP_FAIL);
     f.start_error=0;
     assert(eg_capabilities_set_ready(&caps,EG_CAP_STORAGE,true));
     assert(!eg_tools_start(&m,3,false,1010));
+    assert(eg_tools_next_due(&m)==EG_TOOL_NO_DEADLINE);
     assert(eg_capabilities_set_ready(&caps,EG_CAP_STORAGE,false));
+    assert(eg_tools_next_due(&m)==0);
     assert(eg_tools_pump(&m,1010)==ESP_ERR_INVALID_STATE && r.stops==1 && r.steps==0);
-    f.complete=true;assert(!eg_tools_start(&m,1,false,1010) && f.stops==3 && !resources.count);
+    f.complete=true;assert(!eg_tools_start(&m,1,false,1010) && f.stops==4 && !resources.count);
     f.complete=false;f.leak=true;
     assert(!eg_tools_start(&m,1,false,1010));
     assert(eg_tools_cancel(&m,1)==ESP_ERR_INVALID_STATE);
@@ -150,8 +173,8 @@ int main(void)
     assert(eg_resources_owner(&resources,pin)==16 && !eg_tools_quiescent(&m));
     assert(eg_tools_start(&m,1,false,1010)==ESP_ERR_INVALID_STATE);
     b.complete=false;assert(!eg_tools_start(&m,2,true,1010));
-    assert(!eg_tools_shutdown(&m) && b.stops==2 && f.stops==4);
-    assert(!eg_tools_shutdown(&m) && f.stops==4 && b.stops==2);
+    assert(!eg_tools_shutdown(&m) && b.stops==3 && f.stops==5);
+    assert(!eg_tools_shutdown(&m) && f.stops==5 && b.stops==3);
     assert(eg_resources_owner(&resources,pin)==16 && !caps.ready);
     return 0;
 }

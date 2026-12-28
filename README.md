@@ -80,3 +80,5 @@ CI builds both modes and both processors through the frontend with default and r
 - [Stage 6 tool framework and UI](docs/stage-6.md)
 
 The current branch is `main`. No license has been selected yet.
+
+Stage 6 (6A–6X) completes the optional tool/add-on and headless/UI framework. See [Stage 6](docs/stage-6.md) for lifecycle guarantees, measured regression budgets and validation scope.

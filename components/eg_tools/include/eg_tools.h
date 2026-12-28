@@ -155,6 +155,7 @@ esp_err_t eg_tools_wake(eg_tools_t *manager, uint16_t id, uint64_t now);
  * Caller waits until earliest deadline or external owner-task wake; no busy
  * poll. NO_DEADLINE also means no runnable work. */
 esp_err_t eg_tools_pump(eg_tools_t *manager, uint64_t now);
+/* Zero when an active run has lost required readiness or policy admission. */
 uint64_t eg_tools_next_due(const eg_tools_t *manager);
 bool eg_tools_status(const eg_tools_t *manager, bool background, eg_tool_status_t *out);
 /* Pure conservative sleep admission, false during execution or quarantine. */

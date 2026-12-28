@@ -145,6 +145,14 @@ int main(void)
     assert(!eg_ui_input_pump(&router,1,&n) && n==1 && input.count==3);
     key(EG_INPUT_ENCODER,EG_INPUT_ROTATE,1);
     pump(4);assert(!route() && eg_ui_input_focus(&router)==1);
+    /* A route changed by the first click must not receive queued clicks. */
+    before=forwarded;
+    click(EG_INPUT_BUTTON,1);click(EG_INPUT_BUTTON,1);
+    assert(!eg_ui_input_pump(&router,2,&n) && n==2 && route() && input.count==2);
+    assert(!eg_ui_input_pump(&router,1,&n) && n==1);
+    pump(1);assert(forwarded==before);
+    click(EG_INPUT_BUTTON,1);pump(2);assert(forwarded==before+1);
+    assert(!eg_ui_home(&ui));pump(0);
     /* A display stop never consumes the pending queue. */
     click(EG_INPUT_BUTTON,1);
     assert(!eg_display_stop(&display));

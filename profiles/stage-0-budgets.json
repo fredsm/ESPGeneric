@@ -2794,6 +2794,132 @@
       "reference_commit": "1f4602e11f579cac12d13ef100eadb0f8fb76475",
       "reference_run": 52356703495,
       "board": "ui-input-fixture-esp32p4"
+    },
+    "esp32s3/stage6-headless-complete": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "connectivity",
+        "power",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 199200,
+        "diram": 57311,
+        "image": 199075
+      },
+      "limit": {
+        "bin": 240160,
+        "diram": 63455,
+        "image": 240035
+      },
+      "reference_commit": "d11bbb751767f1547f6d15604adde5e399d7eb1f",
+      "reference_run": 52359818365
+    },
+    "esp32s3/stage6-ui-complete": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-rgb",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "bin": 272720,
+        "diram": 59575,
+        "image": 272603
+      },
+      "limit": {
+        "bin": 280912,
+        "diram": 60599,
+        "image": 280795
+      },
+      "reference_commit": "d11bbb751767f1547f6d15604adde5e399d7eb1f",
+      "reference_run": 52359818365,
+      "board": "presentation-full-fixture-esp32s3"
+    },
+    "esp32p4/stage6-headless-complete": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "connectivity",
+        "power",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 216592,
+        "diram": 78530,
+        "image": 216254
+      },
+      "limit": {
+        "bin": 257552,
+        "diram": 84674,
+        "image": 257214
+      },
+      "reference_commit": "d11bbb751767f1547f6d15604adde5e399d7eb1f",
+      "reference_run": 52359818365
+    },
+    "esp32p4/stage6-ui-complete": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-dsi",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "bin": 302960,
+        "diram": 85034,
+        "image": 302608
+      },
+      "limit": {
+        "bin": 311152,
+        "diram": 86058,
+        "image": 310800
+      },
+      "reference_commit": "d11bbb751767f1547f6d15604adde5e399d7eb1f",
+      "reference_run": 52359818365,
+      "board": "presentation-full-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -3241,6 +3367,147 @@
         "bin": 272112,
         "diram": 73124
       }
+    }
+  },
+  "stage6_final_reference": {
+    "commit": "d11bbb751767f1547f6d15604adde5e399d7eb1f",
+    "run": 52359818365,
+    "measurements": {
+      "esp32p4/tool-services": {
+        "bin": 216592,
+        "diram": 78530,
+        "image": 216254
+      },
+      "esp32s3/reference-tools": {
+        "bin": 174016,
+        "diram": 49095,
+        "image": 173903
+      },
+      "esp32s3/ui-input-fixture": {
+        "bin": 239472,
+        "diram": 53043,
+        "image": 239351
+      },
+      "esp32p4/reference-console": {
+        "bin": 210336,
+        "diram": 72802,
+        "image": 210002
+      },
+      "esp32s3/reference-console": {
+        "bin": 196016,
+        "diram": 53711,
+        "image": 195899
+      },
+      "esp32s3/ui-render-fixture": {
+        "bin": 245328,
+        "diram": 53043,
+        "image": 245215
+      },
+      "esp32p4/ui-input": {
+        "bin": 187088,
+        "diram": 66940,
+        "image": 186770
+      },
+      "esp32p4/reference-tools": {
+        "bin": 182896,
+        "diram": 66804,
+        "image": 182578
+      },
+      "esp32s3/ui-manager": {
+        "bin": 174752,
+        "diram": 49111,
+        "image": 174639
+      },
+      "esp32p4/ui-render": {
+        "bin": 189744,
+        "diram": 66820,
+        "image": 189422
+      },
+      "esp32s3/ui-render-scanout": {
+        "bin": 272720,
+        "diram": 59575,
+        "image": 272603
+      },
+      "esp32p4/ui-manager-fixture": {
+        "bin": 229536,
+        "diram": 71638,
+        "image": 229216
+      },
+      "esp32s3/tool-runtime": {
+        "bin": 172224,
+        "diram": 49055,
+        "image": 172107
+      },
+      "esp32p4/reference-ui": {
+        "bin": 275120,
+        "diram": 73164,
+        "image": 274802
+      },
+      "esp32p4/ui-render-fixture": {
+        "bin": 272592,
+        "diram": 73124,
+        "image": 272276
+      },
+      "esp32p4/tool-console": {
+        "bin": 206800,
+        "diram": 72758,
+        "image": 206472
+      },
+      "esp32s3/tool-console": {
+        "bin": 192736,
+        "diram": 53671,
+        "image": 192627
+      },
+      "esp32s3/ui-render": {
+        "bin": 179824,
+        "diram": 49111,
+        "image": 179711
+      },
+      "esp32p4/ui-input-fixture": {
+        "bin": 265856,
+        "diram": 73124,
+        "image": 265538
+      },
+      "esp32p4/ui-manager": {
+        "bin": 184016,
+        "diram": 66820,
+        "image": 183700
+      },
+      "esp32p4/tool-runtime": {
+        "bin": 180976,
+        "diram": 66764,
+        "image": 180658
+      },
+      "esp32s3/ui-input": {
+        "bin": 177488,
+        "diram": 49231,
+        "image": 177371
+      },
+      "esp32s3/tool-services": {
+        "bin": 199200,
+        "diram": 57311,
+        "image": 199075
+      },
+      "esp32s3/ui-manager-fixture": {
+        "bin": 209984,
+        "diram": 51455,
+        "image": 209867
+      },
+      "esp32s3/reference-ui": {
+        "bin": 247632,
+        "diram": 53083,
+        "image": 247515
+      },
+      "esp32p4/ui-render-scanout": {
+        "bin": 302960,
+        "diram": 85034,
+        "image": 302608
+      }
+    },
+    "growth": {
+      "bin": 4096,
+      "image": 4096,
+      "diram": 512
     }
   }
 }

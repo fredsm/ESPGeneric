@@ -1043,9 +1043,11 @@ static void ui_discard_owned_input(void)
         if(eg_input_take(&input,&discarded))break;
 }
 #ifdef EG_BUILD_HAS_REFERENCE_TOOLS
+typedef struct {eg_ui_render_t *renderer;uint32_t owned;} ui_reference_session_t;
 static esp_err_t ui_reference_action(void *context,uint16_t tool,const eg_input_event_t *event)
 {
-    eg_ui_render_t *r=context;eg_display_region_t button;
+    ui_reference_session_t *session=context;
+    eg_ui_render_t *r=session->renderer;eg_display_region_t button;
     if(tool!=ui.current || !eg_ui_render_run_control(r,&button))return ESP_OK;
     bool select=event->kind==EG_INPUT_RELEASE && event->value==1 && event->source!=EG_INPUT_TOUCH;
     bool tap=event->kind==EG_INPUT_TAP && event->source==EG_INPUT_TOUCH &&
@@ -1054,24 +1056,27 @@ static esp_err_t ui_reference_action(void *context,uint16_t tool,const eg_input_
     if(select || tap){
         uint32_t token;
         esp_err_t e=eg_ui_launch(&ui,NULL,0,eg_system_uptime_us(),&token);
+        if(token)session->owned=token;
         r->action_ready=false; /* do not replay before next painted status */
         if(e)ESP_LOGW(TAG,"UI tool start failed: %" PRId32,(int32_t)e);
     }
     return ESP_OK;
 }
 #endif
-static esp_err_t ui_start_controls(void)
+enum {UI_STARTED_BUTTONS=1,UI_STARTED_ROTARY=2,UI_STARTED_TOUCH=4};
+static esp_err_t ui_start_controls(uint8_t *started)
 {
+    (void)started;
     esp_err_t e=eg_ui_input_start(&ui_input);
     if(e)return e;
 #ifdef EG_BUILD_HAS_INPUT_BUTTONS
-    if(buttons.initialized && buttons.count){e=eg_buttons_start(&buttons);if(e)return e;}
+    if(buttons.initialized && buttons.count){e=eg_buttons_start(&buttons);if(e)return e;*started|=UI_STARTED_BUTTONS;}
 #endif
 #ifdef EG_BUILD_HAS_INPUT_ROTARY
-    if(rotary.initialized && rotary.binding){e=eg_rotary_start(&rotary);if(e)return e;}
+    if(rotary.initialized && rotary.binding){e=eg_rotary_start(&rotary);if(e)return e;*started|=UI_STARTED_ROTARY;}
 #endif
 #if defined(EG_BUILD_HAS_INPUT_GESTURES) && !defined(EG_BUILD_HAS_PRESENTATION_POWER)
-    if(gestures.initialized && touch.provider){e=eg_touch_start(&touch);if(e)return e;}
+    if(gestures.initialized && touch.provider){e=eg_touch_start(&touch);if(e)return e;*started|=UI_STARTED_TOUCH;}
 #endif
     return ESP_OK;
 }
@@ -1088,7 +1093,7 @@ static esp_err_t ui_poll_controls(uint8_t *focus,bool *polling)
     if(rotary.active){*polling=true;e=eg_rotary_poll(&rotary);if(e && e!=ESP_ERR_NO_MEM)return e;}
 #endif
 #ifdef EG_BUILD_HAS_INPUT_GESTURES
-    if(gestures.initialized && touch.state==EG_TOUCH_ACTIVE){
+    if(gestures.initialized && (touch.state==EG_TOUCH_ACTIVE || touch.state==EG_TOUCH_FAULT)){
         *polling=true;e=eg_gestures_poll(&gestures,(uint32_t)(eg_system_uptime_us()/1000u));
         if(e && e!=ESP_ERR_NO_MEM)return e;
     }
@@ -1102,8 +1107,9 @@ static esp_err_t ui_poll_controls(uint8_t *focus,bool *polling)
     if(input.count)*polling=true;
     return e;
 }
-static void ui_stop_controls(void)
+static void ui_stop_controls(uint8_t started)
 {
+    (void)started;
     esp_err_t e=eg_ui_input_stop(&ui_input);
     if(e){ESP_LOGW(TAG,"UI router stop failed: %" PRId32,(int32_t)e);return;}
     ui_discard_owned_input();
@@ -1115,7 +1121,7 @@ static void ui_stop_controls(void)
     }
 #endif
 #ifdef EG_BUILD_HAS_INPUT_BUTTONS
-    if(buttons.active){
+    if(started&UI_STARTED_BUTTONS){
         e=eg_buttons_stop(&buttons);
         if(e==ESP_ERR_NO_MEM){ui_discard_owned_input();e=eg_buttons_stop(&buttons);}
         if(e)ESP_LOGW(TAG,"Button stop failed: %" PRId32,(int32_t)e);
@@ -1123,14 +1129,15 @@ static void ui_stop_controls(void)
     }
 #endif
 #ifdef EG_BUILD_HAS_INPUT_ROTARY
-    if(rotary.active){
+    if(started&UI_STARTED_ROTARY){
         e=eg_rotary_stop(&rotary);
+        if(e==ESP_ERR_NO_MEM){ui_discard_owned_input();e=eg_rotary_stop(&rotary);}
         if(e)ESP_LOGW(TAG,"Encoder stop failed: %" PRId32,(int32_t)e);
         ui_discard_owned_input();
     }
 #endif
 #if defined(EG_BUILD_HAS_INPUT_GESTURES) && !defined(EG_BUILD_HAS_PRESENTATION_POWER)
-    if(touch.state==EG_TOUCH_ACTIVE || (touch.state==EG_TOUCH_FAULT && !touch.cleanup_error)){
+    if(started&UI_STARTED_TOUCH){
         e=eg_touch_stop(&touch);
         if(e)ESP_LOGW(TAG,"Touch stop failed: %" PRId32,(int32_t)e);
     }
@@ -1153,14 +1160,16 @@ static bool ui_run(void)
 #endif
     if(e){ESP_LOGW(TAG,"UI display start failed: %" PRId32,(int32_t)e);return false;}
 #if defined(EG_BUILD_HAS_REFERENCE_TOOLS) && defined(EG_BUILD_HAS_UI_INPUT)
+    ui_reference_session_t session={.renderer=&renderer};
     if(ui_input.initialized){
         eg_ui_render_actions(&renderer,true);
-        ui_input.view=ui_reference_action;ui_input.context=&renderer;
+        ui_input.view=ui_reference_action;ui_input.context=&session;
     }
 #endif
     bool first=true;
 #ifdef EG_BUILD_HAS_UI_INPUT
     bool controls_owned=false;
+    uint8_t started=0;
 #endif
     do {
         uint8_t focus=EG_UI_RENDER_NO_FOCUS;
@@ -1168,12 +1177,12 @@ static bool ui_run(void)
 #ifdef EG_BUILD_HAS_UI_INPUT
         if(ui_input.active){e=ui_poll_controls(&focus,&polling);if(e)break;}
 #endif
+        (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
         uint64_t now=eg_system_uptime_us();
         if(eg_tools_next_due(&tools)<=now){
             esp_err_t tool_error=eg_tools_pump(&tools,now);
             if(tool_error)ESP_LOGW(TAG,"Tool step failed: %" PRId32,(int32_t)tool_error);
         }
-        (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
         e=eg_ui_render_step(&renderer,focus,EG_UI_RENDER_PACKET_LIMIT,scratch,sizeof(scratch),&pending);
         if(e)break;
         if(display.state!=EG_DISPLAY_ACTIVE){e=ESP_ERR_INVALID_STATE;break;}
@@ -1183,7 +1192,7 @@ static bool ui_run(void)
 #endif
 #ifdef EG_BUILD_HAS_UI_INPUT
             if(ui_input.initialized){
-                e=ui_start_controls();controls_owned=ui_input.active;
+                e=ui_start_controls(&started);controls_owned=ui_input.active;
                 if(e)break;
                 polling=true;
             }
@@ -1206,9 +1215,14 @@ static bool ui_run(void)
     }while(true);
     ESP_LOGW(TAG,"UI session stopped: %" PRId32,(int32_t)e);
 #ifdef EG_BUILD_HAS_UI_INPUT
-    if(controls_owned)ui_stop_controls();
+    if(controls_owned)ui_stop_controls(started);
 #ifdef EG_BUILD_HAS_REFERENCE_TOOLS
     ui_input.view=NULL;ui_input.context=NULL;
+    eg_tool_status_t owned;
+    if(session.owned && eg_tools_query(&tools,session.owned,&owned)){
+        e=owned.state==EG_TOOL_RUNNING?eg_tools_cancel_run(&tools,session.owned):owned.cleanup_error;
+        if(e)ESP_LOGW(TAG,"UI tool cleanup failed: %" PRId32,(int32_t)e);
+    }
 #endif
 #endif
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
@@ -1232,7 +1246,7 @@ static bool tools_and_addons_line(char *line,void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 4 complete (4A-4X); target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 6 foundation; target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

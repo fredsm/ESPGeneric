@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "sensor-mpu6050",
+  "kind": "driver",
+  "component": "eg_mpu6050",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "peripheral-manager",
+    "i2c"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "i2c"
+  ],
+  "link_symbols": [
+    "eg_mpu6050_open",
+    "eg_mpu6050_read",
+    "eg_mpu6050_close"
+  ]
+}

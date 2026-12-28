@@ -88,3 +88,5 @@ Stage 7A-7C adds the independent peripheral-manager feature, immutable board cat
 Stage 7D-7F adds optional ADC1 calibrated sampling, isolated native PWM slots and gated PCNT measurements, including battery ADC and backlight coexistence safeguards.
 
 Stage 7G-7I adds optional SHT31, BME280 and BH1750 environmental sensors with fixed-point measurements, on-demand conversions and shared native I2C transport.
+
+Stage 7J-7L adds coherent XYZ motion observations, optional LIS3DH and MPU6050 native I2C providers, and bounded caller-driven motion-change reporting.

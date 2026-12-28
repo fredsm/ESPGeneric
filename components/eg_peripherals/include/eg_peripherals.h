@@ -23,12 +23,19 @@ typedef enum {
 } eg_measure_kind_t;
 #define EG_MEASURE_BIT(kind) (UINT32_C(1) << (kind))
 
+/* Acceleration and angular velocity are coherent sensor-frame XYZ vectors.
+ * All other kinds retain their scalar value. Pending/failed results have
+ * neither a valid scalar nor vector. No additional persistent state. */
 typedef struct {
     uint64_t sampled_us, next_due_us;
-    int32_t value;
+    union { int32_t value; int32_t axes[3]; };
     uint8_t kind;
-    bool valid;
+    bool valid, vector;
 } eg_peripheral_reading_t;
+static inline bool eg_measure_is_vector(eg_measure_kind_t kind)
+{
+    return kind==EG_MEASURE_ACCEL_MG || kind==EG_MEASURE_ANGULAR_MDPS;
+}
 
 /* Immutable provider contract. Each session supplies its own correctly
  * typed, zeroed driver context. Open/close use the existing native driver
@@ -36,6 +43,7 @@ typedef struct {
  * All callbacks run synchronously in the owner task and may not re-enter
  * mutating manager calls. Sample either sets valid/value or a strictly
  * future deadline (conversion pending); no polling task or retained output.
+ * Motion kinds set vector=true and all three axes, not a scalar value.
  * The manager stamps a valid result with the caller's monotonic time.
  * Output-only providers advertise zero measurements and no sample callback. */
 typedef struct {

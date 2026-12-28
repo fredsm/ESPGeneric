@@ -418,10 +418,8 @@ Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-i
 - **Runtime binding:** On a successful normal boot with Power Saving ON,
   a known coordinated non-console/no-PSRAM composition can reuse the existing
   main task as a temporary idle owner. It drains pending core events, checks
-  all guards, and uses a blocking FreeRTOS task notification wait for the five-second
-  idle threshold (not a new timer object or task). This boot-only owner
-  exclusively owns its otherwise unused notification slot; an unexpected
-  notification terminates the loop rather than sleeping through it. Before idle entry it
+  all guards, and uses a blocking FreeRTOS task delay for the five-second
+  idle threshold (not a new timer object or task). Before idle entry it
   supplies the existing SDK ESP Timer's earliest alarm to the guarded
   idle step; the current boot-only firmware has no scheduled application
   work. A close deadline skips sleep; a persistent inhibitor or transaction
@@ -436,7 +434,17 @@ Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-i
 - CI adds a power+console case on both targets to verify command inclusion,
   backend exclusion and memory gates; provisional ceilings use the measured
   run 49 standalone power baseline plus 24 KiB image/bin and 8 KiB DIRAM
-  for console and diagnostic integration. Other ceilings are unchanged.
+  for console and diagnostic integration. Run 50 measured S3/P4 battery
+  policy DIRAM at 56935/78154 B, P4 generic power image/bin at
+  204132/204480 B and P4 reference power at 204674/205008 B. Run 51
+  confirmed that substituting the native notification wait did not reduce
+  the P4 reference image or DIRAM, so retain the regular blocking delay
+  rather than claiming the task notification slot. Adjust only these four
+  existing power-specific ceilings: battery-policy DIRAM to measured +256 B,
+  P4 power/reference image and bin to measured +512 B. Every non-power
+  ceiling, other power ceiling, and original baseline remains unchanged.
+  The measured growth includes existing SDK scheduling support linked for
+  the safe idle runtime, not an additional background task.
   Tests cover legacy/default/new records, explicit save, failed commit,
   malformed flags, safe mode, non-power console isolation, diagnostic
   semantics, saturated counters and boot-only idle gate.

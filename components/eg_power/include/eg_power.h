@@ -169,7 +169,7 @@ esp_err_t eg_power_idle_step(eg_power_t *manager, uint64_t earliest_due_us,
 /* Current boot-only runtime: the existing main task has no application
  * dispatcher yet. Run only after normal boot and only for a supported,
  * quiescent composition with the persisted switch ON. Blocks using the
- * existing task notification wait between idle boundaries; returns on notification, inhibition or
+ * existing task delay between idle boundaries; returns on inhibition or
  * transaction error. No new task/timer, no console/PSRAM entry. Future
  * dispatchers replace this loop with their own deadline-aware idle_step. */
 esp_err_t eg_power_run_idle(eg_power_t *manager);

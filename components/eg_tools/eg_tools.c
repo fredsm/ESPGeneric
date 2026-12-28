@@ -111,6 +111,7 @@ static esp_err_t finish(eg_tools_t *m, bool bg, eg_tool_exit_t reason, esp_err_t
     const uint8_t tag=owner(m,bg);
     esp_err_t cleanup=s->tool->ops->stop(s->tool->context,tag,reason);
     if (!cleanup) cleanup=m->binding->retire(m->binding->context,tag);
+    if (m->binding->activity) m->binding->activity(m->binding->context);
     s->cleanup_error=cleanup;
     s->state=cleanup ? EG_TOOL_CLEANUP_FAILED : reason==EG_TOOL_EXIT_ERROR ? EG_TOOL_FAILED :
              reason==EG_TOOL_EXIT_CANCEL ? EG_TOOL_CANCELLED : EG_TOOL_COMPLETED;
@@ -132,6 +133,7 @@ static esp_err_t advance(eg_tools_t *m, bool bg, uint64_t now, bool starting)
     }
     s->due_us=next.due_us;
     s->state=EG_TOOL_RUNNING;
+    if (m->binding->activity) m->binding->activity(m->binding->context);
     return ESP_OK;
 }
 

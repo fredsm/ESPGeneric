@@ -1,5 +1,6 @@
 """Headless tool catalog and independent composition gates."""
 import os
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -31,6 +32,22 @@ class ToolTests(unittest.TestCase):
                                 cwd=ROOT, check=True, capture_output=True, text=True)
         self.assertIn("tool-runtime", result.stdout)
         self.assertIn("tool-services", result.stdout)
+
+    def test_tool_size_gates(self):
+        budgets = json.loads((ROOT / "profiles/stage-0-budgets.json").read_text())
+        reference = budgets["stage4_power_reference"]
+        for target in ("esp32s3", "esp32p4"):
+            key = target + "/tool-services"
+            entry = budgets["cases"][key]
+            self.assertEqual(entry["selected"], ["connectivity", "power", "storage", "tool-runtime"])
+            self.assertEqual(entry["baseline"], reference["measurements"][target + "/power"])
+            self.assertEqual(entry["reference_run"], reference["run"])
+            for metric in ("image", "bin", "diram"):
+                self.assertEqual(entry["limit"][metric] - entry["baseline"][metric],
+                                 1024 if metric == "diram" else 16384)
+            prior = budgets["stage6_tool_reference"]["measurements"][target + "/tool-runtime"]
+            for metric, value in prior.items():
+                self.assertLessEqual(value, budgets["cases"][target + "/tool-runtime"]["limit"][metric])
 
     def test_runtime(self):
         self.compile_runtime("tools_runtime_test.c")

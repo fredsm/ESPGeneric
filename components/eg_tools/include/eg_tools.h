@@ -84,6 +84,7 @@ typedef struct {
     esp_err_t (*admit)(void *context, uint8_t owner);
     esp_err_t (*retire)(void *context, uint8_t owner);
     void *context;
+    void (*activity)(void *context); /* optional, best-effort idle timestamp */
     const eg_event_bus_t *events;
     eg_tool_slot_t *background;
     uint8_t foreground_owner, background_owner; /* NONE if no background */

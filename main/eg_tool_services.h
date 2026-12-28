@@ -80,3 +80,11 @@ static esp_err_t eg_tool_services_retire(void *context, uint8_t owner)
 #endif
     return eg_tool_services_admit(context,owner);
 }
+
+#ifdef EG_BUILD_HAS_POWER
+static void eg_tool_services_activity(void *context)
+{
+    const eg_tool_services_t *s=context;
+    if (s && s->power && s->power->running) (void)eg_power_activity(s->power);
+}
+#endif

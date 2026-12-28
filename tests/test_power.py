@@ -41,7 +41,7 @@ class PowerTests(unittest.TestCase):
         reference = budgets["stage4_power_reference"]["measurements"]
         # Stage 4 reference excludes later independently gated compositions.
         power_cases = {k for k, v in cases.items() if "power" in v["selected"]
-                       and not {"display", "touch", "input"} & set(v["selected"])}
+                       and not {"display", "touch", "input", "tool-runtime"} & set(v["selected"])}
         self.assertEqual(power_cases - set(reference), {"esp32s3/power-psram", "esp32p4/power-psram"})
         self.assertEqual(len(reference), 14)
         for key, actual in reference.items():

@@ -1001,7 +1001,7 @@
       },
       "limit": {
         "bin": 202736,
-        "diram": 74792,
+        "diram": 78412,
         "image": 202426
       },
       "reference_commit": "fd68a2b224902b2deaeab058dea3d3abcd931113",
@@ -1020,7 +1020,7 @@
       },
       "limit": {
         "bin": 194592,
-        "diram": 57103,
+        "diram": 58091,
         "image": 194471
       },
       "reference_commit": "fd68a2b224902b2deaeab058dea3d3abcd931113",
@@ -1085,7 +1085,7 @@
       },
       "limit": {
         "bin": 193904,
-        "diram": 57071,
+        "diram": 58091,
         "image": 193795
       },
       "reference_commit": "32ab938ed863adfd58b0a81cb0a03c62a08e5309",
@@ -1105,7 +1105,7 @@
       },
       "limit": {
         "bin": 202048,
-        "diram": 74760,
+        "diram": 78412,
         "image": 201726
       },
       "reference_commit": "32ab938ed863adfd58b0a81cb0a03c62a08e5309",

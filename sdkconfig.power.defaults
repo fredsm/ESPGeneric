@@ -3,3 +3,7 @@ CONFIG_PM_ENABLE=y
 # CONFIG_PM_DFS_INIT_AUTO is not set
 # CONFIG_PM_PROFILING is not set
 # CONFIG_PM_TRACE is not set
+# Use basic light sleep; do not allocate optional CPU/peripheral retention.
+# These deeper power-down modes need board qualification before use.
+# CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP is not set
+# CONFIG_PM_POWER_DOWN_PERIPHERAL_IN_LIGHT_SLEEP is not set

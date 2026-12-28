@@ -158,6 +158,10 @@ safe boot skips both the governor and binding.
   or ready capability** (including PSRAM) can enter explicit sleep. Nothing
   is disconnected, flushed, evicted or shut down by the sleep service.
   This deliberately denies mixed compositions even when peers appear idle.
+  Compile out the heavy raw sleep-entry backend for such builds (and PSRAM
+  builds); their public API fails closed, and status reports
+  `sleep_entry_available=false`. The boot wake snapshot remains available.
+  Feature selection, not application code, controls this gate.
 - 4H: every request includes a timer from 100 ms to 24 h (conservative
   initial limits); optionally one board-declared, externally biased,
   unused GPIO input with no configured internal pull and board active level.
@@ -188,9 +192,19 @@ safe boot skips both the governor and binding.
 - Memory: one existing resource-registry reference and small transaction/
   wake fields, <=48-byte total 32-bit manager context. No extra manager,
   timer object, task, queue, heap allocation or wake-source table. Existing
-  SDK wake machinery and fixed-size resource claims are reused. Retain all
-  4D-4F size limits; add two board-specific power CI cases against measured
-  reference-minimal run 43 with 24 KiB image/bin and 8 KiB DIRAM allowances.
+  SDK wake machinery and fixed-size resource claims are reused. Basic light
+  sleep leaves optional CPU/peripheral power-down retention disabled rather
+  than enabling deeper light sleep at the cost of extra RAM. This may reduce
+  the energy savings versus retention-enabled light sleep; deep sleep is
+  unaffected. Do not change SDK cache-off/IRAM safety placement.
+  First integration run 44 measured P4 standalone 201216 B image binary /
+  77388 B DIRAM and P4 reference 201760 B / 77388 B, exceeding the previous
+  DIRAM cap. Mixed builds cannot sleep yet, so remove the unused entry
+  machinery instead of widening mixed-case gates. Only standalone power DIRAM
+  ceilings are adjusted to the measured S3 reference 57067 B / P4 77388 B
+  plus 1024 B of headroom; all
+  non-power and mixed-case limits stay unchanged. Two reference-board cases
+  are measured against reference-minimal run 43.
   Host tests exercise both targets, timer and RTC GPIO paths, invalid
   profiles/pins/modes, logical/native blockers, entry rejection, failure
   unwinding and retained cleanup. Actual wake/reset and current must be

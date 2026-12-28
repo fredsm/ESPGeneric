@@ -46,7 +46,7 @@ typedef struct {
     uint8_t profile, native_locks;
     bool native_ready;
     uint8_t boot_wake_reason, boot_wake_gpio;
-    bool sleep_bound, sleep_cleanup_pending;
+    bool sleep_bound, sleep_entry_available, sleep_cleanup_pending;
     bool power_saving, running, clock_valid, policy_allows_light_sleep;
 } eg_power_status_t;
 
@@ -59,7 +59,7 @@ typedef struct {
     eg_resources_t *sleep_resources;
     uint8_t native_locks, sleep_owner, sleep_pin, sleep_pending;
     uint8_t boot_wake_reason, boot_wake_gpio;
-    bool initialized, running, power_saving, native_configured, sleep_busy;
+    bool initialized, running, power_saving, native_configured, sleep_busy, sleep_entry_available;
 } eg_power_t;
 
 /* Zero-initialize once. All APIs are owner-task only; no ISR/SDK callback

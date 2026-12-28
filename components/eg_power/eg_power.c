@@ -4,7 +4,8 @@
 #include "esp_pm.h"
 #include "sdkconfig.h"
 
-#if !CONFIG_PM_ENABLE || CONFIG_PM_DFS_INIT_AUTO || CONFIG_PM_PROFILING || CONFIG_PM_TRACE
+#if !CONFIG_PM_ENABLE || CONFIG_PM_DFS_INIT_AUTO || CONFIG_PM_PROFILING || CONFIG_PM_TRACE || \
+    CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP || CONFIG_PM_POWER_DOWN_PERIPHERAL_IN_LIGHT_SLEEP
 #error Power requires explicit native PM without automatic startup or instrumentation; use a fresh build directory
 #endif
 
@@ -199,7 +200,8 @@ esp_err_t eg_power_status(const eg_power_t *m, eg_power_status_t *out)
         .performance_owners=m->performance_owners,.no_sleep_owners=m->no_sleep_owners,
         .profile=effective,.power_saving=m->power_saving,.running=m->running,
         .native_ready=ready,.native_locks=m->native_locks,
-        .sleep_bound=m->sleep_resources!=NULL,.sleep_cleanup_pending=m->sleep_pending!=0,
+        .sleep_bound=m->sleep_resources!=NULL,.sleep_entry_available=m->running && m->sleep_entry_available,
+        .sleep_cleanup_pending=m->sleep_pending!=0,
         .boot_wake_reason=m->boot_wake_reason,
         .boot_wake_gpio=m->sleep_resources ? m->boot_wake_gpio : EG_POWER_WAKE_NO_GPIO,
         .min_freq_mhz=m->native_configured ? EG_MIN_MHZ : 0,

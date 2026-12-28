@@ -561,7 +561,7 @@ jobs:
               fi
               if [[ ",$EXPECT," == *,power,* ]]; then
                 grep -Fx "CONFIG_PM_ENABLE=y" "$out/sdkconfig"
-                for flag in PM_DFS_INIT_AUTO PM_PROFILING PM_TRACE; do
+                for flag in PM_DFS_INIT_AUTO PM_PROFILING PM_TRACE PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP PM_POWER_DOWN_PERIPHERAL_IN_LIGHT_SLEEP; do
                   if grep -Fxq "CONFIG_${flag}=y" "$out/sdkconfig"; then
                     echo "Unexpected startup/instrumentation PM flag: $flag"; exit 1
                   fi

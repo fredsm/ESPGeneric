@@ -4,6 +4,13 @@
 #include "eg_system.h"
 #include "esp_sleep.h"
 #include "driver/rtc_io.h"
+#include "sdkconfig.h"
+
+#if EG_POWER_EXPLICIT_SLEEP && !CONFIG_SPIRAM
+#define SLEEP_ENTRY_COMPILED 1
+#else
+#define SLEEP_ENTRY_COMPILED 0
+#endif
 
 /* One owner task and one transaction. No SDK calls before admission, no
  * stored request strings, no timer object, no background task or heap. */
@@ -42,6 +49,7 @@ esp_err_t eg_power_sleep_bind(eg_power_t *m, eg_resources_t *r, unsigned owner)
     if (!owner_task_ready(m) || m->sleep_resources || m->sleep_pending)
         return ESP_ERR_INVALID_STATE;
     m->sleep_resources=r;
+    m->sleep_entry_available=SLEEP_ENTRY_COMPILED;
     m->sleep_owner=(uint8_t)owner;
     m->sleep_pin=EG_POWER_WAKE_NO_GPIO;
     m->boot_wake_reason=wake_reason(&m->boot_wake_gpio);
@@ -53,6 +61,7 @@ esp_err_t eg_power_sleep_bind(eg_power_t *m, eg_resources_t *r, unsigned owner)
 esp_err_t eg_power_sleep_cleanup(eg_power_t *m)
 {
     if (!owner_task_ready(m) || !m->sleep_resources) return ESP_ERR_INVALID_STATE;
+#if SLEEP_ENTRY_COMPILED
     esp_err_t first=ESP_OK, err;
     if (m->sleep_pending&PENDING_EXT1) {
         err=esp_sleep_disable_ext1_wakeup_io(UINT64_C(1)<<m->sleep_pin);
@@ -79,6 +88,9 @@ esp_err_t eg_power_sleep_cleanup(eg_power_t *m)
         } else if (first==ESP_OK) first=ESP_ERR_INVALID_STATE;
     }
     return first;
+#else
+    return m->sleep_pending ? ESP_ERR_INVALID_STATE : ESP_OK;
+#endif
 }
 
 esp_err_t eg_power_sleep(eg_power_t *m, const eg_power_sleep_request_t *req,
@@ -89,6 +101,7 @@ esp_err_t eg_power_sleep(eg_power_t *m, const eg_power_sleep_request_t *req,
     if (!req || (req->mode!=EG_POWER_LIGHT_SLEEP && req->mode!=EG_POWER_DEEP_SLEEP) ||
         req->timer_us<EG_POWER_SLEEP_MIN_US || req->timer_us>EG_POWER_SLEEP_MAX_US)
         return out->entry_error=ESP_ERR_INVALID_ARG;
+#if SLEEP_ENTRY_COMPILED
     eg_power_status_t s;
     /* Until peer coordination is implemented, even an inactive/failed
      * optional service may own SDK resources. Deny the entire composition. */
@@ -149,4 +162,8 @@ esp_err_t eg_power_sleep(eg_power_t *m, const eg_power_sleep_request_t *req,
     out->cleanup_error=eg_power_sleep_cleanup(m);
     if (attempted) (void)eg_power_activity(m);
     return err!=ESP_OK ? err : out->cleanup_error;
+#else
+    (void)m;
+    return out->entry_error=ESP_ERR_INVALID_STATE;
+#endif
 }

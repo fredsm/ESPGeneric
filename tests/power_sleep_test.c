@@ -69,6 +69,17 @@ int main(void)
     assert(status(&p).sleep_bound&&status(&p).boot_wake_reason==EG_POWER_WAKE_GPIO&&status(&p).boot_wake_gpio==4);
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE); /* Normal */
     assert(!eg_power_set_saving(&p,true));
+#if !EG_POWER_EXPLICIT_SLEEP || CONFIG_SPIRAM
+    assert(!status(&p).sleep_entry_available);
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    q.mode=EG_POWER_DEEP_SLEEP;
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    assert(!light_calls&&!deep_calls&&!timer&&!ext1&&!r.count);
+    assert(!eg_power_sleep_cleanup(&p));
+    assert(!eg_power_shutdown(&p)&&!caps.ready);
+    return 0;
+#else
+    assert(status(&p).sleep_entry_available);
     q.timer_us=0;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_ARG);
     q.timer_us=EG_POWER_SLEEP_MAX_US+1;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_ARG);
     q.timer_us=EG_POWER_SLEEP_MIN_US;q.mode=(eg_power_sleep_mode_t)99;
@@ -126,4 +137,5 @@ int main(void)
     assert(!eg_power_shutdown(&p)&&!caps.ready);
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
     return 0;
+#endif
 }

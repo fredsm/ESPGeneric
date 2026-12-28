@@ -55,9 +55,11 @@ class PowerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / ("sleep_test.exe" if os.name == "nt" else "sleep_test")
             for target, maximum in (("ESP32S3", 240), ("ESP32P4", 360)):
-                with self.subTest(target=target):
-                    subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                                    "-DCONFIG_PM_ENABLE=1", f"-DCONFIG_IDF_TARGET_{target}=1",
-                                    f"-DCONFIG_ESP_DEFAULT_CPU_FREQ_MHZ={maximum}",
-                                    *includes, *map(str, sources), "-o", str(binary)], check=True)
-                    subprocess.run([str(binary)], check=True)
+                for enabled, psram in ((1, 0), (0, 0), (1, 1)):
+                    with self.subTest(target=target, explicit_sleep=enabled, psram=psram):
+                        subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                                        "-DCONFIG_PM_ENABLE=1", f"-DCONFIG_IDF_TARGET_{target}=1",
+                                        f"-DCONFIG_ESP_DEFAULT_CPU_FREQ_MHZ={maximum}",
+                                        f"-DEG_POWER_EXPLICIT_SLEEP={enabled}", f"-DCONFIG_SPIRAM={psram}",
+                                        *includes, *map(str, sources), "-o", str(binary)], check=True)
+                        subprocess.run([str(binary)], check=True)

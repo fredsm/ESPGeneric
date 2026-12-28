@@ -94,6 +94,28 @@ typedef struct {
 } eg_board_lcd_spi_t;
 const eg_board_lcd_spi_t *eg_board_lcd_spi(void);
 
+/* Continuous native RGB565 scanout. Board limits authorize one PSRAM buffer;
+ * fixed electrical timing is verified against the actual panel datasheet. */
+typedef struct {
+    uint32_t pclk_hz, framebuffer_limit_bytes;
+    uint16_t width, height, hsync_pulse, hsync_back, hsync_front,
+             vsync_pulse, vsync_back, vsync_front;
+} eg_board_scanout_t;
+typedef struct {
+    eg_board_scanout_t timing;
+    uint8_t data[16], pclk, hsync, vsync, de, disp;
+    bool hsync_idle_low, vsync_idle_low, de_idle_high, pclk_active_neg,
+         pclk_idle_high, disp_active_low;
+} eg_board_lcd_rgb_t;
+typedef struct {
+    eg_board_scanout_t timing;
+    const eg_board_lcd_init_t *init;
+    uint16_t lane_mbps;
+    uint8_t lanes, reset, phy_ldo, init_count;
+} eg_board_lcd_dsi_t;
+const eg_board_lcd_rgb_t *eg_board_lcd_rgb(void);
+const eg_board_lcd_dsi_t *eg_board_lcd_dsi(void);
+
 /* Legacy v1 profiles have no logical bindings or controller permission.
  * Empty tables return NULL and count zero; records remain in flash. */
 const eg_board_interface_t *eg_board_interfaces(size_t *count);

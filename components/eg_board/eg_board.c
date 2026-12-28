@@ -144,9 +144,28 @@ const eg_board_lcd_spi_t *eg_board_lcd_spi(void)
 #endif
 }
 
+const eg_board_lcd_rgb_t *eg_board_lcd_rgb(void)
+{
+#if defined(EG_BOARD_HAS_LCD_RGB) && EG_BOARD_HAS_LCD_RGB
+    return &board_lcd_rgb;
+#else
+    return NULL;
+#endif
+}
+
+const eg_board_lcd_dsi_t *eg_board_lcd_dsi(void)
+{
+#if defined(EG_BOARD_HAS_LCD_DSI) && EG_BOARD_HAS_LCD_DSI
+    return &board_lcd_dsi;
+#else
+    return NULL;
+#endif
+}
+
 uint32_t eg_board_declared_capabilities(void)
 {
     uint32_t declared = 0;
+    if (eg_board_lcd_dsi()) declared |= eg_platform_info()->capabilities & EG_CAP_MIPI_DSI;
     const eg_board_ethernet_t *eth = eg_board_ethernet();
     if (eth && eth->kind == EG_BOARD_ETH_IP101)
         declared |= eg_platform_info()->capabilities & EG_CAP_ETHERNET_MAC;

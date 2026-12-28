@@ -28,6 +28,12 @@
 #ifdef EG_BUILD_HAS_OLED_SSD1306
 #include "eg_oled.h"
 #endif
+#ifdef EG_BUILD_HAS_LCD_RGB
+#include "eg_lcd_rgb.h"
+#endif
+#ifdef EG_BUILD_HAS_LCD_DSI
+#include "eg_lcd_dsi.h"
+#endif
 #endif
 #include "eg_build_capabilities.h"
 #if defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
@@ -165,6 +171,16 @@ static int32_t resources_init(void)
 #ifdef EG_BUILD_HAS_LCD_SPI
     const eg_board_lcd_spi_t *lcd=eg_board_lcd_spi();
     if (lcd) policy.controllers[EG_RESOURCE_SPI - 1] |= (uint16_t)(1u << lcd->instance);
+#endif
+#ifdef EG_BUILD_HAS_LCD_RGB
+    if (eg_board_lcd_rgb()) policy.controllers[EG_RESOURCE_LCD_RGB - 1] = 1;
+#endif
+#ifdef EG_BUILD_HAS_LCD_DSI
+    const eg_board_lcd_dsi_t *dsi=eg_board_lcd_dsi();
+    if (dsi) {
+        policy.controllers[EG_RESOURCE_MIPI_DSI - 1] = 1;
+        if (dsi->phy_ldo==3) policy.controllers[EG_RESOURCE_LDO - 1] = 1u<<3;
+    }
 #endif
     eg_resources_init(&resources, &policy);
     ESP_LOGI(TAG, "Resource policy: assignable GPIO mask 0x%" PRIx64
@@ -419,6 +435,12 @@ static int32_t display_init(void)
 #endif
 #ifdef EG_BUILD_HAS_OLED_SSD1306
     provider=eg_oled_provider(&resources,M_DISPLAY);
+#endif
+#ifdef EG_BUILD_HAS_LCD_RGB
+    provider=eg_lcd_rgb_provider(&resources,M_DISPLAY);
+#endif
+#ifdef EG_BUILD_HAS_LCD_DSI
+    provider=eg_lcd_dsi_provider(&resources,M_DISPLAY);
 #endif
     return eg_display_init(&display,provider,&capabilities,&events);
 }

@@ -1,0 +1,129 @@
+{
+  "schema_version": 2,
+  "id": "rgb-fixture-esp32s3",
+  "name": "Synthetic scanout CI only - do not flash",
+  "target": "esp32s3",
+  "routing_verified": true,
+  "native_radio": true,
+  "reserved_pins": [
+    19,
+    20,
+    43,
+    44
+  ],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f8r8-octal",
+  "memory_variants": [
+    {
+      "id": "f4r0",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f8r0",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f4r2-quad",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 2,
+      "psram_mode": "quad"
+    },
+    {
+      "id": "f8r8-octal",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    },
+    {
+      "id": "f16r8-octal",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    }
+  ],
+  "assignable_pins": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    21,
+    38,
+    39
+  ],
+  "identity": {
+    "manufacturer": "Test only",
+    "model": "rgb-fixture",
+    "revision": "1"
+  },
+  "routing_reference": "Synthetic compile fixture, not a physical board",
+  "input_only_pins": [],
+  "interfaces": [],
+  "devices": [],
+  "lcd_rgb": {
+    "timing": {
+      "width": 800,
+      "height": 480,
+      "pclk_hz": 24000000,
+      "framebuffer_limit_bytes": 768000,
+      "hsync_pulse": 4,
+      "hsync_back": 40,
+      "hsync_front": 20,
+      "vsync_pulse": 4,
+      "vsync_back": 8,
+      "vsync_front": 8
+    },
+    "data": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "pclk": 17,
+    "hsync": 18,
+    "vsync": 21,
+    "de": 38,
+    "disp": 39,
+    "hsync_idle_low": false,
+    "vsync_idle_low": false,
+    "de_idle_high": false,
+    "pclk_active_neg": true,
+    "pclk_idle_high": false,
+    "disp_active_low": false
+  }
+}

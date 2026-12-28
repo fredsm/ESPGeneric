@@ -925,6 +925,296 @@
           }
         }
       }
+    },
+    "lcd_rgb": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timing",
+        "data",
+        "pclk",
+        "hsync",
+        "vsync",
+        "de",
+        "disp",
+        "hsync_idle_low",
+        "vsync_idle_low",
+        "de_idle_high",
+        "pclk_active_neg",
+        "pclk_idle_high",
+        "disp_active_low"
+      ],
+      "properties": {
+        "timing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width",
+            "height",
+            "pclk_hz",
+            "framebuffer_limit_bytes",
+            "hsync_pulse",
+            "hsync_back",
+            "hsync_front",
+            "vsync_pulse",
+            "vsync_back",
+            "vsync_front"
+          ],
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 4,
+              "maximum": 1024,
+              "multipleOf": 4
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            },
+            "pclk_hz": {
+              "type": "integer",
+              "minimum": 1000000,
+              "maximum": 40000000
+            },
+            "framebuffer_limit_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4194304
+            },
+            "hsync_pulse": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "hsync_back": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            },
+            "hsync_front": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            },
+            "vsync_pulse": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "vsync_back": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            },
+            "vsync_front": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            }
+          }
+        },
+        "data": {
+          "type": "array",
+          "minItems": 16,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 54
+          }
+        },
+        "pclk": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 54
+        },
+        "hsync": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 54
+        },
+        "vsync": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 54
+        },
+        "de": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 54
+        },
+        "disp": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 54
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hsync_idle_low": {
+          "type": "boolean"
+        },
+        "vsync_idle_low": {
+          "type": "boolean"
+        },
+        "de_idle_high": {
+          "type": "boolean"
+        },
+        "pclk_active_neg": {
+          "type": "boolean"
+        },
+        "pclk_idle_high": {
+          "type": "boolean"
+        },
+        "disp_active_low": {
+          "type": "boolean"
+        }
+      }
+    },
+    "lcd_dsi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timing",
+        "lanes",
+        "lane_mbps",
+        "reset",
+        "phy_ldo",
+        "init"
+      ],
+      "properties": {
+        "timing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width",
+            "height",
+            "pclk_hz",
+            "framebuffer_limit_bytes",
+            "hsync_pulse",
+            "hsync_back",
+            "hsync_front",
+            "vsync_pulse",
+            "vsync_back",
+            "vsync_front"
+          ],
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 4,
+              "maximum": 1920,
+              "multipleOf": 4
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1200
+            },
+            "pclk_hz": {
+              "type": "integer",
+              "minimum": 1000000,
+              "maximum": 80000000
+            },
+            "framebuffer_limit_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4194304
+            },
+            "hsync_pulse": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "hsync_back": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            },
+            "hsync_front": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            },
+            "vsync_pulse": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "vsync_back": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            },
+            "vsync_front": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            }
+          }
+        },
+        "lanes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "lane_mbps": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 1000
+        },
+        "reset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 54
+        },
+        "phy_ldo": {
+          "enum": [
+            0,
+            3
+          ]
+        },
+        "init": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "data",
+              "delay_ms"
+            ],
+            "properties": {
+              "command": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "data": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              },
+              "delay_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 200
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

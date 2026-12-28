@@ -180,6 +180,68 @@ gates and presets are unchanged. Host tests check all pixel formats,
 wide-row tiling, strided sizes/overflow, text/outline, page boundaries,
 neighbor preservation, bus contention, fault and stop recovery.
 
+## 5J-5L: Continuous scanout, RGB parallel and P4 MIPI DSI
+
+- **5J:** Opt-in `display-scanout` contract checks explicit RGB565 geometry,
+  pixel clock, blanking intervals, one framebuffer byte ceiling and selected
+  PSRAM variant. It rejects oversize/overflowing regions, overlapping source
+  and framebuffer ranges, insufficient contiguous DMA-capable PSRAM or less
+  than 256 KiB remaining PSRAM. No allocation occurs in this contract.
+  Both native providers use one SDK-owned PSRAM framebuffer and copy only
+  the requested rows/columns, then explicitly write back the affected rows
+  to memory. No asynchronous copy or caller buffer retention. Single buffer
+  means tearing is possible; no VSync waiter, queue, second framebuffer,
+  bounce buffers, extra application task, or full-screen UI canvas.
+- **5K:** `lcd-rgb` on S3/P4 uses the native RGB LCD peripheral with 16
+  RGB565 data pins, PCLK, HSYNC, VSYNC, DE and optional display enable.
+  Verified v2 `lcd_rgb` records specify all pins, signal polarities,
+  resolution, timing and framebuffer budget. The raw RGB panel must
+  already be electrically configured for parallel RGB (no SPI command
+  initialization or backlight control here). Conservative RGB geometry
+  up to 1024 pixels per axis, 40 MHz PCLK, and 10-bit vertical total;
+  actual timing and EDMA throughput depend on board/PSRAM speed.
+  Runtime claims the dedicated RGB controller and all output pins
+  atomically (up to 22 of 32 registry claims); if capacity/conflict
+  prevents this, no hardware is started. Externally biased display-enable
+  must be safe during boot/cleanup.
+- **5L:** `lcd-dsi` requires P4, PSRAM and a verified `lcd_dsi` record.
+  Fixed native DSI host 0, one/two lanes, 100-1000 Mbps/lane, virtual channel
+  0, RGB565 video and up to 32 bounded board-specific 8-bit DCS commands
+  (16 bytes/200 ms per entry). The board supplies a verified active-low
+  reset with safe external bias, fixed 2.5 V PHY supply (external, or
+  dedicated native LDO3), and physical lane routing. No assumed controller
+  script, panel probing or generic LDO configuration. Explicitly require
+  exact integer MHz divisors of the SDK default 240 MHz DPI clock from
+  10-80 MHz, and conservative 20% lane headroom. Native PHY clock lock and
+  DBI command waits in ESP-IDF v5.5.2 do not expose a hard timeout; startup
+  on a faulty/unqualified physical panel cannot be guaranteed bounded.
+  Do not enable until board routing, power and init script are verified.
+  Stop asserts reset, deletes DPI, DBI, DSI then releases the LDO and GPIO;
+  failure retains unreleased claims for explicit cleanup. No DCS traffic on stop.
+
+The provider selection remains singular per firmware: RGB/DSI conflict with
+SPI/QSPI LCD and SSD1306. Native providers require configured PSRAM;
+unbound generic PSRAM builds do not activate any hardware. Explicit
+sleep admission remains excluded until coordination in 5T. An 800x480
+RGB565 scanout needs exactly 768000 bytes (750 KiB) of PSRAM, in addition
+to SDK objects/DMA descriptors. This is allocated only on explicit
+activation, never in a headless build. The board ceiling is capped at
+4 MiB. No implicit framebuffer fallback to internal RAM. Display writes
+must run at the existing owner-task boundary and not alongside flash
+operations. Continuous LCD scanout may be affected by competing flash/
+PSRAM traffic; hardware validation is required before claiming performance
+or tear-free operations.
+
+CI adds S3 and P4 native RGB and P4 native DSI synthetic fixtures with
+PSRAM. Fixture pins/scripts are nonphysical; firmware is not uploaded.
+Provisional incremental flash/image (+64 KiB) and DIRAM (+12 KiB)
+ceilings reference the green run 57 PSRAM diagnostics builds, not an
+identical composition. Existing limits remain unchanged. Host SDK mocks
+check full frame admission, 800x480 region copying, cache sync failures,
+conflicts, startup unwind, retained delete failure and retry. Actual
+native runtime allocation, transfer reliability, signal timing and panel
+bring-up must be measured on the intended board.
+
 ## Implementation status
 
 | Group | Scope |
@@ -187,7 +249,7 @@ neighbor preservation, bus contention, fault and stop recovery.
 | 5A-5C | Complete: independent display, touch and input contracts |
 | 5D-5F | Complete: dedicated SPI/QSPI DCS transport, ST7789/ST7735/ILI9341 and verified-routing contract; physical qualification pending |
 | 5G-5I | Complete: partial rendering, optional basic primitives/text, SSD1306 I2C OLED; physical qualification pending |
-| 5J-5L | Advanced panel timing/resource contracts, native RGB, P4 MIPI DSI |
+| 5J-5L | Complete: PSRAM scanout contract, S3/P4 native RGB and P4 native DSI; physical qualification pending |
 | 5M-5O | Capacitive and optional resistive touch, orientation/calibration |
 | 5P-5R | Physical buttons, rotary/directional inputs, gestures |
 | 5S-5U | Backlight, display sleep, safe power coordination, diagnostics/settings |

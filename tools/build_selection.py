@@ -209,6 +209,11 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
         require(not ("ethernet-native" in done and eth["kind"] != "ip101-rmii") and
                 not ("ethernet-spi" in done and eth["kind"] != "w5500-spi"),
                 "selected Ethernet driver does not match board binding")
+    for driver, binding in (("lcd-rgb","lcd_rgb"),("lcd-dsi","lcd_dsi")):
+        if driver in done and binding in board:
+            t = board[binding]["timing"]
+            require(board["memory"]["psram_mb"]*1024*1024 >= t["width"]*t["height"]*2+256*1024,
+                    "selected PSRAM variant cannot fit scanout memory and reserve")
     for ident in order:
         overlap = set(modules[ident]["conflicts"]) & done
         require(not overlap, f"{ident} conflicts with {', '.join(sorted(overlap))}")

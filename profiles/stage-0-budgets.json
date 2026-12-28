@@ -1672,6 +1672,72 @@
       "reference_commit": "2f0f2ee3238e9fca1811c8c9ef6cb74b2e873ef4",
       "reference_run": 52232001126,
       "board": "oled-fixture-esp32p4"
+    },
+    "esp32s3/rgb-fixture": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "display-scanout",
+        "lcd-rgb"
+      ],
+      "baseline": {
+        "bin": 175888,
+        "diram": 51947,
+        "image": 175775
+      },
+      "limit": {
+        "bin": 241424,
+        "diram": 64235,
+        "image": 241311
+      },
+      "reference_commit": "48188b950d4e5faaf24a833d6869047e305d454f",
+      "reference_run": 52236717269,
+      "board": "rgb-fixture-esp32s3"
+    },
+    "esp32p4/rgb-fixture": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "display-scanout",
+        "lcd-rgb"
+      ],
+      "baseline": {
+        "bin": 190064,
+        "diram": 75362,
+        "image": 189728
+      },
+      "limit": {
+        "bin": 255600,
+        "diram": 87650,
+        "image": 255264
+      },
+      "reference_commit": "48188b950d4e5faaf24a833d6869047e305d454f",
+      "reference_run": 52236717269,
+      "board": "rgb-fixture-esp32p4"
+    },
+    "esp32p4/dsi-fixture": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "display-scanout",
+        "lcd-dsi"
+      ],
+      "baseline": {
+        "bin": 190064,
+        "diram": 75362,
+        "image": 189728
+      },
+      "limit": {
+        "bin": 255600,
+        "diram": 87650,
+        "image": 255264
+      },
+      "reference_commit": "48188b950d4e5faaf24a833d6869047e305d454f",
+      "reference_run": 52236717269,
+      "board": "dsi-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {

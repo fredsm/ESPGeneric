@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "display-scanout",
+  "kind": "feature",
+  "component": "eg_scanout",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "display"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_scanout_plan",
+    "eg_scanout_admit",
+    "eg_scanout_claim",
+    "eg_scanout_write"
+  ]
+}

@@ -56,6 +56,9 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
     compiled |= EG_CAP_SERIAL_CONSOLE;
 #endif
+#ifdef EG_BUILD_HAS_LCD_DSI
+    compiled |= EG_CAP_MIPI_DSI;
+#endif
 #ifdef EG_BUILD_HAS_DISPLAY
     compiled |= EG_CAP_DISPLAY;
 #endif

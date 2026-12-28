@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "lcd-dsi",
+  "kind": "driver",
+  "component": "eg_lcd_dsi",
+  "targets": [
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "display-scanout"
+  ],
+  "conflicts": [
+    "lcd-spi",
+    "oled-ssd1306",
+    "lcd-rgb"
+  ],
+  "hardware": [
+    "psram"
+  ],
+  "link_symbols": [
+    "eg_lcd_dsi_provider"
+  ]
+}

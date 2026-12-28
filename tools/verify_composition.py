@@ -75,6 +75,7 @@ def main():
         sdmmc = "storage-sdmmc" in expected
         removable = sdspi or sdmmc
         battery_adc = "battery-adc" in expected
+        scanout = bool(expected & {"lcd-rgb", "lcd-dsi"})
         verify_partitions(table, flash, board["memory"]["flash_mb"])
         declared = {m["component"] for m in modules.values()}
         selected_components = {modules[ident]["component"] for ident in expected}
@@ -112,7 +113,7 @@ def main():
             if sdmmc:
                 require({"sdmmc", "esp_driver_sdmmc"} <= built, "missing native SDMMC dependencies")
         else:
-            require(not (built & (native_storage - ({"sdmmc", "esp_driver_sdmmc", "esp_driver_sdspi"} if hosted or battery_adc else set()))), "unexpected native storage dependency")
+            require(not (built & (native_storage - ({"sdmmc", "esp_driver_sdmmc", "esp_driver_sdspi"} if hosted or battery_adc or scanout else set()))), "unexpected native storage dependency")
         require(("esp_psram" in built) == bool(board["memory"]["psram_mb"]),
                 "unexpected PSRAM component inclusion")
         compiler = Path(project["c_compiler"])
@@ -134,13 +135,24 @@ def main():
             else:
                 require("esp_deep_sleep_try_to_start" not in symbols,
                         "unavailable explicit sleep backend retained in mixed composition")
+        require(("esp_lcd" in built) == scanout, "unexpected native scanout component")
         if expected & {"display", "touch", "input"}:
-            require(not {n for n in built if n.split("__")[-1] in
-                         {"esp_lcd", "esp_lcd_touch", "lvgl"}},
-                    "presentation foundation must not select native panel or UI components")
+            require(not {n for n in built if n.split("__")[-1] in {"esp_lcd_touch", "lvgl"}},
+                    "unexpected native touch or UI component")
             require(not ({"esp_lcd_panel_draw_bitmap", "esp_lcd_new_panel_io_spi",
                           "lv_init", "esp_lcd_touch_read_data"} & symbols),
-                    "unexpected native display or touch provider")
+                    "unexpected native bitmap-copy, SPI LCD or touch provider")
+        for driver, group in (
+            ("lcd-rgb", {"esp_lcd_new_rgb_panel", "esp_lcd_rgb_panel_get_frame_buffer"}),
+            ("lcd-dsi", {"esp_lcd_new_dsi_bus", "esp_lcd_new_panel_dpi",
+                         "esp_lcd_new_panel_io_dbi", "esp_lcd_dpi_panel_get_frame_buffer",
+                         "esp_ldo_acquire_channel"}),
+        ):
+            require((group <= symbols) if driver in expected else not ((group - {"esp_ldo_acquire_channel"}) & symbols),
+                    "unexpected native scanout provider: "+driver)
+        if scanout:
+            require({"esp_lcd_panel_init", "esp_lcd_panel_del", "esp_cache_msync"} <= symbols,
+                    "missing scanout lifecycle or cache writeback")
         if "lcd-spi" in expected:
             require({"spi_bus_initialize", "spi_bus_add_device", "spi_device_queue_trans",
                      "spi_device_get_trans_result"} <= symbols, "LCD native SPI transport missing")

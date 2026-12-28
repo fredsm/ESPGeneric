@@ -325,6 +325,30 @@ jobs:
             features: render-basic
             expect: display,i2c,oled-ssd1306,render-basic
           - target: esp32s3
+            board: rgb-fixture-esp32s3
+            variant: f8r8-octal
+            case: rgb-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-rgb
+            expect: display,display-scanout,lcd-rgb
+          - target: esp32p4
+            board: rgb-fixture-esp32p4
+            variant: f16r16-hex
+            case: rgb-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-rgb
+            expect: display,display-scanout,lcd-rgb
+          - target: esp32p4
+            board: dsi-fixture-esp32p4
+            variant: f16r16-hex
+            case: dsi-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-dsi
+            expect: display,display-scanout,lcd-dsi
+          - target: esp32s3
             variant: f4r0
             case: power
             mode: generic-configurable
@@ -717,6 +741,9 @@ jobs:
               elif [[ "$CASE" == "oled-fixture" ]]; then
                 mkdir -p boards/ci-oled-fixture
                 cp "tests/fixtures/oled-$TARGET.json" boards/ci-oled-fixture/board.json
+              elif [[ "$CASE" == "rgb-fixture" || "$CASE" == "dsi-fixture" ]]; then
+                mkdir -p boards/ci-scanout-fixture
+                cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-scanout-fixture/board.json
               fi
               args=(--board "${BOARD:-generic-$TARGET}" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
               if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
@@ -815,7 +842,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture'
+        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

@@ -266,6 +266,62 @@ def validate_bindings(board, require, exact_keys, slug):
                     all(type(v) is int and 0 <= v <= 255 for v in step["data"]) and
                     type(step["delay_ms"]) is int and 0 <= step["delay_ms"] <= 200,
                     "invalid LCD init step")
+    def scanout_timing(t, dsi):
+        fields = {"width", "height", "pclk_hz", "framebuffer_limit_bytes", "hsync_pulse",
+                  "hsync_back", "hsync_front", "vsync_pulse", "vsync_back", "vsync_front"}
+        exact_keys(t, fields, "scanout timing")
+        require(all(type(t[k]) is int for k in fields), "scanout timing must be integers")
+        require(4 <= t["width"] <= (1920 if dsi else 1024) and t["width"] % 4 == 0 and
+                1 <= t["height"] <= (1200 if dsi else 1024) and
+                1_000_000 <= t["pclk_hz"] <= (80_000_000 if dsi else 40_000_000) and
+                (not dsi or (t["pclk_hz"] >= 10_000_000 and t["pclk_hz"] % 1_000_000 == 0 and
+                             240_000_000 % t["pclk_hz"] == 0)), "invalid scanout geometry or clock")
+        for axis, dim, limit in (("h", "width", 2048), ("v", "height", 1536 if dsi else 1024)):
+            require(1 <= t[axis+"sync_pulse"] <= 64 and 1 <= t[axis+"sync_back"] <= 255 and
+                    1 <= t[axis+"sync_front"] <= 255 and
+                    t[dim]+sum(t[axis+"sync_"+k] for k in ("pulse","back","front")) <= limit,
+                    "invalid scanout blanking interval")
+        require(dsi or t["vsync_pulse"]+t["vsync_back"] <= 256, "RGB vertical back interval exceeds register")
+        require(t["width"]*t["height"]*2 <= t["framebuffer_limit_bytes"] <= 4*1024*1024,
+                "scanout framebuffer exceeds board budget")
+        require(any(v["psram_mb"]*1024*1024 >= t["width"]*t["height"]*2+256*1024
+                    for v in board["memory_variants"]), "no suitable PSRAM memory variant for scanout")
+
+    if "lcd_rgb" in board:
+        rgb = board["lcd_rgb"]
+        flags = {"hsync_idle_low","vsync_idle_low","de_idle_high","pclk_active_neg",
+                 "pclk_idle_high","disp_active_low"}
+        exact_keys(rgb, {"timing", "data", "pclk", "hsync", "vsync", "de", "disp"} | flags, "RGB binding")
+        require(verified and all(type(rgb[k]) is bool for k in flags), "RGB requires verified routing and polarity")
+        scanout_timing(rgb["timing"], False)
+        require(isinstance(rgb["data"], list) and len(rgb["data"]) == 16, "RGB565 requires 16 output pins")
+        for gpio in rgb["data"]:
+            pin(gpio, True)
+        for signal in ("pclk","hsync","vsync","de","disp"):
+            pin(rgb[signal], True, signal == "disp")
+        require(rgb["disp"] is not None or not rgb["disp_active_low"], "RGB display polarity requires enable pin")
+
+    if "lcd_dsi" in board:
+        dsi = board["lcd_dsi"]
+        exact_keys(dsi, {"timing","lanes","lane_mbps","reset","phy_ldo","init"}, "DSI binding")
+        require(verified and target == "esp32p4", "DSI requires verified P4 routing")
+        scanout_timing(dsi["timing"], True)
+        require(type(dsi["lanes"]) is int and dsi["lanes"] in (1,2) and
+                type(dsi["lane_mbps"]) is int and 100 <= dsi["lane_mbps"] <= 1000 and
+                dsi["timing"]["pclk_hz"]//1_000_000*20 <= dsi["lanes"]*dsi["lane_mbps"],
+                "DSI lane bandwidth below conservative scanout envelope")
+        require(type(dsi["phy_ldo"]) is int and dsi["phy_ldo"] in (0,3),
+                "DSI PHY requires verified external 2.5V or dedicated LDO3")
+        pin(dsi["reset"], True)
+        init = dsi["init"]
+        require(isinstance(init,list) and 1 <= len(init) <= 32, "DSI requires verified DCS initialization")
+        for step in init:
+            exact_keys(step, {"command","data","delay_ms"}, "DSI init step")
+            require(type(step["command"]) is int and 0 <= step["command"] <= 255 and
+                    isinstance(step["data"],list) and len(step["data"]) <= 16 and
+                    all(type(v) is int and 0 <= v <= 255 for v in step["data"]) and
+                    type(step["delay_ms"]) is int and 0 <= step["delay_ms"] <= 200,
+                    "invalid DSI init step")
     oleds = [d for d in board["devices"] if d["driver"] == "oled-ssd1306"]
     require(len(oleds) <= 1, "one SSD1306 display binding is supported")
     if oleds:
@@ -326,6 +382,28 @@ def generate_bindings(selection):
         lines.append(f"static const eg_board_lcd_spi_t board_lcd_spi = {{.panel=EG_BOARD_LCD_{panel}, "
                      f".quad={int(lcd['transport']=='qspi')}, {params}, .pins={{{fields}}}, "
                      f".init={init_ptr}, .init_count={len(lcd['init'])}}};")
+    def scanout_fields(t):
+        return ", ".join(f".{k}={v}" for k,v in sorted(t.items()))
+    rgb = selection.get("lcd_rgb")
+    lines.append(f"#define EG_BOARD_HAS_LCD_RGB {int(rgb is not None)}")
+    if rgb:
+        fields = ", ".join(f".{k}={int(v) if v is not None else 'EG_BOARD_NO_PIN'}"
+                           for k,v in sorted(rgb.items()) if k not in ("timing","data"))
+        data = ", ".join(str(v) for v in rgb["data"])
+        lines.append(f"static const eg_board_lcd_rgb_t board_lcd_rgb = {{.timing={{{scanout_fields(rgb['timing'])}}}, "
+                     f".data={{{data}}}, {fields}}};")
+    dsi = selection.get("lcd_dsi")
+    lines.append(f"#define EG_BOARD_HAS_LCD_DSI {int(dsi is not None)}")
+    if dsi:
+        lines.append("static const eg_board_lcd_init_t board_dsi_init[] = {")
+        for step in dsi["init"]:
+            data = ", ".join(str(v) for v in step["data"]) or "0"
+            lines.append(f"    {{.command={step['command']}, .length={len(step['data'])}, "
+                         f".delay_ms={step['delay_ms']}, .data={{{data}}}}},")
+        lines.append("};")
+        fields = ", ".join(f".{k}={dsi[k]}" for k in ("lanes","lane_mbps","reset","phy_ldo"))
+        lines.append(f"static const eg_board_lcd_dsi_t board_lcd_dsi = {{.timing={{{scanout_fields(dsi['timing'])}}}, "
+                     f"{fields}, .init=board_dsi_init, .init_count={len(dsi['init'])}}};")
     if interfaces:
         lines.append("static const eg_board_interface_t board_interfaces[] = {")
         for entry in interfaces:

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "lcd-rgb",
+  "kind": "driver",
+  "component": "eg_lcd_rgb",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "display-scanout"
+  ],
+  "conflicts": [
+    "lcd-spi",
+    "oled-ssd1306",
+    "lcd-dsi"
+  ],
+  "hardware": [
+    "psram"
+  ],
+  "link_symbols": [
+    "eg_lcd_rgb_provider"
+  ]
+}

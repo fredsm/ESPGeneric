@@ -131,7 +131,9 @@ def validate_bindings(board, require, exact_keys, slug):
         require(isinstance(entry, dict), "invalid device")
         kind = entry.get("kind")
         require(isinstance(kind, str) and kind in DEVICE_KEYS, "unsupported device kind")
-        exact_keys(entry, {"id", "kind", "driver"} | DEVICE_KEYS[kind], "device")
+        exact_keys(entry, {"id", "kind", "driver"} | DEVICE_KEYS[kind] | ({"peripheral"} if "peripheral" in entry else set()), "device")
+        require(type(entry.get("peripheral", False)) is bool and
+                ("peripheral" not in entry or kind != "sdmmc"), "invalid peripheral catalog marker")
         name(entry)
         require(slug(entry["driver"]), "invalid device driver ID")
         require(entry["driver"] != "storage-sdspi" or kind == "spi",
@@ -500,6 +502,7 @@ def generate_bindings(selection):
                           f'.mode = {entry["mode"]}, .cs_active_high = {int(entry["cs_active_high"])}')
             prefix = (f'    {{.id = "{entry["id"]}", .driver = "{entry["driver"]}", '
                       f'.kind = {KIND[kind]}, .interface_index = {n}')
-            lines.append(prefix + (f", .config.{kind} = {{{fields}}}" if fields else "") + "},")
+            lines.append(prefix + (", .peripheral = true" if entry.get("peripheral") else "") +
+                         (f", .config.{kind} = {{{fields}}}" if fields else "") + "},")
         lines.append("};")
     return "\n".join(lines) + "\n"

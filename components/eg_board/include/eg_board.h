@@ -53,6 +53,7 @@ typedef struct {
 typedef struct {
     const char *id, *driver;
     uint8_t kind, interface_index; /* GPIO uses EG_BOARD_NO_INTERFACE */
+    bool peripheral; /* explicit Stage 7 catalog membership; no activation */
     union {
         struct { uint8_t pin, output, initial, pull, active_low; } gpio;
         struct { uint8_t address; } i2c;

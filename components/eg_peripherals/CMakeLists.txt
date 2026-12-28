@@ -1,0 +1,2 @@
+idf_component_register(SRCS "eg_peripherals.c" INCLUDE_DIRS "include" REQUIRES eg_board eg_capabilities eg_resources eg_events esp_common)
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u eg_peripherals_init" "-u eg_peripherals_count" "-u eg_peripherals_at" "-u eg_peripherals_find" "-u eg_peripherals_availability" "-u eg_peripheral_open" "-u eg_peripheral_read" "-u eg_peripheral_close" "-u eg_peripherals_quiescent" "-u eg_peripherals_shutdown")

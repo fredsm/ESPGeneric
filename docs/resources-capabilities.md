@@ -32,3 +32,5 @@ declaration. Input readiness indicates the normalized event service, not
 attached hardware. IDs 12-14 append three optional lifecycle owners without
 changing existing IDs, the 16-owner limit, or the 32-claim registry.
 No hardware routing or claims are added by the manager-only compositions.
+
+Stage 7A-7C adds software capability bit 25 (`EG_CAP_PERIPHERALS`) and lifecycle ID 19. Manager readiness is independent of hardware/provider availability. The existing 16-byte capability masks, 24 owner IDs and 32 physical claims remain unchanged. See [Stage 7](stage-7.md).

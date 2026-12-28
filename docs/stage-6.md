@@ -94,6 +94,46 @@ measurements and any gate calibration must be tracked from CI, not estimated.
   The 6A–6C headless measurements from green run 66 are recorded, and the
   existing headless gate stays unchanged.
 
+## 6G-6I - Headless invocation, serial adapter and results
+
+- Any trusted owner-task frontend uses the same typed request API, independent
+  of display/serial. Up to two positional arguments (bool, signed/unsigned
+  32-bit integer, printable text up to 48 bytes); the immutable callback
+  schema declares exact types. Argument memory is borrowed only during start.
+  Existing zero-argument ID entry point remains available.
+- Every accepted run receives a nonzero monotonic boot-local token, even when
+  start or cleanup fails. Query/cancel/wake by token cannot accidentally target
+  a subsequent run of the same tool; exhaustion fails closed. Each slot retains
+  only its latest run and scalar result (bool/i32/u32), plus independent
+  operational/cleanup errors. An omitted result preserves the last valid result;
+  invalid results fail the tool. No result history, allocation, JSON or copied
+  strings. Tokens survive runtime shutdown/reinitialization but not reboot.
+- Optional `tool-console` depends on `serial-console` and `tool-runtime`.
+  It uses the existing 64-byte line parser and primary SDK UART/USB Serial/JTAG
+  transport. No extra RX buffer, worker task, timer, display or PSRAM.
+  Commands: `tools`, `tool start <id> [args]`, `tool bg <id> [args]`,
+  `tool status [run]`, `tool cancel <run>`, `tool wake <run>`.
+  Decimal scalar arguments are checked for overflow; bool is 0/1, text is one
+  printable token without spaces (programmatic requests may include spaces).
+  Availability, state and result type use the public enum values; status is
+  on demand. The console does not retain or print argument text.
+- Cooperative transport pumps at owner-task read boundaries, even during
+  continuous RX, and waits until the next deadline (rounded up to an RTOS tick).
+  No deadline means indefinite blocking; explicit serial wake is supported.
+  Future asynchronous frontends must supply an owner-task wake mechanism.
+  Exit/RX error cancels only runs launched by this session; failed cleanup
+  remains quarantined. Safe boot retains the original recovery console with
+  tools unavailable. Without tool-console the native console stays unchanged.
+- Production catalog remains intentionally empty until reference tools.
+  Headless integrations without serial call invoke/pump/query directly; there
+  is no auto-launch or implicit hardware activation.
+- Target runtime/descriptor/slot bounds now 96/24/40 bytes, with at most 2 slots.
+  Optional console adds only two run tokens and existing owner-task stack
+  locals. Native f4r0 S3/P4 tool-console gates reference the measured Stage 0
+  configurable composition (+16 KiB image/bin, +2 KiB DIRAM). Earlier gates
+  remain unchanged. Host tests cover overflow, stale tokens, argument validation,
+  deadline waits, result errors, reuse and session-scoped cancellation.
+
 ## Planned groups
 
 | Group | Scope |

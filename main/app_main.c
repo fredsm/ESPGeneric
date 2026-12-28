@@ -14,6 +14,9 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_TOOL_CONSOLE
+#include "eg_tool_console.h"
+#endif
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
 #include "eg_tools.h"
 #endif
@@ -841,6 +844,10 @@ static void console_command(eg_console_command_t command, void *context)
 #ifdef EG_BUILD_HAS_POWER
         puts("power (read-only status) | config powersaving on | config powersaving off");
 #endif
+#ifdef EG_BUILD_HAS_TOOL_CONSOLE
+        puts("tools | tool start <id> [args] | tool bg <id> [args]\n"
+             "tool status [run] | tool cancel <run> | tool wake <run>");
+#endif
         break;
     case EG_CONSOLE_STATUS:
         printf("board=%s target=%s boot=%u uptime_us=%" PRIu64 "\n",
@@ -948,7 +955,14 @@ void app_main(void)
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
     /* Explicit build opt-in; usable even after a safe boot. No new task. */
     eg_config_t pending = config.value;
+#ifdef EG_BUILD_HAS_TOOL_CONSOLE
+    eg_tool_console_t session={.tools=&tools,.events=&events,.now=eg_system_uptime_us};
+    const eg_console_hooks_t hooks={.line=eg_tool_console_line,.wait_ms=eg_tool_console_wait,
+                                    .close=eg_tool_console_close,.context=&session};
+    const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
+#else
     const int32_t error = eg_console_run(console_command, &pending);
+#endif
     if (error) ESP_LOGE(TAG, "Console unavailable: %" PRId32, error);
 #elif defined(EG_BUILD_HAS_POWER)
     if (mode == EG_BOOT_NORMAL && config.value.power_saving &&

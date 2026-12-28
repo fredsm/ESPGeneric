@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "id": "tool-console",
+  "kind": "feature",
+  "component": "eg_tool_console",
+  "requires": [
+    "serial-console",
+    "tool-runtime"
+  ],
+  "link_symbols": [
+    "eg_tool_console_line",
+    "eg_tool_console_wait",
+    "eg_tool_console_close",
+    "eg_console_run_cooperative"
+  ]
+}

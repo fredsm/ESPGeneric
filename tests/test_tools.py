@@ -23,6 +23,9 @@ class ToolTests(unittest.TestCase):
                 self.assertEqual(select(modules, presets, board, mode)["selected"], [])
                 self.assertEqual(select(modules, presets, board, mode,
                                         features=["tool-runtime"])["selected"], ["tool-runtime"])
+                self.assertEqual(select(modules, presets, board, mode,
+                                        features=["tool-console"])["selected"],
+                                 ["serial-console", "tool-runtime", "tool-console"])
         self.assertTrue(power_sleep_supported(["power", "tool-runtime"]))
         self.assertTrue(power_sleep_supported(["power", "tool-runtime", "storage", "connectivity"]))
         self.assertFalse(power_sleep_supported(["power", "tool-runtime", "serial-console"]))
@@ -32,6 +35,7 @@ class ToolTests(unittest.TestCase):
                                 cwd=ROOT, check=True, capture_output=True, text=True)
         self.assertIn("tool-runtime", result.stdout)
         self.assertIn("tool-services", result.stdout)
+        self.assertIn("tool-console", result.stdout)
 
     def test_tool_size_gates(self):
         budgets = json.loads((ROOT / "profiles/stage-0-budgets.json").read_text())
@@ -45,6 +49,12 @@ class ToolTests(unittest.TestCase):
             for metric in ("image", "bin", "diram"):
                 self.assertEqual(entry["limit"][metric] - entry["baseline"][metric],
                                  1024 if metric == "diram" else 16384)
+            console = budgets["cases"][target + "/tool-console"]
+            self.assertEqual(console["selected"], ["serial-console", "tool-console", "tool-runtime"])
+            self.assertEqual(console["baseline"], budgets["cases"][target + "/configurable"]["baseline"])
+            for metric in ("image", "bin", "diram"):
+                self.assertEqual(console["limit"][metric] - console["baseline"][metric],
+                                 2048 if metric == "diram" else 16384)
             prior = budgets["stage6_tool_reference"]["measurements"][target + "/tool-runtime"]
             for metric, value in prior.items():
                 self.assertLessEqual(value, budgets["cases"][target + "/tool-runtime"]["limit"][metric])
@@ -55,13 +65,19 @@ class ToolTests(unittest.TestCase):
     def test_execution(self):
         self.compile_runtime("tool_execution_test.c")
 
-    def compile_runtime(self, filename):
+    def test_invocation_and_console(self):
+        self.compile_runtime("tool_invocation_test.c", console=True)
+
+    def compile_runtime(self, filename, console=False):
         cc = shutil.which(os.environ.get("CC", "cc"))
         self.assertIsNotNone(cc)
         components = ["eg_tools", "eg_capabilities", "eg_lifecycle", "eg_events", "eg_resources", "eg_platform"]
         includes = ["-I" + str(ROOT / "tests/stubs"), "-I" + str(ROOT / "main")] + ["-I" + str(ROOT / "components" / c / "include") for c in components]
         sources = [ROOT / "tests" / filename] + [
             ROOT / "components" / c / (c + ".c") for c in components[:-1]]
+        if console:
+            includes += ["-I" + str(ROOT / "components" / c / "include") for c in ("eg_console", "eg_tool_console")]
+            sources += [ROOT / "components/eg_tool_console/eg_tool_console.c"]
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / ("tools.exe" if os.name == "nt" else "tools")
             subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",

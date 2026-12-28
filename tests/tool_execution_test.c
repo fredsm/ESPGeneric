@@ -13,8 +13,9 @@ typedef struct {
 } fake_t;
 static const eg_resource_key_t pin={EG_RESOURCE_GPIO,2};
 
-static esp_err_t start(void *ctx,uint8_t owner,uint64_t now,eg_tool_next_t *next)
+static esp_err_t start(void *ctx,uint8_t owner,uint64_t now,const eg_tool_argument_t *args,size_t count,eg_tool_next_t *next)
 {
+    (void)args; (void)count;
     fake_t *f=ctx;
     ++f->starts;f->tag=owner;
     assert(!eg_tools_quiescent(f->m));
@@ -42,7 +43,7 @@ static esp_err_t stop(void *ctx,uint8_t owner,eg_tool_exit_t reason)
     if (f->claim && !f->leak && !f->stop_error) assert(eg_resources_release(f->resources,owner,&pin,1));
     return f->stop_error;
 }
-static const eg_tool_ops_t ops={start,step,stop};
+static const eg_tool_ops_t ops={.start=start,.step=step,.stop=stop};
 
 static void edge_cases(void)
 {

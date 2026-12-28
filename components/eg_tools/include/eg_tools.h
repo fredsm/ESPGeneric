@@ -25,13 +25,30 @@ enum { EG_TOOL_BACKGROUND = 1u }; /* explicit descriptor opt-in */
 /* A successful callback either completes or supplies an absolute uptime
  * deadline (NO_DEADLINE = explicitly woken by owner task). Output starts
  * as NO_DEADLINE. Immediate/overdue work is deferred by >=1 ms. */
-typedef struct { uint64_t due_us; bool complete; } eg_tool_next_t;
+#define EG_TOOL_ARG_LIMIT 2
+#define EG_TOOL_TEXT_LIMIT 48
+typedef enum { EG_TOOL_VALUE_NONE, EG_TOOL_VALUE_BOOL, EG_TOOL_VALUE_I32,
+               EG_TOOL_VALUE_U32, EG_TOOL_VALUE_TEXT } eg_tool_value_type_t;
 typedef struct {
-    esp_err_t (*start)(void *context, uint8_t owner, uint64_t now, eg_tool_next_t *next);
+    union { uint32_t number; int32_t signed_number; const char *text; } value;
+    uint8_t type;
+} eg_tool_argument_t;
+/* Scalar result, retained only until this slot is reused. TEXT is input-only. */
+typedef struct { uint32_t value; uint8_t type; } eg_tool_result_t;
+typedef struct { uint64_t due_us; eg_tool_result_t result; bool complete; } eg_tool_next_t;
+typedef struct {
+    const eg_tool_argument_t *arguments; /* borrowed during synchronous start only */
+    uint16_t id;
+    uint8_t argument_count;
+    bool background;
+} eg_tool_request_t;
+typedef struct {
+    esp_err_t (*start)(void *context, uint8_t owner, uint64_t now, const eg_tool_argument_t *arguments, size_t count, eg_tool_next_t *next);
     esp_err_t (*step)(void *context, uint8_t owner, uint64_t now, eg_tool_next_t *next);
     /* Called once even after failed start. Success confirms private hardware
      * and async callbacks stopped; scoped shared leases can then be retired. */
     esp_err_t (*stop)(void *context, uint8_t owner, eg_tool_exit_t reason);
+    uint8_t argument_types[EG_TOOL_ARG_LIMIT]; /* exact positional schema, NONE terminates */
 } eg_tool_ops_t;
 
 /* Stable logical IDs, not hardware owner IDs. Descriptors, operations,
@@ -65,12 +82,16 @@ typedef struct {
     uint64_t due_us;
     const eg_tool_descriptor_t *tool;
     esp_err_t error, cleanup_error;
+    uint32_t token;
+    eg_tool_result_t result;
     uint8_t state;
 } eg_tool_slot_t;
 
 typedef struct {
     uint64_t due_us;
     esp_err_t error, cleanup_error;
+    uint32_t token;
+    eg_tool_result_t result;
     uint16_t id;
     uint8_t state, owner;
 } eg_tool_status_t;
@@ -96,6 +117,7 @@ typedef struct {
     const eg_tool_binding_t *binding;
     eg_tool_slot_t foreground;
     uint64_t last_now;
+    uint32_t sequence;
     uint8_t count;
     bool initialized, busy, closing;
 } eg_tools_t;
@@ -114,6 +136,13 @@ eg_tool_availability_t eg_tools_availability(const eg_tools_t *manager, uint16_t
 esp_err_t eg_tools_bind(eg_tools_t *manager, const eg_tool_binding_t *binding);
 /* Explicit start only, no preemption or duplicate active tool. Successful
  * terminal slots can be reused; cleanup-failed slots cannot. */
+/* Accepted starts receive a nonzero boot-local token, even if start fails.
+ * Rejected requests return token zero. Tokens never alias a later run. */
+esp_err_t eg_tools_invoke(eg_tools_t *manager, const eg_tool_request_t *request,
+                          uint64_t now, uint32_t *token);
+bool eg_tools_query(const eg_tools_t *manager, uint32_t token, eg_tool_status_t *out);
+esp_err_t eg_tools_cancel_run(eg_tools_t *manager, uint32_t token);
+esp_err_t eg_tools_wake_run(eg_tools_t *manager, uint32_t token, uint64_t now);
 esp_err_t eg_tools_start(eg_tools_t *manager, uint16_t id, bool background, uint64_t now);
 esp_err_t eg_tools_cancel(eg_tools_t *manager, uint16_t id);
 esp_err_t eg_tools_wake(eg_tools_t *manager, uint16_t id, uint64_t now);

@@ -29,7 +29,7 @@ eg_console_command_t eg_console_feed(eg_console_parser_t *p, uint8_t byte)
 {
     if (byte == '\r' || byte == '\n') {
         eg_console_command_t result = EG_CONSOLE_NONE;
-        if (p->discard) result = EG_CONSOLE_INVALID;
+        if (p->discard) { p->line[0]=0; result = EG_CONSOLE_INVALID; }
         else if (p->length) {
             p->line[p->length] = '\0';
             result = EG_CONSOLE_INVALID;

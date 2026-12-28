@@ -1,9 +1,9 @@
 #include "eg_tools.h"
 
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_tools_t) <= 80, "tool runtime must remain compact");
+_Static_assert(sizeof(eg_tools_t) <= 96, "tool runtime must remain compact");
 _Static_assert(sizeof(eg_tool_descriptor_t) <= 24, "tool descriptor must remain compact");
-_Static_assert(sizeof(eg_tool_slot_t) <= 32, "tool slot must remain compact");
+_Static_assert(sizeof(eg_tool_slot_t) <= 40, "tool slot must remain compact");
 #endif
 
 static bool mutable(const eg_tools_t *m)
@@ -32,6 +32,39 @@ static bool clock_ok(const eg_tools_t *m, uint64_t now)
     return now != EG_TOOL_NO_DEADLINE && now >= m->last_now;
 }
 
+static bool valid_schema(const eg_tool_ops_t *ops)
+{
+    bool end=false;
+    for (unsigned i=0;i<EG_TOOL_ARG_LIMIT;++i) {
+        uint8_t t=ops->argument_types[i];
+        if (t==EG_TOOL_VALUE_NONE) end=true;
+        else if (end || t>EG_TOOL_VALUE_TEXT) return false;
+    }
+    return true;
+}
+
+static bool valid_arguments(const eg_tool_ops_t *ops, const eg_tool_request_t *r)
+{
+    if (r->argument_count>EG_TOOL_ARG_LIMIT || (r->argument_count && !r->arguments)) return false;
+    for (unsigned i=0;i<EG_TOOL_ARG_LIMIT;++i) {
+        const uint8_t type=ops->argument_types[i];
+        if (i>=r->argument_count) { if (type) return false; continue; }
+        const eg_tool_argument_t *a=&r->arguments[i];
+        if (!type || a->type!=type) return false;
+        if (type==EG_TOOL_VALUE_BOOL && a->value.number>1) return false;
+        if (type==EG_TOOL_VALUE_TEXT) {
+            if (!a->value.text) return false;
+            unsigned n=0;
+            while (n<=EG_TOOL_TEXT_LIMIT && a->value.text[n]) {
+                unsigned char c=(unsigned char)a->value.text[n++];
+                if (c<32 || c>126) return false;
+            }
+            if (n>EG_TOOL_TEXT_LIMIT) return false;
+        }
+    }
+    return true;
+}
+
 bool eg_tools_init(eg_tools_t *m, const eg_tool_descriptor_t *catalog,
                    size_t count, eg_capabilities_t *caps)
 {
@@ -43,7 +76,7 @@ bool eg_tools_init(eg_tools_t *m, const eg_tool_descriptor_t *catalog,
         if (!d->id || !d->name || !d->name[0] ||
             d->category >= EG_TOOL_CATEGORY_COUNT || (d->required & ~EG_CAP_KNOWN_MASK) ||
             (d->may_be_inactive & ~d->required) || (d->flags & ~EG_TOOL_BACKGROUND) ||
-            (d->ops && (!d->ops->start || !d->ops->step || !d->ops->stop)) ||
+            (d->ops && (!d->ops->start || !d->ops->step || !d->ops->stop || !valid_schema(d->ops))) ||
             (!d->ops && (d->flags || d->context || d->may_be_inactive)))
             return false;
         for (size_t j = 0; j < i; ++j)
@@ -51,7 +84,7 @@ bool eg_tools_init(eg_tools_t *m, const eg_tool_descriptor_t *catalog,
     }
     if (!eg_capabilities_set_ready(caps, EG_CAP_TOOLS, true)) return false;
     *m = (eg_tools_t){.catalog=catalog, .capabilities=caps,
-                      .count=(uint8_t)count, .initialized=true};
+                      .count=(uint8_t)count, .initialized=true, .sequence=m->sequence};
     return true;
 }
 
@@ -118,12 +151,16 @@ static esp_err_t finish(eg_tools_t *m, bool bg, eg_tool_exit_t reason, esp_err_t
     return error ? error : cleanup;
 }
 
-static esp_err_t advance(eg_tools_t *m, bool bg, uint64_t now, bool starting)
+static esp_err_t advance(eg_tools_t *m, bool bg, uint64_t now, const eg_tool_request_t *request)
 {
     eg_tool_slot_t *s=slot(m,bg);
     eg_tool_next_t next={.due_us=EG_TOOL_NO_DEADLINE};
     const eg_tool_descriptor_t *d=s->tool;
-    esp_err_t err=(starting ? d->ops->start : d->ops->step)(d->context,owner(m,bg),now,&next);
+    esp_err_t err=request ? d->ops->start(d->context,owner(m,bg),now,request->arguments,request->argument_count,&next)
+                          : d->ops->step(d->context,owner(m,bg),now,&next);
+    if (!err && (next.result.type>EG_TOOL_VALUE_U32 ||
+        (next.result.type==EG_TOOL_VALUE_BOOL && next.result.value>1))) err=ESP_ERR_INVALID_ARG;
+    if (!err && next.result.type) s->result=next.result;
     if (err) return finish(m,bg,EG_TOOL_EXIT_ERROR,err);
     if (next.complete) return finish(m,bg,EG_TOOL_EXIT_COMPLETE,ESP_OK);
     if (next.due_us<=now) {
@@ -137,13 +174,19 @@ static esp_err_t advance(eg_tools_t *m, bool bg, uint64_t now, bool starting)
     return ESP_OK;
 }
 
-esp_err_t eg_tools_start(eg_tools_t *m, uint16_t id, bool bg, uint64_t now)
+esp_err_t eg_tools_invoke(eg_tools_t *m, const eg_tool_request_t *request, uint64_t now, uint32_t *token)
 {
-    if (!id) return ESP_ERR_INVALID_ARG;
+    if (!token) return ESP_ERR_INVALID_ARG;
+    *token=0;
+    if (!request || !request->id) return ESP_ERR_INVALID_ARG;
+    const uint16_t id=request->id;
+    const bool bg=request->background;
     if (!mutable(m) || !m->binding || !clock_ok(m,now)) return ESP_ERR_INVALID_STATE;
     const eg_tool_descriptor_t *d=eg_tools_find(m,id);
     if (!d) return ESP_ERR_NOT_FOUND;
     if (!d->ops || (bg && !(d->flags&EG_TOOL_BACKGROUND))) return ESP_ERR_NOT_SUPPORTED;
+    if (!valid_arguments(d->ops,request)) return ESP_ERR_INVALID_ARG;
+    if (m->sequence==UINT32_MAX) return ESP_ERR_INVALID_STATE;
     eg_tool_slot_t *s=slot(m,bg), *other=slot(m,!bg);
     if (!s) return ESP_ERR_NOT_SUPPORTED;
     if (active(s) || retained(s) ||
@@ -156,11 +199,18 @@ esp_err_t eg_tools_start(eg_tools_t *m, uint16_t id, bool bg, uint64_t now)
     esp_err_t err=m->binding->admit(m->binding->context,owner(m,bg));
     if (!err) {
         m->last_now=now;
-        *s=(eg_tool_slot_t){.tool=d,.state=EG_TOOL_STARTING,.due_us=EG_TOOL_NO_DEADLINE};
-        err=advance(m,bg,now,true);
+        *token=++m->sequence;
+        *s=(eg_tool_slot_t){.tool=d,.state=EG_TOOL_STARTING,.due_us=EG_TOOL_NO_DEADLINE,.token=*token};
+        err=advance(m,bg,now,request);
     }
     m->busy=false;
     return err;
+}
+
+esp_err_t eg_tools_start(eg_tools_t *m, uint16_t id, bool bg, uint64_t now)
+{
+    uint32_t token;
+    return eg_tools_invoke(m,&(eg_tool_request_t){.id=id,.background=bg},now,&token);
 }
 
 static int active_index(eg_tools_t *m, uint16_t id)
@@ -209,7 +259,7 @@ esp_err_t eg_tools_pump(eg_tools_t *m, uint64_t now)
         if (!(m->capabilities->ready & EG_CAP_TOOLS) ||
             (s->tool->required & ~s->tool->may_be_inactive & ~m->capabilities->ready))
             err=finish(m,i!=0,EG_TOOL_EXIT_ERROR,ESP_ERR_INVALID_STATE);
-        else if (s->due_us<=now) err=advance(m,i!=0,now,false);
+        else if (s->due_us<=now) err=advance(m,i!=0,now,NULL);
         if (!first && err) first=err;
     }
     m->busy=false;
@@ -234,8 +284,35 @@ bool eg_tools_status(const eg_tools_t *m, bool bg, eg_tool_status_t *out)
     if (!s) return false;
     *out=(eg_tool_status_t){.due_us=active(s)?s->due_us:EG_TOOL_NO_DEADLINE,
         .error=s->error,.cleanup_error=s->cleanup_error,.id=s->tool?s->tool->id:EG_TOOL_NONE,
-        .state=s->state,.owner=owner(m,bg)};
+        .state=s->state,.owner=owner(m,bg),.token=s->token,.result=s->result};
     return true;
+}
+
+bool eg_tools_query(const eg_tools_t *m, uint32_t token, eg_tool_status_t *out)
+{
+    if (!out) return false;
+    for (unsigned i=0;token && i<2;++i)
+        if (eg_tools_status(m,i!=0,out) && out->token==token) return true;
+    *out=(eg_tool_status_t){.due_us=EG_TOOL_NO_DEADLINE,.owner=EG_RESOURCE_NO_OWNER};
+    return false;
+}
+
+esp_err_t eg_tools_cancel_run(eg_tools_t *m, uint32_t token)
+{
+    eg_tool_status_t status;
+    if (!token) return ESP_ERR_INVALID_ARG;
+    if (!mutable(m)) return ESP_ERR_INVALID_STATE;
+    if (!eg_tools_query(m,token,&status) || status.state!=EG_TOOL_RUNNING) return ESP_ERR_NOT_FOUND;
+    return eg_tools_cancel(m,status.id);
+}
+
+esp_err_t eg_tools_wake_run(eg_tools_t *m, uint32_t token, uint64_t now)
+{
+    eg_tool_status_t status;
+    if (!token) return ESP_ERR_INVALID_ARG;
+    if (!mutable(m)) return ESP_ERR_INVALID_STATE;
+    if (!eg_tools_query(m,token,&status) || status.state!=EG_TOOL_RUNNING) return ESP_ERR_NOT_FOUND;
+    return eg_tools_wake(m,status.id,now);
 }
 
 bool eg_tools_quiescent(const eg_tools_t *m)
@@ -262,7 +339,7 @@ bool eg_tools_shutdown(eg_tools_t *m)
     if (!eg_capabilities_set_ready(m->capabilities,EG_CAP_TOOLS,false)) ok=false;
     if (ok) {
         if (m->binding && m->binding->background) *m->binding->background=(eg_tool_slot_t){0};
-        *m=(eg_tools_t){0};
+        *m=(eg_tools_t){.sequence=m->sequence};
     }
     return ok;
 }

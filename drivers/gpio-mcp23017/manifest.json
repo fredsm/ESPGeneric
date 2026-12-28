@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "gpio-mcp23017",
+  "kind": "driver",
+  "component": "eg_mcp23017",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "peripheral-manager",
+    "i2c"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "i2c"
+  ],
+  "link_symbols": [
+    "eg_mcp23017_open",
+    "eg_mcp23017_claim",
+    "eg_mcp23017_read",
+    "eg_mcp23017_write",
+    "eg_mcp23017_release",
+    "eg_mcp23017_close"
+  ]
+}

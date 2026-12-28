@@ -41,6 +41,15 @@
 #endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
 #include "eg_peripherals.h"
+#ifdef EG_BUILD_HAS_SENSOR_INA219
+#include "eg_ina219.h"
+#endif
+#ifdef EG_BUILD_HAS_GPIO_MCP23017
+#include "eg_mcp23017.h"
+#endif
+#ifdef EG_BUILD_HAS_SENSOR_DS18B20
+#include "eg_ds18b20.h"
+#endif
 #ifdef EG_BUILD_HAS_SENSOR_LIS3DH
 #include "eg_lis3dh.h"
 #endif
@@ -174,8 +183,18 @@ static int32_t peripherals_init(void)
 {
 #if defined(EG_BUILD_HAS_ADC_NATIVE) || defined(EG_BUILD_HAS_PWM_NATIVE) || defined(EG_BUILD_HAS_PULSE_NATIVE) || \
     defined(EG_BUILD_HAS_SENSOR_SHT31) || defined(EG_BUILD_HAS_SENSOR_BME280) || defined(EG_BUILD_HAS_SENSOR_BH1750) || \
-    defined(EG_BUILD_HAS_SENSOR_LIS3DH) || defined(EG_BUILD_HAS_SENSOR_MPU6050)
+    defined(EG_BUILD_HAS_SENSOR_LIS3DH) || defined(EG_BUILD_HAS_SENSOR_MPU6050) || \
+    defined(EG_BUILD_HAS_SENSOR_INA219) || defined(EG_BUILD_HAS_GPIO_MCP23017) || defined(EG_BUILD_HAS_SENSOR_DS18B20)
     static const eg_peripheral_provider_t providers[]={
+#ifdef EG_BUILD_HAS_SENSOR_INA219
+        EG_INA219_PROVIDER,
+#endif
+#ifdef EG_BUILD_HAS_GPIO_MCP23017
+        EG_MCP23017_PROVIDER,
+#endif
+#ifdef EG_BUILD_HAS_SENSOR_DS18B20
+        EG_DS18B20_PROVIDER,
+#endif
 #ifdef EG_BUILD_HAS_SENSOR_LIS3DH
         EG_LIS3DH_PROVIDER,
 #endif

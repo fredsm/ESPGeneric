@@ -90,3 +90,5 @@ Stage 7D-7F adds optional ADC1 calibrated sampling, isolated native PWM slots an
 Stage 7G-7I adds optional SHT31, BME280 and BH1750 environmental sensors with fixed-point measurements, on-demand conversions and shared native I2C transport.
 
 Stage 7J-7L adds coherent XYZ motion observations, optional LIS3DH and MPU6050 native I2C providers, and bounded caller-driven motion-change reporting.
+
+Stage 7M-7O adds optional INA219 electrical monitoring, permission-scoped MCP23017 GPIO expansion and dedicated open-drain 1-Wire with DS18B20 temperature sensing.

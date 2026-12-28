@@ -132,13 +132,18 @@ def validate_bindings(board, require, exact_keys, slug):
         kind = entry.get("kind")
         require(isinstance(kind, str) and kind in DEVICE_KEYS, "unsupported device kind")
         native = entry.get("driver")
-        extra = {"pwm_slot", "frequency_hz"} if native == "pwm-native" else {"window_ms"} if native == "pulse-native" else set()
+        extra = {"pwm_slot", "frequency_hz"} if native == "pwm-native" else {"window_ms"} if native == "pulse-native" else (
+            {"shunt_milliohms"} if native == "sensor-ina219" else
+            {"input_mask", "output_mask", "initial_mask"} if native == "gpio-mcp23017" else set())
         exact_keys(entry, {"id", "kind", "driver"} | DEVICE_KEYS[kind] | extra | ({"peripheral"} if "peripheral" in entry else set()), "device")
-        if native in ("sensor-sht31","sensor-bme280","sensor-bh1750","sensor-lis3dh","sensor-mpu6050"):
+        if native in ("sensor-sht31","sensor-bme280","sensor-bh1750","sensor-lis3dh","sensor-mpu6050","sensor-ina219","gpio-mcp23017"):
             require(kind == "i2c" and entry.get("peripheral") is True,
                     "sensor requires marked I2C binding")
-        if native in ("adc-native","pwm-native","pulse-native"):
+        if native in ("adc-native","pwm-native","pulse-native","sensor-ds18b20"):
             require(kind == "gpio" and entry.get("peripheral") is True, "native peripheral requires marked GPIO binding")
+        if native == "onewire-native":
+            require(kind == "gpio" and not entry.get("peripheral", False),
+                    "raw 1-Wire requires a dedicated unmarked GPIO binding")
         require(type(entry.get("peripheral", False)) is bool and
                 ("peripheral" not in entry or kind != "sdmmc"), "invalid peripheral catalog marker")
         name(entry)
@@ -171,6 +176,9 @@ def validate_bindings(board, require, exact_keys, slug):
             elif native == "pulse-native":
                 require(direction == "input" and pull == "none" and type(entry["window_ms"]) is int and
                         10 <= entry["window_ms"] <= 1000, "pulse requires input, external bias and 10-1000 ms window")
+            elif native in ("onewire-native","sensor-ds18b20"):
+                require(direction == "output" and initial == 1 and pull == "none" and
+                        not entry["active_low"], "1-Wire requires released open-drain GPIO and external pull-up")
             pin(entry["pin"], direction == "output")
             continue
         interface = entry["interface"]
@@ -186,6 +194,15 @@ def validate_bindings(board, require, exact_keys, slug):
                                 "sensor-mpu6050": (0x68, 0x69)}
             require(native not in sensor_addresses or address in sensor_addresses[native],
                     "invalid sensor address")
+            if native == "sensor-ina219":
+                shunt = entry["shunt_milliohms"]
+                require(0x40 <= address <= 0x4f and type(shunt) is int and 1 <= shunt <= 1000,
+                        "INA219 requires address 0x40-0x4f and explicit 1-1000 milliohm shunt")
+            elif native == "gpio-mcp23017":
+                i, o, initial = (entry[k] for k in ("input_mask","output_mask","initial_mask"))
+                require(0x20 <= address <= 0x27 and all(type(v) is int and 0 <= v <= 65535 for v in (i,o,initial)) and
+                        (i | o) != 0 and not (i & o) and not (initial & ~o),
+                        "MCP23017 requires disjoint authorized masks and initial output levels")
             key = (interface, address)
             require(key not in addresses, "duplicate I2C address on interface")
             addresses.add(key)
@@ -530,6 +547,11 @@ def generate_bindings(selection):
                     fields += f', .native_setting = {entry["window_ms"]}'
             elif kind == "i2c":
                 fields = f'.address = {entry["address"]}'
+                if entry["driver"] == "sensor-ina219":
+                    fields += f', .shunt_milliohms = {entry["shunt_milliohms"]}'
+                elif entry["driver"] == "gpio-mcp23017":
+                    fields += (f', .expander = {{.inputs = {entry["input_mask"]}, '
+                               f'.outputs = {entry["output_mask"]}, .initial = {entry["initial_mask"]}}}')
             elif kind == "spi":
                 fields = (f'.cs = {entry["cs"]}, .clock_hz = {entry["clock_hz"]}, '
                           f'.mode = {entry["mode"]}, .cs_active_high = {int(entry["cs_active_high"])}')

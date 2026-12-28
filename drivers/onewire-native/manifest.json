@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "onewire-native",
+  "kind": "driver",
+  "component": "eg_onewire",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "gpio"
+  ],
+  "link_symbols": [
+    "eg_onewire_open",
+    "eg_onewire_reset",
+    "eg_onewire_write",
+    "eg_onewire_read",
+    "eg_onewire_read_bit",
+    "eg_onewire_crc8",
+    "eg_onewire_close"
+  ]
+}

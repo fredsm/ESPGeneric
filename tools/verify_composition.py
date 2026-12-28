@@ -163,10 +163,12 @@ def main():
         if expected & {"input-buttons","input-rotary"}:
             require({"gpio_config","gpio_get_level","eg_gpio_open","eg_gpio_read","eg_gpio_close"} <= symbols,
                     "physical input must reuse verified native GPIO")
-        if expected & {"sensor-sht31", "sensor-bme280", "sensor-bh1750", "sensor-lis3dh", "sensor-mpu6050"}:
+        if expected & {"sensor-sht31", "sensor-bme280", "sensor-bh1750", "sensor-lis3dh", "sensor-mpu6050", "sensor-ina219", "gpio-mcp23017"}:
             require({"i2c_new_master_bus", "i2c_master_bus_add_device",
                      "i2c_master_transmit", "i2c_master_receive",
                      "i2c_master_transmit_receive"} <= symbols, "sensor native I2C transport missing")
+        if "onewire-native" in expected:
+            require({"gpio_config", "gpio_get_level", "gpio_set_level"} <= symbols, "1-Wire native GPIO transport missing")
         if "touch-capacitive" in expected:
             require({"i2c_new_master_bus", "i2c_master_transmit_receive", "i2c_master_transmit"} <= symbols,
                     "native capacitive touch transport missing")

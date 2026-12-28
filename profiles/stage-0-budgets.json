@@ -3216,6 +3216,66 @@
       "reference_commit": "517a73cb9c3c8ef6897c07fa47c1dcae8bd452a9",
       "reference_run": 52384865917,
       "board": "motion-sensors-esp32p4"
+    },
+    "esp32s3/electrical-peripherals": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gpio-mcp23017",
+        "i2c",
+        "onewire-native",
+        "peripheral-manager",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-ds18b20",
+        "sensor-ina219",
+        "sensor-lis3dh",
+        "sensor-mpu6050",
+        "sensor-sht31"
+      ],
+      "baseline": {
+        "bin": 199616,
+        "diram": 50511,
+        "image": 199507
+      },
+      "limit": {
+        "bin": 224192,
+        "diram": 52559,
+        "image": 224083
+      },
+      "reference_commit": "517a73cb9c3c8ef6897c07fa47c1dcae8bd452a9",
+      "reference_run": 52384865917,
+      "board": "electrical-peripherals-esp32s3"
+    },
+    "esp32p4/electrical-peripherals": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gpio-mcp23017",
+        "i2c",
+        "onewire-native",
+        "peripheral-manager",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-ds18b20",
+        "sensor-ina219",
+        "sensor-lis3dh",
+        "sensor-mpu6050",
+        "sensor-sht31"
+      ],
+      "baseline": {
+        "bin": 215552,
+        "diram": 68428,
+        "image": 215234
+      },
+      "limit": {
+        "bin": 240128,
+        "diram": 70476,
+        "image": 239810
+      },
+      "reference_commit": "517a73cb9c3c8ef6897c07fa47c1dcae8bd452a9",
+      "reference_run": 52384865917,
+      "board": "electrical-peripherals-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -3927,6 +3987,22 @@
         "bin": 193904,
         "diram": 50487,
         "image": 193787
+      }
+    }
+  },
+  "stage7_electrical_reference": {
+    "commit": "517a73cb9c3c8ef6897c07fa47c1dcae8bd452a9",
+    "run": 52384865917,
+    "measurements": {
+      "esp32p4/environmental-sensors": {
+        "bin": 215552,
+        "diram": 68428,
+        "image": 215234
+      },
+      "esp32s3/environmental-sensors": {
+        "bin": 199616,
+        "diram": 50511,
+        "image": 199507
       }
     }
   }

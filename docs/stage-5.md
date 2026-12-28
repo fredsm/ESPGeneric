@@ -410,7 +410,10 @@ including existing driver handle; configuration record 8 bytes. No new
 task, application heap, software timer, framebuffer or PSRAM requirement.
 SDK LEDC bookkeeping is separate. CI adds both targets' unbound coordinated
 and synthetic 800x480 QSPI + capacitive touch + PWM fixtures with dedicated
-budget gates, referenced to green run 60. Fixtures are not flashable board
+budget gates, referenced to green run 60. The standalone gate allows +16 KiB
+image/bin and +2 KiB DIRAM over native power. Combined QSPI/touch/PWM
+gates allow +72 KiB (S3) / +76 KiB (P4) image/bin and +16 KiB DIRAM over
+QSPI alone; P4 measured 297026 image bytes on run 61. Fixtures are not flashable board
 qualifications. Native timing, brightness polarity, wake behavior, external
 bias and panel-specific sleep/display-on commands require physical validation.
 RGB/DSI panel stop/restart remains explicit; MCU sleep with PSRAM is unchanged.

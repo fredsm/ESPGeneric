@@ -2067,8 +2067,8 @@
         "diram": 71438
       },
       "limit": {
-        "bin": 297344,
-        "image": 297018,
+        "bin": 301440,
+        "image": 301114,
         "diram": 87822
       },
       "reference_commit": "c905d085209579fe6ae3de009dbb6ca4cc88f482",

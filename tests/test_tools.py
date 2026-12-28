@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from tools.board_profiles import load_registry, resolve
@@ -23,6 +24,11 @@ class ToolTests(unittest.TestCase):
                                         features=["tool-runtime"])["selected"], ["tool-runtime"])
         # Execution-aware sleep admission is deliberately deferred to 6D-6F.
         self.assertFalse(power_sleep_supported(["power", "tool-runtime"]))
+
+    def test_budget_cli_case(self):
+        result = subprocess.run([sys.executable, "-m", "tools.verify_stage0", "--help"],
+                                cwd=ROOT, check=True, capture_output=True, text=True)
+        self.assertIn("tool-runtime", result.stdout)
 
     def test_runtime(self):
         cc = shutil.which(os.environ.get("CC", "cc"))

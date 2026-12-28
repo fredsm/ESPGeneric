@@ -2,10 +2,38 @@
 #if UINTPTR_MAX == UINT32_MAX
 _Static_assert(sizeof(eg_presentation_t)<=40, "presentation context budget");
 #endif
+static bool dispatching(const eg_event_bus_t *events)
+{
+    return events && events->dispatching;
+}
 static bool mutable(const eg_presentation_t *m)
 {
     return m && m->initialized && m->state!=EG_PRESENTATION_STOPPED && !m->busy &&
-        !(m->power->events && m->power->events->dispatching);
+        !m->power->sleep_busy && !m->display->busy && !dispatching(m->power->events) &&
+        !dispatching(m->display->events) &&
+        !(m->touch && (m->touch->busy || dispatching(m->touch->events)));
+}
+/* The native managers can fault independently during rendering or polling.
+ * Report the real session state even before the next coordinator mutation.
+ * Never auto-retry a provider after such a failure. */
+static esp_err_t session_error(const eg_presentation_t *m)
+{
+    if (m->state!=EG_PRESENTATION_DARK && m->state!=EG_PRESENTATION_VISIBLE) return ESP_OK;
+    if (m->display->state!=EG_DISPLAY_ACTIVE)
+        return m->display->state==EG_DISPLAY_FAULT && m->display->error ?
+            m->display->error : ESP_ERR_INVALID_STATE;
+    if (m->touch && m->touch->provider && m->touch->state!=EG_TOUCH_ACTIVE)
+        return m->touch->state==EG_TOUCH_FAULT && m->touch->error ?
+            m->touch->error : ESP_ERR_INVALID_STATE;
+    if (!m->held || !m->power->running || !(m->power->no_sleep_owners&(1u<<m->owner)) ||
+        (m->lamp && !m->lamp_open)) return ESP_ERR_INVALID_STATE;
+    return ESP_OK;
+}
+static esp_err_t detect_fault(eg_presentation_t *m)
+{
+    esp_err_t e=session_error(m);
+    if (e) { m->error=e; m->state=EG_PRESENTATION_FAULT; }
+    return e;
 }
 static bool peers_idle(const eg_presentation_t *m)
 {
@@ -15,7 +43,8 @@ static bool peers_idle(const eg_presentation_t *m)
 bool eg_presentation_sleep_quiescent(const eg_presentation_t *m)
 {
     return m && m->initialized && !m->busy && !m->held && !m->lamp_open &&
-        m->state==EG_PRESENTATION_IDLE && peers_idle(m);
+        m->state==EG_PRESENTATION_IDLE && peers_idle(m) &&
+        !((m->power->no_sleep_owners|m->power->performance_owners)&(1u<<m->owner));
 }
 esp_err_t eg_presentation_init(eg_presentation_t *m, eg_display_t *d, eg_touch_t *t,
     eg_power_t *p, unsigned owner, const eg_backlight_provider_t *lamp, eg_presentation_config_t settings)
@@ -23,15 +52,15 @@ esp_err_t eg_presentation_init(eg_presentation_t *m, eg_display_t *d, eg_touch_t
     if (!m || !d || !p || owner>=EG_POWER_OWNER_LIMIT || !eg_presentation_config_valid(settings) ||
         (lamp && (!lamp->start || !lamp->set || !lamp->stop))) return ESP_ERR_INVALID_ARG;
     if (m->initialized || !d->initialized || (t && !t->initialized) || !p->running ||
-        (p->events && p->events->dispatching) ||
-        (p->no_sleep_owners&(1u<<owner)) || (p->performance_owners&(1u<<owner)))
+        p->sleep_busy || dispatching(p->events) || dispatching(d->events) ||
+        (t && dispatching(t->events)) || (p->no_sleep_owners&(1u<<owner)) || (p->performance_owners&(1u<<owner)))
         return ESP_ERR_INVALID_STATE;
     *m=(eg_presentation_t){.display=d,.touch=t,.power=p,.lamp=lamp,.owner=(uint8_t)owner,
         .settings=settings,.initialized=true};
     if (!peers_idle(m)) { *m=(eg_presentation_t){0}; return ESP_ERR_INVALID_STATE; }
     return ESP_OK;
 }
-/* Stop in reverse order, even if an earlier step failed. Do not release
+/* Darken first, then stop touch and display even if a step failed. Do not release
  * the hold until all resources are known stopped. First error wins. */
 static esp_err_t close_session(eg_presentation_t *m)
 {
@@ -76,9 +105,10 @@ esp_err_t eg_presentation_resume(eg_presentation_t *m)
 }
 esp_err_t eg_presentation_reveal(eg_presentation_t *m)
 {
-    if (!mutable(m) || (m->state!=EG_PRESENTATION_DARK && m->state!=EG_PRESENTATION_VISIBLE) ||
-        m->display->state!=EG_DISPLAY_ACTIVE || (m->touch && m->touch->provider &&
-        m->touch->state!=EG_TOUCH_ACTIVE)) return ESP_ERR_INVALID_STATE;
+    if (!mutable(m) || (m->state!=EG_PRESENTATION_DARK && m->state!=EG_PRESENTATION_VISIBLE))
+        return ESP_ERR_INVALID_STATE;
+    esp_err_t e=detect_fault(m);
+    if (e) return e;
     m->busy=true;
     m->error=m->lamp ? m->lamp->set(m->lamp->context,m->settings.brightness) : ESP_OK;
     if (m->error) m->state=EG_PRESENTATION_FAULT;
@@ -93,6 +123,8 @@ esp_err_t eg_presentation_configure(eg_presentation_t *m, eg_presentation_config
 {
     if (!eg_presentation_config_valid(settings)) return ESP_ERR_INVALID_ARG;
     if (!mutable(m) || m->state==EG_PRESENTATION_FAULT) return ESP_ERR_INVALID_STATE;
+    esp_err_t fault=detect_fault(m);
+    if (fault) return fault;
     eg_presentation_config_t previous=m->settings;
     m->settings=settings;
     if (m->state==EG_PRESENTATION_VISIBLE && settings.brightness!=previous.brightness) {
@@ -115,12 +147,15 @@ esp_err_t eg_presentation_suspend(eg_presentation_t *m)
 esp_err_t eg_presentation_idle_step(eg_presentation_t *m, bool work_drained)
 {
     if (!mutable(m)) return ESP_ERR_INVALID_STATE;
+    esp_err_t fault=detect_fault(m);
+    if (fault) return fault;
+    if (m->state==EG_PRESENTATION_FAULT) return ESP_ERR_INVALID_STATE;
     if (!work_drained || m->state!=EG_PRESENTATION_VISIBLE || !m->settings.timeout_seconds ||
         (m->touch && m->touch->provider && (!m->touch->valid || m->touch->sample.pressed))) return ESP_OK;
     eg_power_status_t s;
     esp_err_t e=eg_power_status(m->power,&s);
     if (e) return e;
-    if (!s.running || !s.clock_valid || s.profile!=EG_POWER_SAVING ||
+    if (!s.running || !s.native_ready || !s.clock_valid || s.profile!=EG_POWER_SAVING ||
         (s.no_sleep_owners&~(1u<<m->owner)) ||
         s.idle_us<(uint64_t)m->settings.timeout_seconds*1000000u) return ESP_OK;
     return eg_presentation_suspend(m);
@@ -130,14 +165,15 @@ esp_err_t eg_presentation_status(const eg_presentation_t *m, eg_presentation_sta
     if (!out) return ESP_ERR_INVALID_ARG;
     *out=(eg_presentation_status_t){0};
     if (!m || !m->initialized) return ESP_ERR_INVALID_STATE;
-    *out=(eg_presentation_status_t){.settings=m->settings,.error=m->error,.cleanup_error=m->cleanup_error,
-        .state=m->state,.applied=m->applied,.backlight_available=m->lamp!=NULL,
-        .sleep_blocked=!eg_presentation_sleep_quiescent(m),.redraw_required=m->state==EG_PRESENTATION_DARK};
+    esp_err_t fault=session_error(m);
+    *out=(eg_presentation_status_t){.settings=m->settings,.error=fault?fault:m->error,.cleanup_error=m->cleanup_error,
+        .state=fault?EG_PRESENTATION_FAULT:m->state,.applied=m->applied,.backlight_available=m->lamp!=NULL,
+        .sleep_blocked=!eg_presentation_sleep_quiescent(m),.redraw_required=!fault && m->state==EG_PRESENTATION_DARK};
     return ESP_OK;
 }
 esp_err_t eg_presentation_shutdown(eg_presentation_t *m)
 {
-    if (!mutable(m) || m->state==EG_PRESENTATION_FAULT) return ESP_ERR_INVALID_STATE;
+    if (!mutable(m) || m->state==EG_PRESENTATION_FAULT || detect_fault(m)) return ESP_ERR_INVALID_STATE;
     esp_err_t e=eg_presentation_suspend(m);
     if (!e) m->state=EG_PRESENTATION_STOPPED;
     return e;

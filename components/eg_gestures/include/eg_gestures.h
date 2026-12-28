@@ -17,7 +17,8 @@ typedef struct {
  * No task, timer, heap or extra queue. Only one primary contact. */
 esp_err_t eg_gestures_init(eg_gestures_t *m,eg_input_t *input,eg_touch_t *touch);
 esp_err_t eg_gestures_poll(eg_gestures_t *m,uint32_t now_ms);
-/* Deliver CANCEL (never UP/gesture) on an abandoned contact. Retry if full. */
+/* Deliver CANCEL (never UP/gesture) on an abandoned contact. Retry if full.
+ * Successful cancellation resets the sampling epoch, including long standby. */
 esp_err_t eg_gestures_cancel(eg_gestures_t *m);
 /* Entire input service shutdown only; discards pending contact. */
 esp_err_t eg_gestures_shutdown(eg_gestures_t *m);

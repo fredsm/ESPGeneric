@@ -159,7 +159,12 @@ static void test_gestures(void){
     poll(2801,true,200,200);take(EG_INPUT_TOUCH_DOWN,0);
     poll(2900,false,0,0);take(EG_INPUT_TOUCH_UP,0);empty(); /* pending DOWN delayed recognition */
     poll(3000,true,200,200);take(EG_INPUT_TOUCH_DOWN,0);
-    assert(!eg_gestures_cancel(&gesture));take(EG_INPUT_TOUCH_CANCEL,0);
+    fill(8);assert(eg_gestures_cancel(&gesture)==ESP_ERR_NO_MEM);
+    drain(8);assert(!eg_gestures_cancel(&gesture));take(EG_INPUT_TOUCH_CANCEL,0);
+    /* Explicit cancellation resets epoch even after >2^31 ms standby. */
+    poll(UINT32_C(0xf0000000),true,100,100);take(EG_INPUT_TOUCH_DOWN,0);
+    poll(UINT32_C(0xf0000064),false,0,0);take(EG_INPUT_TOUCH_UP,0);take(EG_INPUT_TAP,0);
+    assert(!eg_gestures_cancel(&gesture));poll(5,false,0,0);empty();
     assert(!eg_gestures_shutdown(&gesture)&&!eg_touch_shutdown(&touch));
 }
 int main(void){

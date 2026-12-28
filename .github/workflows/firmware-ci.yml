@@ -31,6 +31,24 @@ jobs:
       matrix:
         include:
           - target: esp32s3
+            board: presentation-full-fixture-esp32s3
+            variant: f8r8-octal
+            case: presentation-full-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: backlight-pwm,lcd-rgb,touch-capacitive
+            features: input-gestures,render-basic
+            expect: backlight-pwm,display,display-scanout,i2c,input,input-gestures,lcd-rgb,power,presentation-power,render-basic,touch,touch-capacitive
+          - target: esp32p4
+            board: presentation-full-fixture-esp32p4
+            variant: f16r16-hex
+            case: presentation-full-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: backlight-pwm,lcd-dsi,touch-capacitive
+            features: input-gestures,render-basic
+            expect: backlight-pwm,display,display-scanout,i2c,input,input-gestures,lcd-dsi,power,presentation-power,render-basic,touch,touch-capacitive
+          - target: esp32s3
             variant: f4r0
             case: presentation-coordinated
             mode: generic-configurable
@@ -866,7 +884,7 @@ jobs:
               elif [[ "$CASE" == "input-gpio-fixture" || "$CASE" == "input-combined-fixture" ]]; then
                 mkdir -p boards/ci-input-fixture
                 cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-input-fixture/board.json
-              elif [[ "$CASE" == "presentation-pwm-fixture" ]]; then
+              elif [[ "$CASE" == "presentation-pwm-fixture" || "$CASE" == "presentation-full-fixture" ]]; then
                 mkdir -p boards/ci-presentation-fixture
                 cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-presentation-fixture/board.json
               fi
@@ -967,7 +985,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture'
+        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

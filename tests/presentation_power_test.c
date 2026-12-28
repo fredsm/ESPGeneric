@@ -24,7 +24,7 @@ static eg_capabilities_t caps;
 static uint64_t now=1000000;
 static bool timer,paused,channel,gpio;
 static unsigned physical,duty_value,sequence,display_stopped,touch_stopped,lamp_stopped;
-static bool fail_display,fail_touch_stop,fail_lamp_stop,fail_set,fail_channel;
+static bool fail_display,fail_touch_stop,fail_lamp_stop,fail_set,fail_channel,fail_write,fail_read;
 static unsigned writes,commits;
 static bool exists,mounted,opened,write_open,fail_commit;
 static uint8_t wire[8],staged[8];
@@ -68,10 +68,10 @@ static esp_err_t dstart(void *ctx)
 static esp_err_t dstop(void *ctx)
 {(void)ctx;display_stopped=++sequence;return ESP_OK;}
 static esp_err_t dwrite(void *ctx,const eg_display_region_t *r,const void *p,size_t n)
-{(void)ctx;(void)r;(void)p;(void)n;return ESP_OK;}
+{(void)ctx;(void)r;(void)p;(void)n;return fail_write?ESP_FAIL:ESP_OK;}
 static esp_err_t tstart(void *ctx){(void)ctx;assert(display.state==EG_DISPLAY_ACTIVE);return ESP_OK;}
 static esp_err_t tstop(void *ctx){(void)ctx;touch_stopped=++sequence;return fail_touch_stop?ESP_FAIL:ESP_OK;}
-static esp_err_t tread(void *ctx,eg_touch_sample_t *s){(void)ctx;*s=(eg_touch_sample_t){0};return ESP_OK;}
+static esp_err_t tread(void *ctx,eg_touch_sample_t *s){(void)ctx;*s=(eg_touch_sample_t){0};return fail_read?ESP_FAIL:ESP_OK;}
 static const eg_display_provider_t dp={.start=dstart,.stop=dstop,.write=dwrite,.info={800,480,EG_DISPLAY_RGB565}};
 static const eg_touch_provider_t tp={.start=tstart,.stop=tstop,.read=tread,.width=800,.height=480};
 esp_err_t nvs_flash_init_partition(const char *p)
@@ -142,6 +142,41 @@ int main(void)
     assert(!eg_power_release(&power,1,EG_POWER_REQUIRE_PERFORMANCE));now+=6000000;
     assert(!eg_presentation_idle_step(&m,true)&&eg_presentation_sleep_quiescent(&m));
     assert(lamp_stopped<touch_stopped&&touch_stopped<display_stopped&&!resources.count&&!power.no_sleep_owners);
+    /* Fault after a successful start: read-only status must reflect the peer,
+     * and idle/shutdown must not silently retry its failed operation. */
+    assert(!eg_presentation_resume(&m)&&!eg_presentation_reveal(&m));
+    fail_write=true;
+    eg_display_region_t region={0,0,1,1};uint16_t pixel=0;
+    assert(eg_display_write(&display,&region,&pixel,sizeof(pixel))==ESP_FAIL);
+    eg_presentation_status_t status;
+    assert(!eg_presentation_status(&m,&status)&&status.state==EG_PRESENTATION_FAULT&&status.error==ESP_FAIL&&status.sleep_blocked);
+    assert(m.state==EG_PRESENTATION_VISIBLE); /* snapshot is read-only */
+    unsigned before=sequence;
+    assert(eg_presentation_idle_step(&m,true)==ESP_FAIL&&m.state==EG_PRESENTATION_FAULT&&sequence==before);
+    assert(eg_presentation_shutdown(&m)==ESP_ERR_INVALID_STATE&&sequence==before);
+    fail_write=false;assert(!eg_presentation_suspend(&m)&&eg_presentation_sleep_quiescent(&m));
+    assert(!eg_presentation_resume(&m));
+    fail_read=true;assert(eg_touch_poll(&touch)==ESP_FAIL);
+    assert(!eg_presentation_status(&m,&status)&&status.state==EG_PRESENTATION_FAULT&&!status.redraw_required);
+    assert(eg_presentation_reveal(&m)==ESP_FAIL&&m.state==EG_PRESENTATION_FAULT);
+    fail_read=false;assert(!eg_presentation_suspend(&m));
+    /* A separately dispatching peer cannot allow partial startup or lamp changes. */
+    eg_event_bus_t peer={0};display.events=&peer;peer.dispatching=true;
+    assert(eg_presentation_resume(&m)==ESP_ERR_INVALID_STATE&&!resources.count);
+    peer.dispatching=false;assert(!eg_presentation_resume(&m));
+    peer.dispatching=true;assert(eg_presentation_reveal(&m)==ESP_ERR_INVALID_STATE&&m.state==EG_PRESENTATION_DARK);
+    peer.dispatching=false;display.events=NULL;
+    display.busy=true;assert(eg_presentation_suspend(&m)==ESP_ERR_INVALID_STATE&&resources.count==1);
+    display.busy=false;touch.busy=true;
+    assert(eg_presentation_reveal(&m)==ESP_ERR_INVALID_STATE&&m.state==EG_PRESENTATION_DARK);
+    touch.busy=false;assert(!eg_presentation_reveal(&m));
+    assert(!eg_power_release(&power,15,EG_POWER_REQUIRE_NO_SLEEP));
+    assert(!eg_presentation_status(&m,&status)&&status.state==EG_PRESENTATION_FAULT);
+    assert(eg_presentation_configure(&m,m.settings)==ESP_ERR_INVALID_STATE);
+    assert(!eg_presentation_suspend(&m));
+    assert(!eg_power_request(&power,15,EG_POWER_REQUIRE_NO_SLEEP));
+    assert(!eg_presentation_sleep_quiescent(&m)&&eg_presentation_resume(&m)==ESP_ERR_INVALID_STATE);
+    assert(!eg_power_release(&power,15,EG_POWER_REQUIRE_NO_SLEEP));
     assert(!eg_presentation_resume(&m)&&!eg_presentation_reveal(&m));
     fail_set=true;assert(eg_presentation_configure(&m,(eg_presentation_config_t){5,50})==ESP_FAIL);
     fail_set=false;assert(m.state==EG_PRESENTATION_FAULT&&m.settings.brightness==100&&!eg_presentation_sleep_quiescent(&m));

@@ -2074,6 +2074,68 @@
       "reference_commit": "c905d085209579fe6ae3de009dbb6ca4cc88f482",
       "reference_run": 52289025776,
       "board": "presentation-pwm-fixture-esp32p4"
+    },
+    "esp32s3/presentation-full-fixture": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-rgb",
+        "power",
+        "presentation-power",
+        "render-basic",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 226944,
+        "diram": 57419,
+        "image": 226835
+      },
+      "limit": {
+        "bin": 276096,
+        "diram": 63563,
+        "image": 275987
+      },
+      "reference_commit": "a851b6de935684a6061f5f0cf3d4f273ffc56342",
+      "reference_run": 52296231033,
+      "board": "presentation-full-fixture-esp32s3"
+    },
+    "esp32p4/presentation-full-fixture": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-dsi",
+        "power",
+        "presentation-power",
+        "render-basic",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 252928,
+        "diram": 81694,
+        "image": 252590
+      },
+      "limit": {
+        "bin": 302080,
+        "diram": 87838,
+        "image": 301742
+      },
+      "reference_commit": "a851b6de935684a6061f5f0cf3d4f273ffc56342",
+      "reference_run": 52296231033,
+      "board": "presentation-full-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -2235,6 +2297,187 @@
         "bin": 189040,
         "diram": 56887,
         "image": 188915
+      }
+    }
+  },
+  "stage5_presentation_reference": {
+    "commit": "a851b6de935684a6061f5f0cf3d4f273ffc56342",
+    "run": 52296231033,
+    "measurements": {
+      "esp32p4/display": {
+        "bin": 178096,
+        "diram": 66600,
+        "image": 177776
+      },
+      "esp32p4/dsi-fixture": {
+        "bin": 225360,
+        "diram": 80226,
+        "image": 225012
+      },
+      "esp32p4/input": {
+        "bin": 178064,
+        "diram": 66656,
+        "image": 177742
+      },
+      "esp32p4/input-combined-fixture": {
+        "bin": 219744,
+        "diram": 69004,
+        "image": 219434
+      },
+      "esp32p4/input-gpio-fixture": {
+        "bin": 188944,
+        "diram": 67068,
+        "image": 188622
+      },
+      "esp32p4/lcd-qspi-fixture": {
+        "bin": 223616,
+        "diram": 71438,
+        "image": 223290
+      },
+      "esp32p4/lcd-spi": {
+        "bin": 223392,
+        "diram": 71438,
+        "image": 223074
+      },
+      "esp32p4/oled-fixture": {
+        "bin": 213152,
+        "diram": 68524,
+        "image": 212832
+      },
+      "esp32p4/presentation": {
+        "bin": 179648,
+        "diram": 66712,
+        "image": 179332
+      },
+      "esp32p4/presentation-coordinated": {
+        "bin": 208848,
+        "diram": 78218,
+        "image": 208512
+      },
+      "esp32p4/presentation-power": {
+        "bin": 189296,
+        "diram": 68272,
+        "image": 188964
+      },
+      "esp32p4/presentation-pwm-fixture": {
+        "bin": 297360,
+        "diram": 84140,
+        "image": 297026
+      },
+      "esp32p4/render-basic": {
+        "bin": 180032,
+        "diram": 66600,
+        "image": 179708
+      },
+      "esp32p4/rgb-fixture": {
+        "bin": 223376,
+        "diram": 80324,
+        "image": 223042
+      },
+      "esp32p4/touch": {
+        "bin": 178080,
+        "diram": 66608,
+        "image": 177768
+      },
+      "esp32p4/touch-cap-fixture": {
+        "bin": 211488,
+        "diram": 68532,
+        "image": 211164
+      },
+      "esp32p4/touch-display-fixture": {
+        "bin": 252928,
+        "diram": 81694,
+        "image": 252590
+      },
+      "esp32p4/touch-spi-fixture": {
+        "bin": 226480,
+        "diram": 71670,
+        "image": 226156
+      },
+      "esp32s3/display": {
+        "bin": 169984,
+        "diram": 48911,
+        "image": 169871
+      },
+      "esp32s3/input": {
+        "bin": 170016,
+        "diram": 48967,
+        "image": 169895
+      },
+      "esp32s3/input-combined-fixture": {
+        "bin": 203360,
+        "diram": 51127,
+        "image": 203251
+      },
+      "esp32s3/input-gpio-fixture": {
+        "bin": 179024,
+        "diram": 49391,
+        "image": 178903
+      },
+      "esp32s3/lcd-qspi-fixture": {
+        "bin": 205184,
+        "diram": 51247,
+        "image": 205067
+      },
+      "esp32s3/lcd-spi": {
+        "bin": 204992,
+        "diram": 51247,
+        "image": 204879
+      },
+      "esp32s3/oled-fixture": {
+        "bin": 197424,
+        "diram": 50607,
+        "image": 197307
+      },
+      "esp32s3/presentation": {
+        "bin": 171440,
+        "diram": 49023,
+        "image": 171319
+      },
+      "esp32s3/presentation-coordinated": {
+        "bin": 192448,
+        "diram": 56999,
+        "image": 192327
+      },
+      "esp32s3/presentation-power": {
+        "bin": 179024,
+        "diram": 50183,
+        "image": 178915
+      },
+      "esp32s3/presentation-pwm-fixture": {
+        "bin": 267760,
+        "diram": 60767,
+        "image": 267631
+      },
+      "esp32s3/render-basic": {
+        "bin": 171616,
+        "diram": 48911,
+        "image": 171499
+      },
+      "esp32s3/rgb-fixture": {
+        "bin": 203920,
+        "diram": 55731,
+        "image": 203803
+      },
+      "esp32s3/touch": {
+        "bin": 169968,
+        "diram": 48919,
+        "image": 169851
+      },
+      "esp32s3/touch-cap-fixture": {
+        "bin": 196128,
+        "diram": 50615,
+        "image": 196019
+      },
+      "esp32s3/touch-display-fixture": {
+        "bin": 226944,
+        "diram": 57419,
+        "image": 226835
+      },
+      "esp32s3/touch-spi-fixture": {
+        "bin": 207568,
+        "diram": 51479,
+        "image": 207447
       }
     }
   }

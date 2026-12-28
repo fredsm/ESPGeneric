@@ -37,6 +37,40 @@ class PresentationPowerTests(unittest.TestCase):
             bad=copy.deepcopy(b);bad["devices"][-1]["initial"]=1-b["devices"][-1]["initial"]
             with self.assertRaises(ProfileError):
                 select(modules,presets,resolve({bad["id"]:bad},bad["id"]),drivers=["backlight-pwm"])
+    def test_stage5_closure(self):
+        catalog=read_json(ROOT/"profiles/stage-0-budgets.json")
+        reference=catalog["stage5_presentation_reference"]
+        budgets=catalog["cases"]
+        self.assertEqual(reference["run"],52296231033)
+        stage5_cases={key for key,entry in budgets.items()
+            if {"display","touch","input"} & set(entry["selected"])}
+        self.assertEqual(stage5_cases-set(reference["measurements"]),
+                         {"esp32s3/presentation-full-fixture","esp32p4/presentation-full-fixture"})
+        self.assertEqual(len(reference["measurements"]),35)
+        for key,actual in reference["measurements"].items():
+            self.assertEqual(set(actual),{"bin","image","diram"})
+            for metric,value in actual.items():
+                self.assertGreater(value,0)
+                self.assertLessEqual(value,budgets[key]["limit"][metric])
+        help_text=subprocess.check_output([sys.executable,"-m","tools.verify_stage0","--help"],cwd=ROOT,text=True)
+        self.assertIn("presentation-full-fixture",help_text)
+        modules=load_modules();presets=load_presets(modules)
+        for target,lcd in (("esp32s3","lcd-rgb"),("esp32p4","lcd-dsi")):
+            b=read_json(ROOT/"tests/fixtures"/f"presentation-full-fixture-{target}.json")
+            validate_board(b)
+            board=resolve({b["id"]:b},b["id"])
+            selection=select(modules,presets,board,"generic-configurable",
+                drivers=["backlight-pwm",lcd,"touch-capacitive"],
+                features=["input-gestures","render-basic"])
+            entry=budgets[target+"/presentation-full-fixture"]
+            self.assertEqual(sorted(selection["selected"]),entry["selected"])
+            self.assertEqual(entry["board"],b["id"])
+            self.assertEqual(entry["variant"],board["memory"]["id"])
+            self.assertFalse(power_sleep_supported(selection["selected"]))
+            self.assertEqual(entry["baseline"],reference["measurements"][target+"/touch-display-fixture"])
+            for metric in ("bin","image","diram"):
+                self.assertEqual(entry["limit"][metric]-entry["baseline"][metric],
+                                 6144 if metric=="diram" else 49152)
     def test_runtime(self):
         cc=shutil.which(os.environ.get("CC","cc"));self.assertIsNotNone(cc)
         for target in ("esp32s3","esp32p4"):

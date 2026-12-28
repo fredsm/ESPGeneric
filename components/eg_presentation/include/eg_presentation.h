@@ -36,7 +36,9 @@ typedef struct {
  * The owner ID is exclusive to this coordinator. Display is required; touch
  * and lamp may be unbound. Do not independently start/stop managed providers.
  * Before suspend, cancel any gesture producer and drain pending input/work.
- * On resume redraw the entire panel BEFORE reveal; no touch wake is implied. */
+ * On resume redraw the entire panel BEFORE reveal; no touch wake is implied.
+ * A peer failure is reported by status immediately; no implicit fault recovery.
+ * Applied brightness is the last successful setting, not hardware readback. */
 esp_err_t eg_presentation_init(eg_presentation_t *, eg_display_t *, eg_touch_t *,
     eg_power_t *, unsigned owner, const eg_backlight_provider_t *, eg_presentation_config_t);
 esp_err_t eg_presentation_resume(eg_presentation_t *);

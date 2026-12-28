@@ -55,7 +55,9 @@ esp_err_t eg_gestures_cancel(eg_gestures_t *m)
     if(!ready(m))return ESP_ERR_INVALID_STATE;
     esp_err_t e=flush(m);if(e)return e;
     if(m->contact){m->contact=false;event(m,EG_INPUT_TOUCH_CANCEL);}
-    return flush(m);
+    e=flush(m);
+    if(!e)m->clock_valid=false; /* explicit cancellation ends the sampling epoch */
+    return e;
 }
 esp_err_t eg_gestures_poll(eg_gestures_t *m,uint32_t now)
 {

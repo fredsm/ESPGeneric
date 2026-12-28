@@ -155,6 +155,22 @@ int main(void)
     caps.compiled|=EG_CAP_DIAGNOSTICS;
     assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_UNCOORDINATED);
     caps.compiled&=~EG_CAP_DIAGNOSTICS;
+    caps.compiled|=EG_CAP_DISPLAY|EG_CAP_TOUCH;
+#ifdef EG_POWER_PRESENTATION_COORDINATED
+    assert(!eg_power_sleep_blockers(&p,q.mode));
+    peer_blocks=EG_POWER_BLOCK_PRESENTATION;
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_PRESENTATION);
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    peer_blocks=0;caps.ready|=EG_CAP_DISPLAY|EG_CAP_TOUCH;
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_READY);
+    caps.ready=EG_CAP_POWER;
+    caps.compiled|=EG_CAP_INPUT;
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_UNCOORDINATED);
+    caps.compiled&=~EG_CAP_INPUT;
+#else
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_UNCOORDINATED);
+#endif
+    caps.compiled&=~(EG_CAP_DISPLAY|EG_CAP_TOUCH);
     caps.compiled|=EG_CAP_BATTERY;caps.ready|=EG_CAP_BATTERY;
     assert(!eg_power_sleep_blockers(&p,q.mode));
     peer_blocks=EG_POWER_BLOCK_BATTERY;

@@ -418,6 +418,80 @@ qualifications. Native timing, brightness polarity, wake behavior, external
 bias and panel-specific sleep/display-on commands require physical validation.
 RGB/DSI panel stop/restart remains explicit; MCU sleep with PSRAM is unchanged.
 
+## 5V-5X: Regression, memory gates and software closure
+
+- **5V:** A display-write or touch-poll failure during a dark/visible
+  presentation session is immediately reflected in read-only diagnostics.
+  Later reveal, configure, automatic standby and shutdown cannot silently
+  retry a faulted peer. Explicit suspend remains the recovery boundary,
+  with the dedicated NO_SLEEP hold retained until cleanup succeeds.
+  Lost or unexpectedly occupied coordinator ownership fails closed.
+  Mutating calls reject busy display/touch operations, sleep transactions,
+  and dispatch from any participating event bus before modifying hardware.
+  Explicit successful gesture cancellation resets the sampling epoch:
+  a long standby or clock wrap cannot strand the next contact. Full queues
+  still preserve cancellation edges and require retry before restart.
+- **5W:** Capture all 35 green Stage 5 composition measurements from
+  run 63, commit `a851b6d`, in the existing size catalog. Retain every
+  existing image, binary and DIRAM ceiling. Coordinator-only measured cost
+  versus standalone power is 3536/4142 B image and 104/104 B DIRAM
+  (S3/P4). Closure changes add no runtime context fields, tasks, queue
+  entries, framebuffers, SDK locks or storage records. Native SDK
+  allocation and dynamic DMA/PSRAM usage remain separate from ELF sizes.
+  Existing no-PSRAM power, input, transport, storage and connectivity
+  regressions are preserved; a host gate checks coordinated display/touch
+  versus uncoordinated input/ready-peer sleep admission on both targets.
+- **5X:** Add two synthetic 800x480 full-presentation compilation gates:
+  S3 native RGB with octal PSRAM and P4 native MIPI DSI with hex PSRAM,
+  plus native capacitive touch, gesture input, partial rendering,
+  PWM backlight and Power Manager. Use run 63 matching touch+scanout
+  measured references, with +48 KiB image/bin and +6 KiB DIRAM
+  for the added services. Actual firmware must remain under these
+  ceilings; do not upload fixture binaries for flashing. Both still omit
+  the explicit MCU sleep backend (PSRAM/gesture input composition);
+  explicit panel standby/restart is supported at the owner-task boundary.
+  No change to existing presets, power-saving switch, boot activation,
+  native provider timing, or board routing assumptions.
+
+### Physical qualification checklist (pending for each real board)
+
+CI establishes compile/link, software behavior and static memory gates,
+not electrical operation. Before enabling a physical profile:
+
+- Identify exact board revision, panel controller/interface, logical size,
+  display/touch orientation, power rail sequencing, reset timing and
+  verified pin reservations from its schematic. For a 7-inch Waveshare S3
+  board, do not assume RGB, QSPI, a particular touch IC or resolution
+  without identifying the exact product. Qualify 800x480 where applicable.
+- Boot minimal, full and safe modes. Verify no implicit panel/backlight
+  or touch activation; confirm display/touch capabilities only become
+  ready after successful initialization. Check startup dark, correct
+  color/order, all edges and odd partial rectangles, orientation and
+  repeated full redraw after restart. Check all brightness endpoints,
+  polarity and electrical OFF bias before and after stop.
+- Verify native SPI/QSPI DCS framing and timeout recovery on actual
+  wiring, OLED page alignment/shadow and RGB/DSI clock, blanking,
+  lane/PHY supply and DMA coherency. No device qualification is implied
+  by synthetic fixtures. For 800x480 RGB565, verify one 768000-byte
+  PSRAM frame plus the 256 KiB free PSRAM reserve; log largest DMA-capable
+  block, internal heap, main-task stack high-water and repeated
+  open/stop reclamation while connectivity/storage are in use.
+- Validate capacitive report/acknowledge and calibration endpoints,
+  touch release/invalid samples, resistive pressure/noise, switch
+  bounce/held-at-start, rotary detents/missed transitions, gesture
+  cancellation, saturation and the consumer's queue-drain policy.
+- Exercise normal mode, Power Saving ON/OFF, temporary Performance
+  and competing NO_SLEEP ownership. Verify cancel and drain before
+  display standby, dark resume and full redraw before reveal,
+  persistent brightness/timeout defaults and explicit saves,
+  physical standby current, wake timing and failed-cleanup quarantine.
+  Touch wake is not advertised; MCU sleep remains blocked for
+  input-enabled and PSRAM scanout builds until a later qualified policy.
+- Test interactions with Wi-Fi/BLE/companion/Ethernet, storage, battery
+  and peripheral ownership; verify unrelated managers continue normally
+  and no forced teardown occurs. Record hardware results separately
+  from the software closure.
+
 ## Implementation status
 
 | Group | Scope |
@@ -429,7 +503,7 @@ RGB/DSI panel stop/restart remains explicit; MCU sleep with PSRAM is unchanged.
 | 5M-5O | Complete: native FT6x36/GT911, XPT2046, integer orientation/calibration; physical qualification pending |
 | 5P-5R | Complete: cooperative physical buttons, rotary/directional inputs, touch gestures; physical qualification pending |
 | 5S-5U | Complete: optional PWM, explicit standby/reveal, safe power coordination and independent preferences; physical qualification pending |
-| 5V-5X | Regression, memory budgets and physical qualification checklist |
+| 5V-5X | Complete: lifecycle/gesture edge-case hardening, measured reference and full-presentation composition gates; physical qualification pending |
 
 Stage 6 owns applications, navigation, screens, widgets and tool dispatch.
-No physical panel or touch has been validated in 5A-5C.
+Stage 5 software closure does not certify a physical panel, touch controller or wake path. Stage 6 supplies the application dispatcher, cooperative polling and redraw boundaries. All 16 current lifecycle/owner IDs are allocated; review the fixed-capacity registry policy before allocating additional managers.

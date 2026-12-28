@@ -185,6 +185,9 @@ static eg_tool_services_t tool_services={
 static const eg_tool_binding_t tool_binding={
     .admit=eg_tool_services_admit, .retire=eg_tool_services_retire,
     .context=&tool_services,.events=&events,.background=&background_tool,
+#ifdef EG_BUILD_HAS_POWER
+    .activity=eg_tool_services_activity,
+#endif
     .foreground_owner=M_TOOLS,.background_owner=M_TOOL_BACKGROUND_OWNER
 };
 

@@ -71,7 +71,7 @@ int main(void)
     eg_tool_services_t services={.resources=&resources,.power=&power,.connectivity=&conn,.storage=&storage};
     eg_tool_slot_t background={0};
     const eg_tool_binding_t binding={.admit=eg_tool_services_admit,.retire=eg_tool_services_retire,
-        .context=&services,.background=&background,.foreground_owner=16,.background_owner=17};
+        .context=&services,.activity=eg_tool_services_activity,.background=&background,.foreground_owner=16,.background_owner=17};
     const eg_tool_descriptor_t catalog[]={
         {.name="first",.id=1,.required=EG_CAP_POWER|EG_CAP_STORAGE|EG_CAP_CONNECTIVITY,.may_be_inactive=EG_CAP_CONNECTIVITY,.ops=&ops},
         {.name="second",.id=2,.flags=EG_TOOL_BACKGROUND,.ops=&ops}

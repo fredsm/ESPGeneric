@@ -83,7 +83,9 @@ measurements and any gate calibration must be tracked from CI, not estimated.
   required-dependency behavior is unchanged.
 - No active or quarantined tools may enter explicit sleep or automatic light
   sleep. Empty or fully retired runtime restores the original Power Saving
-  ON/OFF policy (and existing independent peer guards). No implicit deep
+  ON/OFF policy (and existing independent peer guards). Actual accepted tool
+  steps and terminal transitions mark existing power activity without polling.
+  No implicit deep
   sleep, no new setting. Future sleep-qualified in-flight tools require a
   separately reviewed policy; no unknown asynchronous work is assumed idle.
 - Native no-PSRAM headless CI on both targets adds a combined tool + storage +

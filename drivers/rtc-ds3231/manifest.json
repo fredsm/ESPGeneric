@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "rtc-ds3231",
+  "kind": "driver",
+  "component": "eg_ds3231",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "i2c",
+    "peripheral-manager"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "i2c"
+  ],
+  "link_symbols": [
+    "eg_ds3231_open",
+    "eg_ds3231_read",
+    "eg_ds3231_close"
+  ]
+}

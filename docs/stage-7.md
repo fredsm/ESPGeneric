@@ -234,6 +234,60 @@ authoritative. No automatic hardware discovery or activation.
   latch order, high-Z cleanup, simulated 1-Wire slots and CRC errors.
   Fixtures are compile/test descriptions, never flashable boards.
 
+## 7P-7R - External RTC and GNSS
+
+- 7P adds the common `eg_utc_t` calendar and optional `rtc-ds3231`
+  provider at address 0x68, on an explicitly marked verified I2C
+  binding. Borrow the existing open bus, with no scanning, alarm,
+  oscillator or register-data writes. One coherent calendar burst and
+  status/control read validate BCD, 12/24-hour mode, leap dates, the
+  oscillator-stop flag and disabled backup oscillator. Time is valid
+  only for a provisioned RTC in UTC, years 2000-2099; do not clear an
+  invalid oscillator flag or automatically set system time. The board
+  must avoid address conflicts (MPU6050 can use 0x69, or a separate bus).
+- 7Q adds optional `gnss-nmea`, dedicated verified RX-only native UART
+  at board-selected 4800-115200 baud. Standard 8N1, no receiver commands,
+  scanning, configuration, worker or application queue. Caller drives
+  nonblocking polls, max 128 bytes per call, one 96-byte incremental
+  line, XOR checksum and strict fixed-point parsing of RMC and GGA.
+  Noise, truncated frames, malformed fields and oversized lines cannot
+  publish a new observation. Poll at least every 250 ms and more often
+  at higher traffic rates; a full read or poll gap discards backlog and
+  invalidates observations until the ring catches up. Existing native
+  UART driver allocates its 256-byte RX ring only while open.
+- 7R exposes caller-owned coherent position/time snapshots with explicit
+  validity, receipt timestamp, signed degrees E7 coordinates, optional
+  mm/s speed, millidegree heading, mm altitude and satellite count/fix
+  quality. Only valid RMC supplies date/time and position; matching valid
+  GGA (same millisecond, compatible coordinates and bounded arrival age)
+  adds altitude/quality/satellites. Missing fields stay unavailable;
+  zero remains valid. Reject invalid/no-fix, estimated/manual/simulated
+  solutions, malformed coordinates/dates, duplicate epoch freshness,
+  clock reversal, stale data (>2 s) and receiver/UART errors. UTC is
+  interpreted as 2000-2099, without leap-second normalization, and is
+  never automatically trusted as system time. No maps, tracks, assistance,
+  GNSS transmit, large satellite buffers or persistent receiver state.
+- RTC and GNSS are explicit peripheral sessions. Native bus/controller
+  ownership and cleanup are preserved. Closing GNSS releases the
+  UART and clears its fix, not the receiver's physical supply. No
+  assumption about enable GPIO, standby protocol or hardware power
+  rail; the board remains responsible for physical supply. Automatic
+  sleep is conservatively excluded, and broader power coordination
+  remains for 7S-7U. Typed calendar and fix APIs avoid extending the
+  common scalar/vector record or falsely re-stamping cached data.
+- Caller-owned 32-bit context ceilings: DS3231 96 bytes; GNSS 256 bytes
+  including parser, snapshot, GGA metadata and UART wrapper. No new
+  global buffers or tasks. Two f4r0 native synthetic CI cases include
+  the full prior electrical composition and both new drivers. Budget
+  reference is the measured 7M-7O electrical build (run 52400584558
+  successful target jobs), plus 32 KiB image/bin and 4 KiB static DIRAM
+  including native UART and both providers; all earlier gates unchanged.
+  Host tests exercise actual driver ownership via SDK stubs, RTC status
+  and calendar faults, split NMEA framing, checksums, zero/negative
+  coordinates, optional fields, matching timestamps, invalid/stale fixes,
+  backlog discard and cleanup quarantine. Hardware qualification remains
+  pending; fixtures must not be flashed.
+
 ## Remaining groups
 
 | Group | Scope |
@@ -243,7 +297,7 @@ authoritative. No automatic hardware discovery or activation.
 | 7G-7I | Complete: SHT31, BME280 and BH1750 environmental sensors |
 | 7J-7L | Complete: XYZ motion contract, LIS3DH and MPU6050 |
 | 7M-7O | Complete: INA219, MCP23017 and native 1-Wire/DS18B20 |
-| 7P-7R | External RTC and GNSS |
+| 7P-7R | Complete: DS3231 RTC, UART NMEA GNSS and explicit UTC/fix reporting |
 | 7S-7U | Power coordination, diagnostics and reference tools |
 | 7V-7X | Validation and closure |
 

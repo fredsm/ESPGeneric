@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "gnss-nmea",
+  "kind": "driver",
+  "component": "eg_gnss",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "uart",
+    "peripheral-manager"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "uart"
+  ],
+  "link_symbols": [
+    "eg_gnss_open",
+    "eg_gnss_poll",
+    "eg_gnss_snapshot",
+    "eg_gnss_close"
+  ]
+}

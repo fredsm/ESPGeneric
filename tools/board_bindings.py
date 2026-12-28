@@ -136,11 +136,13 @@ def validate_bindings(board, require, exact_keys, slug):
             {"shunt_milliohms"} if native == "sensor-ina219" else
             {"input_mask", "output_mask", "initial_mask"} if native == "gpio-mcp23017" else set())
         exact_keys(entry, {"id", "kind", "driver"} | DEVICE_KEYS[kind] | extra | ({"peripheral"} if "peripheral" in entry else set()), "device")
-        if native in ("sensor-sht31","sensor-bme280","sensor-bh1750","sensor-lis3dh","sensor-mpu6050","sensor-ina219","gpio-mcp23017"):
+        if native in ("sensor-sht31","sensor-bme280","sensor-bh1750","sensor-lis3dh","sensor-mpu6050","sensor-ina219","gpio-mcp23017","rtc-ds3231"):
             require(kind == "i2c" and entry.get("peripheral") is True,
                     "sensor requires marked I2C binding")
         if native in ("adc-native","pwm-native","pulse-native","sensor-ds18b20"):
             require(kind == "gpio" and entry.get("peripheral") is True, "native peripheral requires marked GPIO binding")
+        if native == "gnss-nmea":
+            require(kind == "uart" and entry.get("peripheral") is True, "GNSS requires marked UART binding")
         if native == "onewire-native":
             require(kind == "gpio" and not entry.get("peripheral", False),
                     "raw 1-Wire requires a dedicated unmarked GPIO binding")
@@ -184,6 +186,10 @@ def validate_bindings(board, require, exact_keys, slug):
         interface = entry["interface"]
         require(slug(interface) and interface in interfaces and interfaces[interface]["kind"] == kind,
                 "device references missing or incompatible interface")
+        if native == "gnss-nmea":
+            uart = interfaces[interface]
+            require(uart["pins"]["rx"] is not None and uart["pins"]["tx"] is None and
+                    4800 <= uart["rate"] <= 115200, "NMEA requires dedicated RX-only UART at 4800-115200 baud")
         if kind == "i2c":
             address = entry["address"]
             require(type(address) is int and 0x08 <= address <= 0x77, "invalid/reserved 7-bit I2C address")
@@ -191,7 +197,8 @@ def validate_bindings(board, require, exact_keys, slug):
                                 "sensor-bme280": (0x76, 0x77),
                                 "sensor-bh1750": (0x23, 0x5c),
                                 "sensor-lis3dh": (0x18, 0x19),
-                                "sensor-mpu6050": (0x68, 0x69)}
+                                "sensor-mpu6050": (0x68, 0x69),
+                                "rtc-ds3231": (0x68,)}
             require(native not in sensor_addresses or address in sensor_addresses[native],
                     "invalid sensor address")
             if native == "sensor-ina219":

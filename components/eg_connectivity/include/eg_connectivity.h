@@ -101,6 +101,9 @@ esp_err_t eg_conn_report(eg_connectivity_t *manager, unsigned kind, uint32_t gen
                          eg_conn_state_t state, esp_err_t error);
 esp_err_t eg_conn_shutdown(eg_connectivity_t *manager);
 
+/* Owner-task only, pure conservative sleep admission; never stops a service. */
+bool eg_conn_sleep_quiescent(const eg_connectivity_t *m);
+
 #ifdef __cplusplus
 }
 #endif

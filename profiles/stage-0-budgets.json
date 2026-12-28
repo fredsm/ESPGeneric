@@ -1042,7 +1042,7 @@
       },
       "limit": {
         "bin": 675120,
-        "diram": 92271,
+        "diram": 93143,
         "image": 674999
       },
       "reference_commit": "fd68a2b224902b2deaeab058dea3d3abcd931113",
@@ -1064,7 +1064,7 @@
       },
       "limit": {
         "bin": 398624,
-        "diram": 84666,
+        "diram": 87514,
         "image": 398258
       },
       "board": "esp32-p4-function-ev-board-v1-5-2",
@@ -1104,12 +1104,50 @@
         "image": 177150
       },
       "limit": {
-        "bin": 202048,
+        "bin": 203824,
         "diram": 78412,
-        "image": 201726
+        "image": 203500
       },
       "reference_commit": "32ab938ed863adfd58b0a81cb0a03c62a08e5309",
       "reference_run": 52196254740
+    },
+    "esp32s3/power-storage": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "power",
+        "storage",
+        "storage-flash"
+      ],
+      "baseline": {
+        "bin": 231536,
+        "image": 231423,
+        "diram": 51339
+      },
+      "limit": {
+        "bin": 264304,
+        "image": 264191,
+        "diram": 63627
+      }
+    },
+    "esp32p4/power-storage": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "power",
+        "storage",
+        "storage-flash"
+      ],
+      "baseline": {
+        "bin": 248224,
+        "image": 247872,
+        "diram": 69804
+      },
+      "limit": {
+        "bin": 280992,
+        "image": 280640,
+        "diram": 84140
+      }
     }
   },
   "stage2_storage_reference": {

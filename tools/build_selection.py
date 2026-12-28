@@ -225,6 +225,18 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
     return selection
 
 
+# Explicit sleep is opt-in by composition; unknown future modules fail closed.
+POWER_SLEEP_MODULES = frozenset({
+    "power", "connectivity", "network", "storage", "wifi-native", "wifi-hotspot",
+    "wifi-hosted", "ble-native", "ethernet-native", "ethernet-spi",
+    "storage-flash", "storage-sdspi", "storage-sdmmc", "gpio", "i2c", "spi", "uart",
+})
+
+
+def power_sleep_supported(selected):
+    return "power" in selected and set(selected) <= POWER_SLEEP_MODULES
+
+
 def generate(selection, out):
     out.mkdir(parents=True, exist_ok=True)
     stamp = out / "selection.json"
@@ -238,7 +250,9 @@ def generate(selection, out):
     header += [f"#define {macro_name(ident)} 1" for ident in selection["selected"]]
     write_if_changed(out / "eg_features_generated.h", "\n".join(header) + "\n")
     write_if_changed(out / "selection.cmake",
-                     'set(EG_SELECTED_COMPONENTS "' + ";".join(components) + '")\n')
+                     'set(EG_SELECTED_COMPONENTS "' + ";".join(components) + '")\n'
+                     + 'set(EG_POWER_COORDINATED_SLEEP '
+                     + ('ON' if power_sleep_supported(selection["selected"]) else 'OFF') + ')\n')
     write_if_changed(stamp, json.dumps(selection, indent=2, sort_keys=True) + "\n")
 
 

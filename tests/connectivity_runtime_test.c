@@ -23,6 +23,7 @@ static bool admission(void *ctx, uint8_t proposed)
 static esp_err_t start(void *ctx, uint32_t token)
 {
     fake_t *f = ctx;
+    assert(!eg_conn_sleep_quiescent(f->m));
     ++f->starts;
     f->token = token;
     assert(eg_conn_report(f->m, f->kind, token, EG_CONN_READY, ESP_OK) == ESP_ERR_INVALID_STATE);
@@ -31,6 +32,7 @@ static esp_err_t start(void *ctx, uint32_t token)
 static esp_err_t stop(void *ctx)
 {
     fake_t *f = ctx;
+    assert(!eg_conn_sleep_quiescent(f->m));
     ++f->stops;
     stop_order[stop_count++] = f->kind;
     assert(!(f->m->ready & EG_CONN_BIT(f->kind)));
@@ -76,6 +78,7 @@ static void ownership(void)
     fake_t f[4]; eg_conn_provider_t p[4];
     setup(&m, &c, &ev, f, p, EG_CONN_MASK, false);
     assert(!m.ready && !m.occupied && !c.ready && f[0].starts == 0);
+    assert(eg_conn_sleep_quiescent(&m));
     assert(eg_conn_request(&m, EG_CONN_STA, 1) == ESP_ERR_INVALID_STATE);
     assert(eg_conn_set_mode(&m, EG_CONN_USB, EG_CONN_AUTO) == ESP_ERR_NOT_SUPPORTED);
     assert(eg_conn_set_mode(&m, EG_CONN_STA, EG_CONN_AUTO) == ESP_OK);
@@ -85,6 +88,7 @@ static void ownership(void)
     assert(eg_conn_request(&m, EG_CONN_STA, 16) == ESP_ERR_INVALID_ARG);
     assert(f[0].starts == 1 && status(&m, 0).owners == 0x8001);
     assert(status(&m, 0).state == EG_CONN_STARTING && !c.ready);
+    assert(!eg_conn_sleep_quiescent(&m));
     assert(eg_conn_report(&m, 0, f[0].token, EG_CONN_CONNECTING, ESP_OK) == ESP_OK);
     assert(eg_conn_report(&m, 0, f[0].token, EG_CONN_LINK_UP, ESP_OK) == ESP_OK && !c.ready);
     assert(eg_conn_report(&m, 0, f[0].token, EG_CONN_READY, ESP_OK) == ESP_OK);
@@ -95,6 +99,7 @@ static void ownership(void)
     assert(eg_conn_set_mode(&m, 0, EG_CONN_ON) == ESP_OK);
     assert(eg_conn_release(&m, 0, 15) == ESP_OK && f[0].stops == 0);
     assert(eg_conn_set_mode(&m, 0, EG_CONN_AUTO) == ESP_OK && f[0].stops == 1 && !c.ready);
+    assert(eg_conn_sleep_quiescent(&m));
     const uint32_t old = f[0].token;
     assert(eg_conn_request(&m, 0, 1) == ESP_OK && f[0].token != old);
     assert(eg_conn_report(&m, 0, old, EG_CONN_READY, ESP_OK) == ESP_ERR_INVALID_STATE);
@@ -157,6 +162,7 @@ static void failures(void)
     assert(eg_conn_request(&m, 0, 1) == ESP_FAIL);
     assert(status(&m, 0).state == EG_CONN_FAILED && !status(&m, 0).owners);
     assert(!m.occupied && f[0].stops == 1);
+    assert(eg_conn_sleep_quiescent(&m));
     f[0].start_error = ESP_OK;
     assert(eg_conn_request(&m, 0, 1) == ESP_OK);
     assert(eg_conn_report(&m, 0, f[0].token, EG_CONN_READY, ESP_OK) == ESP_OK);
@@ -165,6 +171,7 @@ static void failures(void)
     f[0].stop_error = ESP_ERR_INVALID_STATE;
     assert(eg_conn_report(&m, 0, f[0].token, EG_CONN_FAILED, ESP_FAIL) == ESP_FAIL);
     eg_conn_status_t s = status(&m, 0);
+    assert(!eg_conn_sleep_quiescent(&m));
     assert(s.state == EG_CONN_QUARANTINED && s.error == ESP_FAIL && s.cleanup_error == ESP_ERR_INVALID_STATE);
     assert(m.ready == EG_CONN_BIT(3) && m.occupied == (EG_CONN_BIT(0)|EG_CONN_BIT(3)));
     assert(c.ready == EG_CAP_CONNECTIVITY);

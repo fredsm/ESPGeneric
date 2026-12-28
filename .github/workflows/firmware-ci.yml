@@ -235,6 +235,22 @@ jobs:
             expect: connectivity,ethernet-native,network,power
           - target: esp32s3
             variant: f4r0
+            case: power-storage
+            mode: generic-configurable
+            preset: minimal
+            drivers: storage-flash
+            features: power
+            expect: power,storage,storage-flash
+          - target: esp32p4
+            variant: f4r0
+            case: power-storage
+            mode: generic-configurable
+            preset: minimal
+            drivers: storage-flash
+            features: power
+            expect: power,storage,storage-flash
+          - target: esp32s3
+            variant: f4r0
             case: network
             mode: generic-configurable
             preset: minimal
@@ -510,7 +526,7 @@ jobs:
                 grep -Fx "CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y" "$out/sdkconfig"
                 grep -Fx "CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == storage-flash* || "$CASE" == storage-sd* || "$CASE" == "storage-combined" || "$CASE" == "storage-dual-sd" ]]; then
+              if [[ "$CASE" == "power-storage" || "$CASE" == storage-flash* || "$CASE" == storage-sd* || "$CASE" == "storage-combined" || "$CASE" == "storage-dual-sd" ]]; then
                 grep -Fx "CONFIG_WL_SECTOR_SIZE_512=y" "$out/sdkconfig"
                 grep -Fx "CONFIG_WL_SECTOR_MODE_SAFE=y" "$out/sdkconfig"
                 grep -Fx "CONFIG_FATFS_LFN_HEAP=y" "$out/sdkconfig"

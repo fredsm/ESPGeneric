@@ -21,7 +21,7 @@
 _Static_assert(EG_MAX_MHZ >= EG_MIN_MHZ, "invalid CPU frequency envelope");
 
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_power_t) <= 48, "power policy context must remain compact");
+_Static_assert(sizeof(eg_power_t) <= 56, "power policy context must remain compact");
 #endif
 
 /* SDK locks are refcounted; the manager takes each lock at most once.

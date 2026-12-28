@@ -56,6 +56,42 @@ esp_err_t eg_power_sleep_bind(eg_power_t *m, eg_resources_t *r, unsigned owner)
     return ESP_OK;
 }
 
+esp_err_t eg_power_sleep_set_guard(eg_power_t *m, eg_power_sleep_guard_t guard)
+{
+    if (!guard) return ESP_ERR_INVALID_ARG;
+    if (!owner_task_ready(m) || !m->sleep_resources || m->sleep_guard || m->sleep_pending)
+        return ESP_ERR_INVALID_STATE;
+    m->sleep_guard=guard;
+    return ESP_OK;
+}
+
+uint16_t eg_power_sleep_blockers(const eg_power_t *m, eg_power_sleep_mode_t mode)
+{
+    uint16_t blocked=0;
+    if (mode!=EG_POWER_LIGHT_SLEEP && mode!=EG_POWER_DEEP_SLEEP)
+        return EG_POWER_BLOCK_STATE;
+    if (!owner_task_ready(m) || !m->sleep_resources || !m->capabilities)
+        return EG_POWER_BLOCK_STATE;
+    eg_power_status_t s;
+    if (eg_power_status(m,&s)!=ESP_OK || !s.native_ready)
+        blocked|=EG_POWER_BLOCK_STATE;
+    if (!m->sleep_entry_available) blocked|=EG_POWER_BLOCK_BACKEND;
+    if (!s.clock_valid) blocked|=EG_POWER_BLOCK_CLOCK;
+    if (s.performance_owners || s.no_sleep_owners) blocked|=EG_POWER_BLOCK_HOLD;
+    if (mode==EG_POWER_LIGHT_SLEEP && !s.power_saving) blocked|=EG_POWER_BLOCK_POLICY;
+    if (m->sleep_pending) blocked|=EG_POWER_BLOCK_CLEANUP;
+    if (m->sleep_resources->count) blocked|=EG_POWER_BLOCK_RESOURCES;
+    const uint32_t coordinated=EG_CAP_POWER|EG_CAP_CONNECTIVITY|EG_CAP_NETWORK|
+        EG_CAP_WIFI|EG_CAP_BLE|EG_CAP_ETHERNET_MAC|EG_CAP_STORAGE|
+        EG_CAP_GPIO|EG_CAP_I2C|EG_CAP_SPI|EG_CAP_UART;
+    if ((m->capabilities->compiled & ~coordinated) ||
+        (m->capabilities->compiled!=EG_CAP_POWER && !m->sleep_guard))
+        blocked|=EG_POWER_BLOCK_UNCOORDINATED;
+    if (m->capabilities->ready!=EG_CAP_POWER) blocked|=EG_POWER_BLOCK_READY;
+    if (m->sleep_guard) blocked|=m->sleep_guard();
+    return blocked;
+}
+
 /* Cleanup leaves each failed step pending, and keeps the GPIO claimed until
  * its wake trigger and mux/hold are restored. No global wake-source reset. */
 esp_err_t eg_power_sleep_cleanup(eg_power_t *m)
@@ -102,15 +138,7 @@ esp_err_t eg_power_sleep(eg_power_t *m, const eg_power_sleep_request_t *req,
         req->timer_us<EG_POWER_SLEEP_MIN_US || req->timer_us>EG_POWER_SLEEP_MAX_US)
         return out->entry_error=ESP_ERR_INVALID_ARG;
 #if SLEEP_ENTRY_COMPILED
-    eg_power_status_t s;
-    /* Until peer coordination is implemented, even an inactive/failed
-     * optional service may own SDK resources. Deny the entire composition. */
-    if (!owner_task_ready(m) || !m->sleep_resources || m->sleep_pending ||
-        eg_power_status(m,&s)!=ESP_OK || !s.native_ready || !s.clock_valid ||
-        s.performance_owners || s.no_sleep_owners ||
-        (req->mode==EG_POWER_LIGHT_SLEEP && !s.policy_allows_light_sleep) ||
-        m->capabilities->compiled!=EG_CAP_POWER || m->capabilities->ready!=EG_CAP_POWER ||
-        m->sleep_resources->count)
+    if (eg_power_sleep_blockers(m,req->mode))
         return out->entry_error=ESP_ERR_INVALID_STATE;
 
     const eg_board_device_t *dev=NULL;

@@ -300,3 +300,16 @@ esp_err_t eg_conn_shutdown(eg_connectivity_t *m)
     m->busy = false;
     return err;
 }
+
+bool eg_conn_sleep_quiescent(const eg_connectivity_t *m)
+{
+    if (!m || !m->initialized || !m->running || m->busy || m->occupied || m->ready)
+        return false;
+    for (unsigned i=0;i<EG_CONN_KIND_COUNT;++i) {
+        if (!(m->compiled & EG_CONN_BIT(i))) continue;
+        const eg_conn_status_t *s=&m->slots[i];
+        if (s->owners || s->mode==EG_CONN_ON || s->cleanup_error ||
+            (s->state!=EG_CONN_IDLE && s->state!=EG_CONN_FAILED)) return false;
+    }
+    return true;
+}

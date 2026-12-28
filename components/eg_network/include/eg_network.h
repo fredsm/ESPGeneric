@@ -95,6 +95,9 @@ esp_err_t eg_net_status(const eg_network_t *m, unsigned kind, eg_net_status_t *o
 esp_err_t eg_net_route(const eg_network_t *m, uint8_t *preferred, uint8_t *native_default);
 esp_err_t eg_net_shutdown(eg_network_t *m);
 
+/* Owner-task only, pure conservative sleep admission; never stops a service. */
+bool eg_net_sleep_quiescent(eg_network_t *m);
+
 #ifdef __cplusplus
 }
 #endif

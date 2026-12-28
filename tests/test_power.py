@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from tools.board_profiles import load_registry, resolve, ProfileError
-from tools.build_selection import load_modules, load_presets, resolve as select
+from tools.build_selection import load_modules, load_presets, resolve as select, power_sleep_supported
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,6 +25,14 @@ class PowerTests(unittest.TestCase):
                     {"power", "connectivity", "network", "storage"})
                 with self.assertRaises(ProfileError):
                     select(modules, presets, board, mode, features=["power"], excludes=["power"])
+
+    def test_sleep_composition(self):
+        for modules in (["power"], ["power", "network", "connectivity", "wifi-native"],
+                        ["power", "storage", "storage-flash", "spi"],
+                        ["power", "connectivity", "network", "wifi-hosted", "ble-native"]):
+            self.assertTrue(power_sleep_supported(modules))
+        for modules in ([], ["storage"], ["power", "serial-console"], ["power", "future"]):
+            self.assertFalse(power_sleep_supported(modules))
 
     def test_power_runtime(self):
         cc = shutil.which(os.environ.get("CC", "cc"))

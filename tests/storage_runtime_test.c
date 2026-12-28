@@ -20,6 +20,7 @@ static esp_err_t mount_fake(void *context, bool writable)
     const eg_volume_status_t *v = eg_storage_status(f->manager, f->id);
     assert(v && v->state == EG_VOLUME_MOUNTING && !v->writable);
     assert(!f->held);
+    assert(!eg_storage_sleep_quiescent(f->manager));
     assert(eg_storage_mount(f->manager, f->id, writable) == ESP_ERR_INVALID_STATE);
     assert(eg_storage_unmount(f->manager, f->id) == ESP_ERR_INVALID_STATE);
     assert(eg_storage_shutdown(f->manager) == ESP_ERR_INVALID_STATE);
@@ -35,6 +36,7 @@ static esp_err_t stop_fake(void *context)
     const eg_volume_status_t *v = eg_storage_status(f->manager, f->id);
     assert(v && v->state == EG_VOLUME_UNMOUNTING && !v->writable);
     assert(f->held);
+    assert(!eg_storage_sleep_quiescent(f->manager));
     assert(eg_storage_mount(f->manager, f->id, false) == ESP_ERR_INVALID_STATE);
     assert(eg_storage_unmount(f->manager, f->id) == ESP_ERR_INVALID_STATE);
     assert(eg_storage_shutdown(f->manager) == ESP_ERR_INVALID_STATE);
@@ -268,11 +270,13 @@ static void availability_events(void)
     eg_storage_volume_info_t info;
     assert(eg_storage_volume_info(&s,0,&info)==ESP_ERR_INVALID_STATE);
     assert(eg_storage_init(&s,p,2,&caps,&bus)==ESP_OK && !bus.count);
+    assert(eg_storage_sleep_quiescent(&s));
     assert(eg_storage_volume_info(&s,1,&info)==ESP_OK && info.id==2 &&
            info.kind==EG_STORAGE_SDMMC && info.status.state==EG_VOLUME_UNMOUNTED && !info.handles);
     assert(eg_storage_volume_info(&s,2,&info)==ESP_ERR_NOT_FOUND && !info.id);
     assert(eg_storage_mount(&s,2,true)==ESP_ERR_NOT_SUPPORTED && !bus.count);
     assert(eg_storage_mount(&s,1,true)==ESP_OK && (caps.ready&EG_CAP_STORAGE));
+    assert(!eg_storage_sleep_quiescent(&s));
     assert(eg_storage_mount(&s,2,false)==ESP_FAIL);
     assert(!o.count && bus.count==2);
     assert(eg_events_dispatch(&bus,8)==2 && o.count==2);
@@ -292,6 +296,7 @@ static void availability_events(void)
     assert(eg_storage_volume_info(&s,0,&info)==ESP_OK && info.status.state==EG_VOLUME_UNMOUNTED);
     assert(eg_events_dispatch(&bus,8)==8 && o.count==4);
     assert(eg_storage_shutdown(&s)==ESP_FAIL && !bus.count && bus.dropped==1);
+    assert(!eg_storage_sleep_quiescent(&s));
 }
 
 int main(void)

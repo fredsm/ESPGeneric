@@ -314,11 +314,32 @@ static int32_t network_stop(void)
 #endif
 
 #ifdef EG_BUILD_HAS_POWER
+static uint16_t power_sleep_guard(void)
+{
+    uint16_t blocked=0;
+    if (!lifecycle.valid || lifecycle.busy || lifecycle.mode!=EG_BOOT_NORMAL ||
+        lifecycle.states[M_POWER]!=EG_MANAGER_ACTIVE) blocked|=EG_POWER_BLOCK_LIFECYCLE;
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+    if (lifecycle.states[M_CONNECTIVITY]!=EG_MANAGER_ACTIVE ||
+        !eg_conn_sleep_quiescent(&connectivity)) blocked|=EG_POWER_BLOCK_CONNECTIVITY;
+#endif
+#ifdef EG_BUILD_HAS_NETWORK
+    if (lifecycle.states[M_NETWORK]!=EG_MANAGER_ACTIVE ||
+        !eg_net_sleep_quiescent(&network)) blocked|=EG_POWER_BLOCK_NETWORK;
+#endif
+#ifdef EG_BUILD_HAS_STORAGE
+    if (lifecycle.states[M_STORAGE]!=EG_MANAGER_ACTIVE ||
+        !eg_storage_sleep_quiescent(&storage)) blocked|=EG_POWER_BLOCK_STORAGE;
+#endif
+    return blocked;
+}
+
 static int32_t power_init(void)
 {
     esp_err_t err=eg_power_init(&power,&capabilities,&events);
     if (err!=ESP_OK) return err;
     err=eg_power_sleep_bind(&power,&resources,M_POWER);
+    if (err==ESP_OK) err=eg_power_sleep_set_guard(&power,power_sleep_guard);
     if (err!=ESP_OK) (void)eg_power_shutdown(&power);
     return err;
 }

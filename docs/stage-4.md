@@ -213,18 +213,67 @@ safe boot skips both the governor and binding.
 Pinned SDK: [sleep public API](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_hw_support/include/esp_sleep.h),
 [wake configuration and sleep implementation](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_hw_support/sleep_modes.c).
 
+## 4J-4L: Connectivity, storage and peripheral power coordination
+
+- **4J – connectivity/network:** Raw light and deep sleep are blocked by
+  any occupied provider, READY link, active lease, ON mode, transition,
+  quarantined cleanup, attached netif, pending interface state or retained
+  route. A failed start which completely unwound and has no demand is
+  eligible again; an uncertain failure is not. OFF or idle AUTO are eligible
+  only after the manager confirms teardown. Covers STA/AP, BLE, native/SPI
+  Ethernet and P4 Hosted through the existing provider contracts. The
+  retained, successfully initialized ESP-NETIF/event-loop infrastructure
+  can remain without any interfaces; partial global stack init blocks sleep.
+  Neither sleep mode changes radio policy or attempts to resume a connection.
+- **4K – storage:** A mounted volume (even read-only or with no open files),
+  any retained file/directory handle, mount/unmount/format transition, or
+  quarantine blocks sleep. Fully unmounted, cleanly released providers
+  permit admission. No implicit flush, unmount, format, remount or NVS write.
+- **4L – peripherals:** The existing resource registry is the sole
+  controller/pin ownership authority. Any claim blocks raw sleep, including
+  idle but open GPIO, I2C, SPI, UART or SD bus devices and retained cleanup.
+  Only the existing verified RTC wake-pin transaction may claim a pin after
+  admission. The board owner must explicitly close resources before entry;
+  there is no driver power-down hook, automatic reset, or resume replay.
+- The normal boot lifecycle must be complete and selected managers active.
+  A single read-only composition guard is registered once at power init;
+  no per-manager allocation or periodic polling. A 16-bit blocker mask is
+  obtained through eg_power_sleep_blockers, and the entry API evaluates the
+  same check immediately before configuring wake sources. It does not reserve
+  eligibility or bypass SDK intrinsic sleep conditions. Independent holds,
+  local policy, clock, resource claims, capability readiness and pending
+  wake cleanup still veto entry. The owner task must exclusively use these
+  services; raw SDK calls or unmanaged peripheral users are unsupported.
+- A build-time module allowlist enables the raw SDK sleep backend only for
+  known coordinated modules without PSRAM. Console, diagnostics, future
+  unknown modules and PSRAM remain fail-closed. No new task, timer, queue,
+  heap allocation, manager dependency or configuration-schema change. At most
+  one pointer added to the power context (<=56 B alignment-inclusive on
+  32-bit); peers grow by zero bytes. No automatic sleep is introduced.
+- CI adds a power + flash storage build for each target and preserves the
+  S3 Wi-Fi/P4 Ethernet mixed cases. Existing non-power budgets unchanged.
+  Mixed DIRAM ceilings account for the raw sleep machinery observed in
+  run 44 (S3 92119 B and P4 86490 B plus 1 KiB); P4 reference power
+  image/binary receives 2 KiB headroom over run 45. New storage builds
+  have provisional measured Stage 2 storage-flash baseline plus 32 KiB
+  image/bin and 12 KiB S3 / 14 KiB P4 DIRAM for SDK PM+sleep. These are
+  build gates, not measured battery savings. Actual wake, re-opening
+  services, companion hardware current and physical GPIO/bus behavior
+  remain to be qualified on boards; host tests and CI are not physical
+  sleep validation.
+
 ## Remaining implementation plan
 
 | Group | Scope |
 | --- | --- |
 | 4D-4F | Complete: explicit native ESP-IDF PM, target-specific DFS and native locks |
 | 4G-4I | Complete: explicit guarded light/deep sleep, bounded timer/verified RTC GPIO and resume results |
-| 4J-4L | Connection and resource coordination: native S3 Wi-Fi/BLE, Ethernet/P4 Hosted, storage/bus safety; no forced eviction |
+| 4J-4L | Complete: connection, storage and resource sleep admission; no forced eviction |
 | 4M-4O | Optional board-declared battery/power-source monitoring, calibrated ADC/provider, unknown states and board-specific thresholds |
 | 4P-4R | Event-driven idle policy and Power Saving-enabled automatic light sleep only when eligible; no automatic deep sleep |
 | 4S-4U | Power diagnostics, inhibitors and wake reporting, explicit setting persistence/UI |
 | 4V-4X | Lifecycle, coexistence, measured budgets and physical qualification/closure |
 
-Automatic light sleep and battery monitoring remain outside 4G-4I. Physical validation must prove driver
+Automatic light sleep and battery monitoring remain outside 4J-4L. Physical validation must prove driver
 constraints, sleep/wake behavior, heap/stack use and measured current for each
 board/variant, not merely a successful firmware build.

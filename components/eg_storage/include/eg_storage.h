@@ -111,6 +111,9 @@ esp_err_t eg_storage_unmount(eg_storage_t *storage, uint8_t id);
  * Safe to call again; never retries a quarantined provider. */
 esp_err_t eg_storage_shutdown(eg_storage_t *storage);
 
+/* Owner-task only, pure conservative sleep admission; never stops a service. */
+bool eg_storage_sleep_quiescent(const eg_storage_t *m);
+
 #ifdef __cplusplus
 }
 #endif

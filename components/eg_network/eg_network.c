@@ -353,3 +353,13 @@ esp_err_t eg_net_shutdown(eg_network_t *m)
     /* No esp_netif_deinit or default event loop deletion: shared boot lifetime. */
     return ESP_OK;
 }
+
+bool eg_net_sleep_quiescent(eg_network_t *m)
+{
+    if (!mutable(m) || m->stack_error || (m->attempted && !m->started) ||
+        m->preferred!=EG_NET_NONE || m->native_default!=EG_NET_NONE) return false;
+    /* No attached interface means callbacks cannot enqueue a new hint. */
+    for (unsigned i=0;i<EG_NET_LIMIT;++i)
+        if (m->slots[i].netif || m->slots[i].dirty) return false;
+    return true;
+}

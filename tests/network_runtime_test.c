@@ -100,6 +100,8 @@ static void setup(eg_network_t *m,eg_connectivity_t *c,eg_capabilities_t *caps,e
     assert(!eg_conn_init(c,p,4,EG_CONN_MASK,caps,ev));
     assert(!eg_net_init(m,c,caps,ev));
     assert(!stack_calls&&!loop_calls&&!caps->ready);
+    assert(eg_net_sleep_quiescent(m));
+    task=&task2;assert(!eg_net_sleep_quiescent(m));task=&task1;
     assert(!eg_net_pump(m,100)&&!waits);
 }
 
@@ -111,6 +113,7 @@ static void routing_and_bridge(void)
     assert(!eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_ON));
     assert(!eg_conn_set_mode(&c,EG_CONN_ETHERNET,EG_CONN_ON));
     assert(!eg_conn_set_mode(&c,EG_CONN_AP,EG_CONN_ON));
+    assert(!eg_net_sleep_quiescent(&m));
     assert(stack_calls==1&&loop_calls==1&&a[0].n.priority==200&&a[1].n.priority==300&&a[2].n.priority==0);
     assert(eg_conn_set_mode(&c,EG_CONN_USB,EG_CONN_ON)==ESP_ERR_NO_MEM);
     assert(a[2].n.dhcp==ESP_NETIF_DHCP_STOPPED);
@@ -144,7 +147,8 @@ static void routing_and_bridge(void)
     assert(!eg_net_signal(&m,EG_CONN_STA,old,EG_NET_IP));
     assert(!eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_ON)&&a[0].token!=old);
     assert(!eg_net_signal(&m,EG_CONN_STA,old,EG_NET_IP));
-    assert(!eg_conn_shutdown(&c));assert(!eg_net_shutdown(&m));
+    assert(!eg_conn_shutdown(&c));assert(eg_net_sleep_quiescent(&m));
+    assert(!eg_net_shutdown(&m));assert(!eg_net_sleep_quiescent(&m));
     assert(!caps.ready);
 }
 
@@ -174,6 +178,7 @@ static void configuration_and_failure(void)
     /* Fresh simulated boot; a partial stack-init failure is latched. */
     setup(&m,&c,&caps,&ev,a,p);stack_error=ESP_FAIL;
     assert(eg_net_start(&m)==ESP_FAIL&&eg_net_start(&m)==ESP_FAIL&&stack_calls==1&&!loop_calls);
+    assert(!eg_net_sleep_quiescent(&m));
     assert(!eg_net_shutdown(&m));
 }
 static void quarantine_route(void)
@@ -191,6 +196,7 @@ static void quarantine_route(void)
     a[1].fail_stop=true;assert(eg_conn_set_mode(&c,EG_CONN_ETHERNET,EG_CONN_OFF)==ESP_FAIL);
     /* Before any further pump, fallback is visible; failed native handle stays owned. */
     assert(status(&m,EG_CONN_ETHERNET).state==EG_NET_DOWN&&a[1].attached);
+    assert(!eg_net_sleep_quiescent(&m));
     route(&m,EG_CONN_STA,EG_NET_NONE);assert(caps.ready&EG_CAP_NETWORK);
     signal(&a[1],EG_NET_IP);assert(!eg_net_pump(&m,0));
     route(&m,EG_CONN_STA,EG_NET_NONE);

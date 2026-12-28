@@ -7,7 +7,7 @@ import struct
 import sys
 
 from tools.board_profiles import read_json, require
-from tools.build_selection import load_modules, csv
+from tools.build_selection import load_modules, csv, power_sleep_supported
 
 
 def verify_partitions(table, flash, flash_mb):
@@ -125,7 +125,7 @@ def main():
             require({"esp_pm_configure", "esp_pm_lock_create", "esp_pm_lock_acquire",
                      "esp_pm_lock_release", "esp_pm_lock_delete"} <= symbols,
                     "native power governor or locks missing")
-            if expected == {"power"} and not board["memory"]["psram_mb"]:
+            if power_sleep_supported(expected) and not board["memory"]["psram_mb"]:
                 require({"esp_light_sleep_start", "esp_deep_sleep_try_to_start",
                          "esp_sleep_enable_timer_wakeup", "esp_sleep_enable_ext1_wakeup_io",
                          "esp_sleep_disable_ext1_wakeup_io", "rtc_gpio_hold_dis",

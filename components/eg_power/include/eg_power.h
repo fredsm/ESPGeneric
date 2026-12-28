@@ -27,6 +27,18 @@ enum { EG_POWER_EVENT_SETTING, EG_POWER_EVENT_REQUIREMENTS, EG_POWER_EVENT_STOP 
 #define EG_POWER_WAKE_NO_GPIO UINT8_MAX
 typedef enum { EG_POWER_LIGHT_SLEEP, EG_POWER_DEEP_SLEEP } eg_power_sleep_mode_t;
 typedef enum { EG_POWER_WAKE_NONE, EG_POWER_WAKE_TIMER, EG_POWER_WAKE_GPIO, EG_POWER_WAKE_OTHER } eg_power_wake_t;
+/* Read-only admission reasons; zero means eligible at this instant, not a
+ * reservation or a guarantee that the SDK will accept entry. */
+enum {
+    EG_POWER_BLOCK_BACKEND = 1u << 0, EG_POWER_BLOCK_STATE = 1u << 1,
+    EG_POWER_BLOCK_CLOCK = 1u << 2, EG_POWER_BLOCK_HOLD = 1u << 3,
+    EG_POWER_BLOCK_POLICY = 1u << 4, EG_POWER_BLOCK_CLEANUP = 1u << 5,
+    EG_POWER_BLOCK_RESOURCES = 1u << 6, EG_POWER_BLOCK_UNCOORDINATED = 1u << 7,
+    EG_POWER_BLOCK_CONNECTIVITY = 1u << 8, EG_POWER_BLOCK_NETWORK = 1u << 9,
+    EG_POWER_BLOCK_STORAGE = 1u << 10, EG_POWER_BLOCK_LIFECYCLE = 1u << 11,
+    EG_POWER_BLOCK_READY = 1u << 12
+};
+typedef uint16_t (*eg_power_sleep_guard_t)(void);
 typedef struct {
     uint64_t timer_us;
     const char *wake_input; /* NULL or verified, unused board GPIO input ID; externally biased */
@@ -57,6 +69,7 @@ typedef struct {
     uint16_t performance_owners, no_sleep_owners;
     struct esp_pm_lock *cpu_lock, *sleep_lock;
     eg_resources_t *sleep_resources;
+    eg_power_sleep_guard_t sleep_guard;
     uint8_t native_locks, sleep_owner, sleep_pin, sleep_pending;
     uint8_t boot_wake_reason, boot_wake_gpio;
     bool initialized, running, power_saving, native_configured, sleep_busy, sleep_entry_available;
@@ -86,6 +99,10 @@ esp_err_t eg_power_status(const eg_power_t *manager, eg_power_status_t *out);
  * Capture the boot wake cause before any explicit light sleep changes it.
  * Safe boot never binds. Owner ID is reserved for this manager. */
 esp_err_t eg_power_sleep_bind(eg_power_t *manager, eg_resources_t *resources, unsigned owner);
+/* Bind the composition's authoritative peer check once, after resource bind.
+ * Pure owner-task callback: no native resource operations, mutation, reentry or waiting. */
+esp_err_t eg_power_sleep_set_guard(eg_power_t *manager, eg_power_sleep_guard_t guard);
+uint16_t eg_power_sleep_blockers(const eg_power_t *manager, eg_power_sleep_mode_t mode);
 /* Explicit owner-task operation: light requires Power Saving ON, deep requires
  * deliberate invocation and never returns on success. Both refuse any holds,
  * uncoordinated compositions, claimed resources or invalid clock. This service

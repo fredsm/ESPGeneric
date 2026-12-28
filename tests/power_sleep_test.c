@@ -7,6 +7,8 @@
 static uint64_t now=1000, timer, ext1, wake_mask;
 static unsigned light_calls, deep_calls, pin_restores, hold_releases;
 static unsigned faults;
+static uint16_t peer_blocks;
+static uint16_t guard(void){return peer_blocks;}
 enum { FAIL_TIMER=1, FAIL_EXT1=2, FAIL_ENTRY=4, FAIL_TIMER_CLEANUP=8,
        FAIL_EXT1_CLEANUP=16, FAIL_HOLD=32, FAIL_MUX=64 };
 static esp_sleep_wakeup_cause_t cause;
@@ -69,8 +71,19 @@ int main(void)
     assert(status(&p).sleep_bound&&status(&p).boot_wake_reason==EG_POWER_WAKE_GPIO&&status(&p).boot_wake_gpio==4);
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE); /* Normal */
     assert(!eg_power_set_saving(&p,true));
+    caps.compiled|=EG_CAP_STORAGE;
+    assert(eg_power_sleep_blockers(&p,q.mode)&EG_POWER_BLOCK_UNCOORDINATED);
+    caps.compiled=EG_CAP_POWER;
+    assert(eg_power_sleep_set_guard(&p,NULL)==ESP_ERR_INVALID_ARG);
+    peer_blocks=EG_POWER_BLOCK_LIFECYCLE;
+    assert(!eg_power_sleep_set_guard(&p,guard));
+    assert(eg_power_sleep_set_guard(&p,guard)==ESP_ERR_INVALID_STATE);
+    assert(eg_power_sleep_blockers(&p,q.mode)&EG_POWER_BLOCK_LIFECYCLE);
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    peer_blocks=0;
 #if !EG_POWER_EXPLICIT_SLEEP || CONFIG_SPIRAM
     assert(!status(&p).sleep_entry_available);
+    assert(eg_power_sleep_blockers(&p,q.mode)&EG_POWER_BLOCK_BACKEND);
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
     q.mode=EG_POWER_DEEP_SLEEP;
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
@@ -92,10 +105,23 @@ int main(void)
     assert(!eg_power_request(&p,0,EG_POWER_REQUIRE_NO_SLEEP));
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
     assert(!eg_power_release(&p,0,EG_POWER_REQUIRE_ALL));
-    caps.compiled|=EG_CAP_STORAGE;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
-    caps.compiled=EG_CAP_POWER;
+    caps.compiled|=EG_CAP_STORAGE|EG_CAP_NETWORK|EG_CAP_CONNECTIVITY|EG_CAP_GPIO;
+    peer_blocks=EG_POWER_BLOCK_STORAGE|EG_POWER_BLOCK_NETWORK|EG_POWER_BLOCK_CONNECTIVITY;
+    assert(eg_power_sleep_blockers(&p,q.mode)==peer_blocks);
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    q.mode=EG_POWER_DEEP_SLEEP;
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    q.mode=EG_POWER_LIGHT_SLEEP;
+    peer_blocks=0;caps.ready|=EG_CAP_STORAGE;
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_READY);
+    caps.ready=EG_CAP_POWER;
+    caps.compiled|=EG_CAP_DIAGNOSTICS;
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_UNCOORDINATED);
+    caps.compiled&=~EG_CAP_DIAGNOSTICS;
+    assert(!eg_power_sleep_blockers(&p,q.mode));
     const eg_resource_key_t pin={EG_RESOURCE_GPIO,4};
     assert(eg_resources_claim(&r,2,&pin,1));
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_RESOURCES);
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
     assert(eg_resources_release(&r,2,&pin,1));
     now=999;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);now=2000;

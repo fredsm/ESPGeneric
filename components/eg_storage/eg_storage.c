@@ -201,3 +201,14 @@ esp_err_t eg_storage_shutdown(eg_storage_t *s)
     s->busy = false;
     return err;
 }
+
+bool eg_storage_sleep_quiescent(const eg_storage_t *m)
+{
+    if (!m || !m->initialized || !m->running || m->busy || m->mounted) return false;
+    for (unsigned i=0;i<m->count;++i)
+        if (m->volumes[i].state!=EG_VOLUME_UNMOUNTED || m->volumes[i].cleanup_error)
+            return false;
+    for (unsigned i=0;i<EG_STORAGE_HANDLE_LIMIT;++i)
+        if (m->handles[i].token || m->handles[i].native) return false;
+    return true;
+}

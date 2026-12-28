@@ -74,7 +74,7 @@ def main():
         sdspi = "storage-sdspi" in expected
         sdmmc = "storage-sdmmc" in expected
         removable = sdspi or sdmmc
-        battery_adc = "battery-adc" in expected
+        adc = bool(expected & {"battery-adc", "adc-native"})
         scanout = bool(expected & {"lcd-rgb", "lcd-dsi"})
         verify_partitions(table, flash, board["memory"]["flash_mb"])
         declared = {m["component"] for m in modules.values()}
@@ -113,7 +113,7 @@ def main():
             if sdmmc:
                 require({"sdmmc", "esp_driver_sdmmc"} <= built, "missing native SDMMC dependencies")
         else:
-            require(not (built & (native_storage - ({"sdmmc", "esp_driver_sdmmc", "esp_driver_sdspi"} if hosted or battery_adc or scanout else set()))), "unexpected native storage dependency")
+            require(not (built & (native_storage - ({"sdmmc", "esp_driver_sdmmc", "esp_driver_sdspi"} if hosted or adc or scanout else set()))), "unexpected native storage dependency")
         require(("esp_psram" in built) == bool(board["memory"]["psram_mb"]),
                 "unexpected PSRAM component inclusion")
         compiler = Path(project["c_compiler"])
@@ -123,11 +123,11 @@ def main():
                                  str(args.build / "espgeneric.elf")],
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
-        require(("ledc_channel_config" in symbols) == ("backlight-pwm" in expected),
+        require(("ledc_channel_config" in symbols) == bool(expected & {"backlight-pwm", "pwm-native"}),
                 "unexpected native LEDC linkage")
-        if "backlight-pwm" in expected:
+        if expected & {"backlight-pwm", "pwm-native"}:
             require({"ledc_timer_config","ledc_channel_config","ledc_set_duty","ledc_update_duty","ledc_stop"} <= symbols,
-                    "missing native PWM backlight provider")
+                    "missing native PWM provider")
         if "power" in expected:
             require({"esp_pm_configure", "esp_pm_lock_create", "esp_pm_lock_acquire",
                      "esp_pm_lock_release", "esp_pm_lock_delete"} <= symbols,
@@ -179,11 +179,15 @@ def main():
                     "OLED native I2C transport missing")
         adc_symbols={"adc_oneshot_new_unit", "adc_oneshot_get_calibrated_result",
                      "adc_cali_create_scheme_curve_fitting", "adc_oneshot_del_unit"}
-        if battery_adc:
+        if adc:
             require("esp_adc" in built and adc_symbols <= symbols, "missing calibrated ADC backend")
         else:
-            require("adc_oneshot_get_calibrated_result" not in symbols, "unexpected battery ADC sampling backend")
+            require("adc_oneshot_get_calibrated_result" not in symbols, "unexpected calibrated ADC sampling backend")
         require("adc_continuous_new_handle" not in symbols, "unexpected continuous ADC backend")
+        pcnt_symbols = {"pcnt_new_unit", "pcnt_new_channel", "pcnt_unit_start",
+                        "pcnt_unit_stop", "pcnt_unit_get_count", "pcnt_del_unit"}
+        require((pcnt_symbols <= symbols) if "pulse-native" in expected else not (pcnt_symbols & symbols),
+                "unexpected native pulse counter linkage")
         require({"eg_system_init", "eg_lifecycle_boot", "eg_events_dispatch",
                  "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init",
                  "eg_config_load"} <= symbols,

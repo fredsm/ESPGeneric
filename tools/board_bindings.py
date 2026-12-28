@@ -134,6 +134,9 @@ def validate_bindings(board, require, exact_keys, slug):
         native = entry.get("driver")
         extra = {"pwm_slot", "frequency_hz"} if native == "pwm-native" else {"window_ms"} if native == "pulse-native" else set()
         exact_keys(entry, {"id", "kind", "driver"} | DEVICE_KEYS[kind] | extra | ({"peripheral"} if "peripheral" in entry else set()), "device")
+        if native in ("sensor-sht31","sensor-bme280","sensor-bh1750"):
+            require(kind == "i2c" and entry.get("peripheral") is True,
+                    "environmental sensor requires marked I2C binding")
         if native in ("adc-native","pwm-native","pulse-native"):
             require(kind == "gpio" and entry.get("peripheral") is True, "native peripheral requires marked GPIO binding")
         require(type(entry.get("peripheral", False)) is bool and
@@ -176,6 +179,11 @@ def validate_bindings(board, require, exact_keys, slug):
         if kind == "i2c":
             address = entry["address"]
             require(type(address) is int and 0x08 <= address <= 0x77, "invalid/reserved 7-bit I2C address")
+            sensor_addresses = {"sensor-sht31": (0x44, 0x45),
+                                "sensor-bme280": (0x76, 0x77),
+                                "sensor-bh1750": (0x23, 0x5c)}
+            require(native not in sensor_addresses or address in sensor_addresses[native],
+                    "invalid environmental sensor address")
             key = (interface, address)
             require(key not in addresses, "duplicate I2C address on interface")
             addresses.add(key)

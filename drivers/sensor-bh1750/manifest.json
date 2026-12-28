@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "sensor-bh1750",
+  "kind": "driver",
+  "component": "eg_bh1750",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "peripheral-manager",
+    "i2c"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "i2c"
+  ],
+  "link_symbols": [
+    "eg_bh1750_open",
+    "eg_bh1750_read",
+    "eg_bh1750_close"
+  ]
+}

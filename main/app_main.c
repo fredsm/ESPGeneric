@@ -41,6 +41,15 @@
 #endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
 #include "eg_peripherals.h"
+#ifdef EG_BUILD_HAS_SENSOR_SHT31
+#include "eg_sht31.h"
+#endif
+#ifdef EG_BUILD_HAS_SENSOR_BME280
+#include "eg_bme280.h"
+#endif
+#ifdef EG_BUILD_HAS_SENSOR_BH1750
+#include "eg_bh1750.h"
+#endif
 #ifdef EG_BUILD_HAS_ADC_NATIVE
 #include "eg_adc_native.h"
 #endif
@@ -157,8 +166,18 @@ static eg_config_state_t config;
 static eg_peripherals_t peripherals;
 static int32_t peripherals_init(void)
 {
-#if defined(EG_BUILD_HAS_ADC_NATIVE) || defined(EG_BUILD_HAS_PWM_NATIVE) || defined(EG_BUILD_HAS_PULSE_NATIVE)
+#if defined(EG_BUILD_HAS_ADC_NATIVE) || defined(EG_BUILD_HAS_PWM_NATIVE) || defined(EG_BUILD_HAS_PULSE_NATIVE) || \
+    defined(EG_BUILD_HAS_SENSOR_SHT31) || defined(EG_BUILD_HAS_SENSOR_BME280) || defined(EG_BUILD_HAS_SENSOR_BH1750)
     static const eg_peripheral_provider_t providers[]={
+#ifdef EG_BUILD_HAS_SENSOR_SHT31
+        EG_SHT31_PROVIDER,
+#endif
+#ifdef EG_BUILD_HAS_SENSOR_BME280
+        EG_BME280_PROVIDER,
+#endif
+#ifdef EG_BUILD_HAS_SENSOR_BH1750
+        EG_BH1750_PROVIDER,
+#endif
 #ifdef EG_BUILD_HAS_ADC_NATIVE
         EG_ADC_NATIVE_PROVIDER,
 #endif

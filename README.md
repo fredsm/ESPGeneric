@@ -86,3 +86,5 @@ Stage 6 (6A–6X) completes the optional tool/add-on and headless/UI framework. Se
 Stage 7A-7C adds the independent peripheral-manager feature, immutable board catalog membership, explicit session lifecycle and fixed-point measurements with cooperative conversion deadlines. No physical sensor is activated by default. See [Stage 7](docs/stage-7.md).
 
 Stage 7D-7F adds optional ADC1 calibrated sampling, isolated native PWM slots and gated PCNT measurements, including battery ADC and backlight coexistence safeguards.
+
+Stage 7G-7I adds optional SHT31, BME280 and BH1750 environmental sensors with fixed-point measurements, on-demand conversions and shared native I2C transport.

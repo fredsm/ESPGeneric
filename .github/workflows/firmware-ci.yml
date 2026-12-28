@@ -397,6 +397,42 @@ jobs:
             drivers: lcd-dsi,touch-capacitive
             expect: display,display-scanout,i2c,lcd-dsi,touch,touch-capacitive
           - target: esp32s3
+            board: input-gpio-fixture-esp32s3
+            variant: f4r0
+            case: input-gpio-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: input-buttons,input-rotary
+            expect: gpio,input,input-buttons,input-rotary
+          - target: esp32p4
+            board: input-gpio-fixture-esp32p4
+            variant: f4r0
+            case: input-gpio-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: input-buttons,input-rotary
+            expect: gpio,input,input-buttons,input-rotary
+          - target: esp32s3
+            board: input-combined-fixture-esp32s3
+            variant: f4r0
+            case: input-combined-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: touch-capacitive
+            features: input-buttons,input-rotary,input-gestures
+            expect: gpio,i2c,input,input-buttons,input-gestures,input-rotary,touch,touch-capacitive
+          - target: esp32p4
+            board: input-combined-fixture-esp32p4
+            variant: f4r0
+            case: input-combined-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: touch-capacitive
+            features: input-buttons,input-rotary,input-gestures
+            expect: gpio,i2c,input,input-buttons,input-gestures,input-rotary,touch,touch-capacitive
+          - target: esp32s3
             variant: f4r0
             case: power
             mode: generic-configurable
@@ -795,6 +831,9 @@ jobs:
               elif [[ "$CASE" == "touch-cap-fixture" || "$CASE" == "touch-spi-fixture" || "$CASE" == "touch-display-fixture" ]]; then
                 mkdir -p boards/ci-touch-fixture
                 cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-touch-fixture/board.json
+              elif [[ "$CASE" == "input-gpio-fixture" || "$CASE" == "input-combined-fixture" ]]; then
+                mkdir -p boards/ci-input-fixture
+                cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-input-fixture/board.json
               fi
               args=(--board "${BOARD:-generic-$TARGET}" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
               if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
@@ -893,7 +932,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture'
+        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

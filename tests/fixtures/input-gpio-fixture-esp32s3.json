@@ -1,0 +1,166 @@
+{
+  "schema_version": 2,
+  "id": "input-gpio-fixture-esp32s3",
+  "name": "Synthetic input CI only - do not flash",
+  "target": "esp32s3",
+  "routing_verified": true,
+  "native_radio": true,
+  "reserved_pins": [
+    19,
+    20,
+    43,
+    44
+  ],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f4r0",
+  "memory_variants": [
+    {
+      "id": "f4r0",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f8r0",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f4r2-quad",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 2,
+      "psram_mode": "quad"
+    },
+    {
+      "id": "f8r8-octal",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    },
+    {
+      "id": "f16r8-octal",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    }
+  ],
+  "assignable_pins": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "identity": {
+    "manufacturer": "Test only",
+    "model": "input-gpio-fixture",
+    "revision": "1"
+  },
+  "routing_reference": "Synthetic compile fixture, not a physical board",
+  "input_only_pins": [],
+  "interfaces": [],
+  "devices": [
+    {
+      "id": "key-1",
+      "kind": "gpio",
+      "driver": "gpio",
+      "pin": 3,
+      "direction": "input",
+      "initial": null,
+      "pull": "up",
+      "active_low": true
+    },
+    {
+      "id": "key-2",
+      "kind": "gpio",
+      "driver": "gpio",
+      "pin": 4,
+      "direction": "input",
+      "initial": null,
+      "pull": "up",
+      "active_low": true
+    },
+    {
+      "id": "key-3",
+      "kind": "gpio",
+      "driver": "gpio",
+      "pin": 5,
+      "direction": "input",
+      "initial": null,
+      "pull": "up",
+      "active_low": true
+    },
+    {
+      "id": "key-4",
+      "kind": "gpio",
+      "driver": "gpio",
+      "pin": 6,
+      "direction": "input",
+      "initial": null,
+      "pull": "up",
+      "active_low": true
+    },
+    {
+      "id": "phase-a",
+      "kind": "gpio",
+      "driver": "gpio",
+      "pin": 7,
+      "direction": "input",
+      "initial": null,
+      "pull": "up",
+      "active_low": false
+    },
+    {
+      "id": "phase-b",
+      "kind": "gpio",
+      "driver": "gpio",
+      "pin": 8,
+      "direction": "input",
+      "initial": null,
+      "pull": "up",
+      "active_low": false
+    }
+  ],
+  "buttons": [
+    {
+      "device": "key-1",
+      "code": 1,
+      "debounce_ms": 20,
+      "hold_ms": 600
+    },
+    {
+      "device": "key-2",
+      "code": 2,
+      "debounce_ms": 20,
+      "hold_ms": 0
+    },
+    {
+      "device": "key-3",
+      "code": 3,
+      "debounce_ms": 20,
+      "hold_ms": 0
+    },
+    {
+      "device": "key-4",
+      "code": 4,
+      "debounce_ms": 20,
+      "hold_ms": 0
+    }
+  ],
+  "encoder": {
+    "a": "phase-a",
+    "b": "phase-b",
+    "transitions": 4,
+    "invert": false
+  }
+}

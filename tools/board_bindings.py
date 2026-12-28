@@ -322,6 +322,31 @@ def validate_bindings(board, require, exact_keys, slug):
                     all(type(v) is int and 0 <= v <= 255 for v in step["data"]) and
                     type(step["delay_ms"]) is int and 0 <= step["delay_ms"] <= 200,
                     "invalid DSI init step")
+    gpio_inputs = {d["id"] for d in board["devices"] if d["kind"] == "gpio" and
+                   d["driver"] == "gpio" and d["direction"] == "input"}
+    input_refs, key_codes = set(), set()
+    def input_ref(ref):
+        require(slug(ref) and ref in gpio_inputs and ref not in input_refs,
+                "physical input requires unique verified GPIO input device")
+        input_refs.add(ref)
+    if "buttons" in board:
+        buttons = board["buttons"]
+        require(verified and isinstance(buttons,list) and 1 <= len(buttons) <= 4, "one to four verified buttons")
+        for b in buttons:
+            exact_keys(b, {"device","code","debounce_ms","hold_ms"}, "button")
+            input_ref(b["device"])
+            require(all(type(b[k]) is int for k in ("code","debounce_ms","hold_ms")) and
+                    1 <= b["code"] <= 32767 and b["code"] not in key_codes and
+                    5 <= b["debounce_ms"] <= 100 and (b["hold_ms"] == 0 or 300 <= b["hold_ms"] <= 5000),
+                    "invalid or duplicate button code/timing")
+            key_codes.add(b["code"])
+    if "encoder" in board:
+        enc = board["encoder"]
+        exact_keys(enc, {"a","b","transitions","invert"}, "encoder")
+        require(verified and type(enc["transitions"]) is int and enc["transitions"] in (2,4) and
+                type(enc["invert"]) is bool, "invalid encoder configuration")
+        input_ref(enc["a"])
+        input_ref(enc["b"])
     touch_devices = [d for d in board["devices"] if d["driver"] in ("touch-capacitive","touch-xpt2046")]
     require(len(touch_devices) == int("touch" in board), "one explicit touch binding required")
     if touch_devices:
@@ -437,6 +462,18 @@ def generate_bindings(selection):
         fields = ", ".join(f".{k}={int(v)}" for k,v in sorted(touch.items()) if k not in ("controller","device"))
         lines.append(f'static const eg_board_touch_t board_touch = {{.device="{touch["device"]}", '
                      f'.controller=EG_BOARD_TOUCH_{touch["controller"].upper()}, {fields}}};')
+    buttons = selection.get("buttons",[])
+    lines.append(f"#define EG_BOARD_BUTTON_COUNT {len(buttons)}")
+    if buttons:
+        lines.append("static const eg_board_button_t board_buttons[] = {")
+        for b in buttons:
+            lines.append(f'    {{.device="{b["device"]}", .code={b["code"]}, .debounce_ms={b["debounce_ms"]}, .hold_ms={b["hold_ms"]}}},')
+        lines.append("};")
+    enc = selection.get("encoder")
+    lines.append(f"#define EG_BOARD_HAS_ENCODER {int(enc is not None)}")
+    if enc:
+        lines.append(f'static const eg_board_encoder_t board_encoder = {{.a="{enc["a"]}", .b="{enc["b"]}", '
+                     f'.transitions={enc["transitions"]}, .invert={int(enc["invert"])}}};')
     if interfaces:
         lines.append("static const eg_board_interface_t board_interfaces[] = {")
         for entry in interfaces:

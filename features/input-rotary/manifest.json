@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "input-rotary",
+  "kind": "feature",
+  "component": "eg_rotary",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "input",
+    "gpio"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_rotary_init",
+    "eg_rotary_start",
+    "eg_rotary_poll",
+    "eg_rotary_stop",
+    "eg_rotary_shutdown"
+  ]
+}

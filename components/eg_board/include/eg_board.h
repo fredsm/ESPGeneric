@@ -127,6 +127,13 @@ typedef struct {
 } eg_board_touch_t;
 const eg_board_touch_t *eg_board_touch(void);
 
+/* Optional cooperative physical inputs reference verified GPIO input devices. */
+#define EG_BOARD_BUTTON_LIMIT 4u
+typedef struct { const char *device; uint16_t code, debounce_ms, hold_ms; } eg_board_button_t;
+typedef struct { const char *a, *b; uint8_t transitions; bool invert; } eg_board_encoder_t;
+const eg_board_button_t *eg_board_buttons(size_t *count);
+const eg_board_encoder_t *eg_board_encoder(void);
+
 /* Legacy v1 profiles have no logical bindings or controller permission.
  * Empty tables return NULL and count zero; records remain in flash. */
 const eg_board_interface_t *eg_board_interfaces(size_t *count);

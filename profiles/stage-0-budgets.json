@@ -1876,6 +1876,106 @@
       "reference_commit": "26974625527594a971b0dc7dc171d754ce746ec0",
       "reference_run": 52243197615,
       "board": "touch-display-fixture-esp32p4"
+    },
+    "esp32s3/input-gpio-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gpio",
+        "input",
+        "input-buttons",
+        "input-rotary"
+      ],
+      "baseline": {
+        "bin": 175568,
+        "diram": 48951,
+        "image": 175459
+      },
+      "limit": {
+        "bin": 187856,
+        "diram": 50999,
+        "image": 187747
+      },
+      "reference_commit": "1d8a5cc9f688dc575c09a5bc24f5e77fe101f059",
+      "reference_run": 52281903757,
+      "board": "input-gpio-fixture-esp32s3"
+    },
+    "esp32p4/input-gpio-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gpio",
+        "input",
+        "input-buttons",
+        "input-rotary"
+      ],
+      "baseline": {
+        "bin": 184928,
+        "diram": 66628,
+        "image": 184604
+      },
+      "limit": {
+        "bin": 197216,
+        "diram": 68676,
+        "image": 196892
+      },
+      "reference_commit": "1d8a5cc9f688dc575c09a5bc24f5e77fe101f059",
+      "reference_run": 52281903757,
+      "board": "input-gpio-fixture-esp32p4"
+    },
+    "esp32s3/input-combined-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gpio",
+        "i2c",
+        "input",
+        "input-buttons",
+        "input-gestures",
+        "input-rotary",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 196128,
+        "diram": 50615,
+        "image": 196019
+      },
+      "limit": {
+        "bin": 220704,
+        "diram": 52663,
+        "image": 220595
+      },
+      "reference_commit": "1d8a5cc9f688dc575c09a5bc24f5e77fe101f059",
+      "reference_run": 52281903757,
+      "board": "input-combined-fixture-esp32s3"
+    },
+    "esp32p4/input-combined-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gpio",
+        "i2c",
+        "input",
+        "input-buttons",
+        "input-gestures",
+        "input-rotary",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 211488,
+        "diram": 68532,
+        "image": 211164
+      },
+      "limit": {
+        "bin": 236064,
+        "diram": 70580,
+        "image": 235740
+      },
+      "reference_commit": "1d8a5cc9f688dc575c09a5bc24f5e77fe101f059",
+      "reference_run": 52281903757,
+      "board": "input-combined-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {

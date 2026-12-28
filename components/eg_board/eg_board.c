@@ -171,6 +171,25 @@ const eg_board_touch_t *eg_board_touch(void)
 #endif
 }
 
+const eg_board_button_t *eg_board_buttons(size_t *count)
+{
+#if defined(EG_BOARD_BUTTON_COUNT) && EG_BOARD_BUTTON_COUNT
+    if(count)*count=EG_BOARD_BUTTON_COUNT;
+    return board_buttons;
+#else
+    if(count)*count=0;
+    return NULL;
+#endif
+}
+const eg_board_encoder_t *eg_board_encoder(void)
+{
+#if defined(EG_BOARD_HAS_ENCODER) && EG_BOARD_HAS_ENCODER
+    return &board_encoder;
+#else
+    return NULL;
+#endif
+}
+
 uint32_t eg_board_declared_capabilities(void)
 {
     uint32_t declared = 0;

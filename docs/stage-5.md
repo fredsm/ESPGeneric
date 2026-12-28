@@ -294,6 +294,70 @@ calibration endpoints, SPI pressure release, timeout drain and fault retention.
 Physical touch accuracy, controller power-up, noise, bus speed, and sampling
 latency must be measured on intended boards before deployment.
 
+## 5P-5R: Physical input and touch gestures
+
+- **5P:** Optional `input-buttons` uses existing verified GPIO input
+  device bindings and their active-low/pull policy. One to four buttons,
+  unique positive 16-bit key codes (1-32767), 5-100 ms board debounce,
+  and optional one-shot 300-5000 ms hold event (zero disables it).
+  Held-at-start is a normal debounced press. Directional controls are
+  ordinary distinct key codes, not tool/navigation hardcoding. No repeats,
+  double-click, ISR or native task. A held press has one release, including
+  explicit stop. Startup preflights registry capacity and ownership,
+  sequential opens roll back on failure; cleanup quarantine retains only
+  failed GPIO claims. No assumptions about active level or pin assignment.
+- **5Q:** Optional `input-rotary` supports one board-verified A/B logical
+  GPIO pair, two or four Gray-code transitions per detent, optional
+  direction inversion. Single-bit transitions accumulate signed steps;
+  bounce/reversal cancels partial movement; two-bit jumps discard it.
+  Initial phase is sampled at start. One signed step event per completed
+  detent. No hardware PCNT, interrupt, acceleration or repeat. Requires
+  caller polling quickly enough to observe transitions; fast or missed
+  edges cannot be reconstructed. The encoder switch can be a button.
+- **5R:** Optional `input-gestures` binds existing Touch Manager to Input
+  Manager. Calls touch poll at the owner-task boundary, emits DOWN,
+  changed-position MOVE and UP (last valid position), or CANCEL on a
+  fault/stopped provider. Invoke cancel before intentional touch restart.
+  Tap <=250 ms and hold >=600 ms on release if excursion stays within
+  max(2, shorter-axis/32) pixels. Swipe <=1000 ms and net movement at
+  least max(4, shorter-axis/8) pixels with 2:1 axis dominance. Diagonal
+  ambiguity, drag-back, missed sampling (>250 ms gap) or backpressure
+  during an active contact suppress semantic gestures, preserving raw
+  edges. GT911 no-ready liveness limitation still applies. No multi-touch,
+  pinch, double-tap or navigation policy. Gesture plus UP is an atomic pair
+  in the existing queue; neither is published if fewer than two slots are
+  available. Consumers must drain at least two slots to resume.
+
+The fixed eight 8-byte input events, original event kind values, source
+values, existing move coalescing and saturation diagnostics are unchanged.
+New event kinds are appended. Providers retain one blocked event (and
+one optional semantic gesture kind); retry before sampling again. No
+unbounded queues or replay of unobserved hardware transitions. Explicit
+physical stop flushes queued edges/releases before closing; entire input
+service shutdown discards pending edges because the manager discards the
+queue, and retains quarantined hardware claims on failed close. Poll
+timestamps use monotonic uint32_t milliseconds, wrap-safe with less than
+2^31 ms between polls; gesture elapsed time saturates. Call only from the
+owner task, outside event dispatch. No automatic polling or hardware
+start at boot; Stage 6 will supply cooperative scheduling/consumers.
+Unbound generic builds stay inactive. No new task, timer, heap allocation,
+PSRAM requirement, capability bit, settings schema, or manager ID.
+
+Compile-time context ceilings (32-bit): buttons <=272 bytes including
+four GPIO handles, rotary <=112 bytes including two handles, gestures
+<=40 bytes. Native GPIO runtime is the existing wrapper. New features
+independently selectable; no changes to existing presets or sleep allowlist.
+CI builds GPIO-only and complete native capacitive + physical + gestures
+fixtures without PSRAM on both targets. Existing budgets unchanged; new
+gates compare run 59 GPIO reference (+12 KiB binary/image, +2 KiB DIRAM)
+and touch-capacitive reference (+24 KiB binary/image, +2 KiB DIRAM).
+Fixtures are synthetic, no flashable artifact uploaded. Host tests cover
+polarity, timer wrap, bounce, hold, queue-full retry, collisions, partial
+startup cleanup, quadrature reversal/jumps/inversion, raw/gesture pair
+ordering, delayed observation, touch fault cancellation and retained
+shutdown failure. Physical switch/encoder timing and gesture accuracy
+remain qualification tasks.
+
 ## Implementation status
 
 | Group | Scope |
@@ -303,7 +367,7 @@ latency must be measured on intended boards before deployment.
 | 5G-5I | Complete: partial rendering, optional basic primitives/text, SSD1306 I2C OLED; physical qualification pending |
 | 5J-5L | Complete: PSRAM scanout contract, S3/P4 native RGB and P4 native DSI; physical qualification pending |
 | 5M-5O | Complete: native FT6x36/GT911, XPT2046, integer orientation/calibration; physical qualification pending |
-| 5P-5R | Physical buttons, rotary/directional inputs, gestures |
+| 5P-5R | Complete: cooperative physical buttons, rotary/directional inputs, touch gestures; physical qualification pending |
 | 5S-5U | Backlight, display sleep, safe power coordination, diagnostics/settings |
 | 5V-5X | Regression, memory budgets and physical qualification checklist |
 

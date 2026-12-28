@@ -153,6 +153,11 @@ def main():
         if scanout:
             require({"esp_lcd_panel_init", "esp_lcd_panel_del", "esp_cache_msync"} <= symbols,
                     "missing scanout lifecycle or cache writeback")
+        require(("eg_input_submit_pair" in symbols) == ("input-gestures" in expected),
+                "unexpected atomic gesture edge linkage")
+        if expected & {"input-buttons","input-rotary"}:
+            require({"gpio_config","gpio_get_level","eg_gpio_open","eg_gpio_read","eg_gpio_close"} <= symbols,
+                    "physical input must reuse verified native GPIO")
         if "touch-capacitive" in expected:
             require({"i2c_new_master_bus", "i2c_master_transmit_receive", "i2c_master_transmit"} <= symbols,
                     "native capacitive touch transport missing")

@@ -1290,6 +1290,78 @@
           "type": "boolean"
         }
       }
+    },
+    "buttons": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device",
+          "code",
+          "debounce_ms",
+          "hold_ms"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "code": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32767
+          },
+          "debounce_ms": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 100
+          },
+          "hold_ms": {
+            "anyOf": [
+              {
+                "const": 0
+              },
+              {
+                "type": "integer",
+                "minimum": 300,
+                "maximum": 5000
+              }
+            ]
+          }
+        }
+      }
+    },
+    "encoder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "a",
+        "b",
+        "transitions",
+        "invert"
+      ],
+      "properties": {
+        "a": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,62}$"
+        },
+        "b": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,62}$"
+        },
+        "transitions": {
+          "enum": [
+            2,
+            4
+          ]
+        },
+        "invert": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

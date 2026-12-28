@@ -16,6 +16,15 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_INPUT
 #include "eg_input.h"
+#ifdef EG_BUILD_HAS_INPUT_BUTTONS
+#include "eg_buttons.h"
+#endif
+#ifdef EG_BUILD_HAS_INPUT_ROTARY
+#include "eg_rotary.h"
+#endif
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+#include "eg_gestures.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_TOUCH
 #include "eg_touch.h"
@@ -100,6 +109,15 @@ static eg_capabilities_t capabilities;
 static eg_config_state_t config;
 #ifdef EG_BUILD_HAS_INPUT
 static eg_input_t input;
+#ifdef EG_BUILD_HAS_INPUT_BUTTONS
+static eg_buttons_t buttons;
+#endif
+#ifdef EG_BUILD_HAS_INPUT_ROTARY
+static eg_rotary_t rotary;
+#endif
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+static eg_gestures_t gestures;
+#endif
 #endif
 #ifdef EG_BUILD_HAS_TOUCH
 static eg_touch_t touch;
@@ -477,10 +495,43 @@ static int32_t touch_stop(void)
 #ifdef EG_BUILD_HAS_INPUT
 static int32_t input_init(void)
 {
-    return eg_input_init(&input,&capabilities,&events);
+    esp_err_t e=eg_input_init(&input,&capabilities,&events);
+    if(e)return e;
+#ifdef EG_BUILD_HAS_INPUT_BUTTONS
+    e=eg_buttons_init(&buttons,&input,&resources,M_INPUT);
+    if(e)goto failed;
+#endif
+#ifdef EG_BUILD_HAS_INPUT_ROTARY
+    e=eg_rotary_init(&rotary,&input,&resources,M_INPUT);
+    if(e)goto failed;
+#endif
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+    e=eg_gestures_init(&gestures,&input,&touch);
+    if(e)goto failed;
+#endif
+    return ESP_OK;
+#if defined(EG_BUILD_HAS_INPUT_BUTTONS) || defined(EG_BUILD_HAS_INPUT_ROTARY) || defined(EG_BUILD_HAS_INPUT_GESTURES)
+failed:
+    /* No hardware was opened. Roll back software readiness. */
+    (void)eg_input_shutdown(&input);
+    return e;
+#endif
 }
 static int32_t input_stop(void)
 {
+#if defined(EG_BUILD_HAS_INPUT_BUTTONS) || defined(EG_BUILD_HAS_INPUT_ROTARY) || defined(EG_BUILD_HAS_INPUT_GESTURES)
+    esp_err_t first=ESP_OK,e;
+#ifdef EG_BUILD_HAS_INPUT_BUTTONS
+    if(buttons.initialized){e=eg_buttons_shutdown(&buttons);if(e && !first)first=e;}
+#endif
+#ifdef EG_BUILD_HAS_INPUT_ROTARY
+    if(rotary.initialized){e=eg_rotary_shutdown(&rotary);if(e && !first)first=e;}
+#endif
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+    if(gestures.initialized){e=eg_gestures_shutdown(&gestures);if(e && !first)first=e;}
+#endif
+    if(first)return first;
+#endif
     return eg_input_shutdown(&input);
 }
 #endif
@@ -505,7 +556,11 @@ static const eg_manager_t managers[] = {
 #endif
 #ifdef EG_BUILD_HAS_INPUT
     {.id=M_INPUT, .name="input", .flags=EG_MANAGER_BOOT,
-     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=input_init, .stop=input_stop},
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES)
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+        | EG_MANAGER_BIT(M_TOUCH)
+#endif
+        , .init=input_init, .stop=input_stop},
 #endif
 #ifdef EG_BUILD_HAS_POWER
     {.id=M_POWER, .name="power", .flags=EG_MANAGER_BOOT,

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "input-gestures",
+  "kind": "feature",
+  "component": "eg_gestures",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "input",
+    "touch"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_gestures_init",
+    "eg_gestures_poll",
+    "eg_gestures_cancel",
+    "eg_gestures_shutdown"
+  ]
+}

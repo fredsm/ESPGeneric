@@ -31,6 +31,56 @@ jobs:
       matrix:
         include:
           - target: esp32s3
+            variant: f4r0
+            case: reference-tools
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: reference-tools
+            expect: addon-manager,reference-tools,tool-runtime
+          - target: esp32s3
+            variant: f4r0
+            case: reference-console
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: reference-tools,tool-console
+            expect: addon-manager,reference-tools,serial-console,tool-console,tool-runtime
+          - target: esp32s3
+            board: ui-input-fixture-esp32s3
+            variant: f4r0
+            case: reference-ui
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-spi,touch-capacitive
+            features: reference-tools,ui-render,ui-input,input-buttons,input-rotary,input-gestures
+            expect: addon-manager,display,gpio,i2c,input,input-buttons,input-gestures,input-rotary,lcd-spi,reference-tools,render-basic,tool-runtime,touch,touch-capacitive,ui-input,ui-manager,ui-render
+          - target: esp32p4
+            variant: f4r0
+            case: reference-tools
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: reference-tools
+            expect: addon-manager,reference-tools,tool-runtime
+          - target: esp32p4
+            variant: f4r0
+            case: reference-console
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: reference-tools,tool-console
+            expect: addon-manager,reference-tools,serial-console,tool-console,tool-runtime
+          - target: esp32p4
+            board: ui-input-fixture-esp32p4
+            variant: f4r0
+            case: reference-ui
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-spi,touch-capacitive
+            features: reference-tools,ui-render,ui-input,input-buttons,input-rotary,input-gestures
+            expect: addon-manager,display,gpio,i2c,input,input-buttons,input-gestures,input-rotary,lcd-spi,reference-tools,render-basic,tool-runtime,touch,touch-capacitive,ui-input,ui-manager,ui-render
+          - target: esp32s3
             board: presentation-full-fixture-esp32s3
             variant: f8r8-octal
             case: ui-render-scanout
@@ -1049,7 +1099,7 @@ jobs:
               elif [[ "$CASE" == "touch-cap-fixture" || "$CASE" == "touch-spi-fixture" || "$CASE" == "touch-display-fixture" ]]; then
                 mkdir -p boards/ci-touch-fixture
                 cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-touch-fixture/board.json
-              elif [[ "$CASE" == "ui-render-fixture" ]]; then
+              elif [[ "$CASE" == "ui-render-fixture" || "$CASE" == "reference-ui" ]]; then
                 mkdir -p boards/ci-input-fixture
                 cp "tests/fixtures/ui-input-fixture-$TARGET.json" boards/ci-input-fixture/board.json
               elif [[ "$CASE" == "input-gpio-fixture" || "$CASE" == "input-combined-fixture" || "$CASE" == "ui-input-fixture" ]]; then
@@ -1159,7 +1209,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
+        if: matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

@@ -126,6 +126,7 @@ eg_tool_availability_t eg_tools_availability(const eg_tools_t *m, uint16_t id)
         return EG_TOOL_UNAVAILABLE;
     const eg_tool_descriptor_t *d = eg_tools_find(m, id);
     if (!d) return EG_TOOL_NOT_COMPILED;
+    if(m->binding && m->binding->enabled && !m->binding->enabled(m->binding->context,id))return EG_TOOL_DISABLED;
     const eg_capabilities_t *c = m->capabilities;
     const uint32_t hardware = d->required & EG_CAP_HARDWARE_MASK;
     if (hardware & ~c->silicon) return EG_TOOL_UNSUPPORTED;

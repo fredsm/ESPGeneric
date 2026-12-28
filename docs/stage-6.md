@@ -283,6 +283,64 @@ measurements and any gate calibration must be tracked from CI, not estimated.
   three formats, empty and providerless catalogs, bounded steps, zero idle
   writes, focus/status-only redraw, route changes mid-frame and display faults.
 
+## 6S-6U - Add-ons, preferences and reference tools
+
+- The independently selectable `addon-manager` requires only the existing
+  Tool Manager. Add-ons are compile-time bundles of immutable tool IDs, not a
+  plugin loader, dynamic binary, new task, or separate application hierarchy.
+  Up to 32 stable add-on IDs (0-31) map to a persistent bitmask. Each tool
+  belongs to at most one bundle; ungrouped tools remain independent. The
+  manager validates member IDs and duplicate group/member associations once,
+  borrows catalog and preferences, and is capped at 16 bytes of target context.
+- The optional Tool Manager binding checks add-on policy in the common
+  availability/admission path, returning the appended DISABLED availability
+  reason (existing enum values unchanged). Both frontends and direct typed
+  invocation use the same gate. Disabling an active or cleanup-quarantined
+  member is refused; it never preempts, forcibly frees resources or retries
+  cleanup. Disabled entries remain in the immutable catalog for diagnostics,
+  and the renderer refreshes availability on policy changes. No per-tool
+  runtime state or new capability/owner namespace.
+- `toolprefs` is a separate 12-byte, versioned record in the existing
+  settings partition. It contains a disabled-add-on mask (uncompiled bits
+  preserved) and two layout axes (0/0 adaptive or 1..6 each). The core
+  configuration schema and presentation settings are unchanged. Defaults
+  enable compiled add-ons and use adaptive layout; no boot-time writes.
+  Incompatible, invalid or unavailable records are read-only, not erased or
+  migrated automatically. Grid preferences that cannot fit a particular
+  board fall back to adaptive without rewriting the stored value.
+- `reference-tools` selects the add-on manager and supplies three small,
+  immutable tools, no per-tool context, hardware claim or allocation:
+  Diagnostics (add-on ID 0): Uptime seconds (tool 1, saturating uint32) and
+  Free internal heap bytes (tool 2); Utilities (add-on ID 1): Wait
+  milliseconds (tool 3, one uint32 argument 1-60000, background-capable,
+  cooperative deadline or explicit wake, no blocking delay). All invocation
+  remains explicit; no boot-time run, telemetry, automatic connectivity,
+  display or PSRAM requirement. Without reference-tools production catalog
+  remains empty.
+- With `tool-console` selected as well, use `addons`, `addon enable <id>`,
+  `addon disable <id>`, `prefs show`, `prefs grid <cols> <rows>`,
+  `prefs save`. Toggles apply in RAM immediately; grid applies on next UI
+  boot after save; explicit save skips unchanged records. Save failure
+  does not silently roll back RAM choices. Existing serial recovery/safe
+  boot is preserved; no new RX buffer. Examples:
+  `tool start 1`, `tool start 2`, `tool bg 3 1000`.
+- With reference-tools plus ui-render and ui-input, eligible zero-argument
+  tools show an explicit Run control on the detail view (touch tap or
+  mapped Select release). Opening a tile is never execution. Ignore input
+  until the current action is fully painted and still eligible; do not
+  launch twice before the next status update. Typed argument tools remain
+  accessible through headless/typed invocation, with no keyboard added.
+  Disabled and busy/quarantined tools cannot launch. The action is optional
+  and preserves the two-region layout and input behavior of other builds.
+- Native S3/P4 f4r0 CI includes reference-tools without serial/display, reference
+  console and reference UI on the existing synthetic 800x480 QSPI/input board.
+  New measured-baseline gates allow +16 KiB image/bin and +1 KiB static DIRAM;
+  previous gates are unchanged. Host tests cover ID/membership validation,
+  disabled admission, active and quarantined refusal, unknown mask bits,
+  NVS missing/corrupt/future records, commit failure/unchanged writes,
+  console overflow/trailing input, scalar results, cooperative wait,
+  action eligibility and policy redraw.
+
 ## Planned groups
 
 | Group | Scope |

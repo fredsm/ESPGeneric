@@ -28,6 +28,16 @@
 #ifdef EG_BUILD_HAS_TOOL_CONSOLE
 #include "eg_tool_console.h"
 #endif
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+#include "eg_addons.h"
+#include "eg_tool_prefs.h"
+#ifdef EG_BUILD_HAS_TOOL_CONSOLE
+#include "eg_addon_console.h"
+#endif
+#endif
+#ifdef EG_BUILD_HAS_REFERENCE_TOOLS
+#include "eg_reference_tools.h"
+#endif
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
 #include "eg_tools.h"
 #endif
@@ -184,6 +194,13 @@ static eg_storage_t storage;
 #include "eg_tool_services.h"
 static eg_tools_t tools;
 static eg_tool_slot_t background_tool;
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+static eg_addons_t addons;
+static eg_tool_prefs_state_t saved_tool_prefs;
+static eg_tool_prefs_t tool_prefs;
+static bool tool_enabled(void *context,uint16_t id)
+{(void)context;return eg_addons_tool_enabled(&addons,id);}
+#endif
 static eg_tool_services_t tool_services={
     .resources=&resources,
 #ifdef EG_BUILD_HAS_POWER
@@ -202,20 +219,46 @@ static const eg_tool_binding_t tool_binding={
 #ifdef EG_BUILD_HAS_POWER
     .activity=eg_tool_services_activity,
 #endif
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+    .enabled=tool_enabled,.policy_revision=&tool_prefs.disabled_addons,
+#endif
     .foreground_owner=M_TOOLS,.background_owner=M_TOOL_BACKGROUND_OWNER
 };
 
-/* Catalog remains empty until tools are explicitly linked. No launch at boot. */
+/* Only explicitly selected, immutable catalog entries. No launch at boot. */
 static int32_t tools_init(void)
 {
-    if (!eg_tools_init(&tools,NULL,0,&capabilities)) return ESP_ERR_INVALID_STATE;
-    const esp_err_t err=eg_tools_bind(&tools,&tool_binding);
-    if (err) (void)eg_tools_shutdown(&tools);
+    const eg_tool_descriptor_t *catalog=NULL;size_t count=0;
+#ifdef EG_BUILD_HAS_REFERENCE_TOOLS
+    catalog=eg_reference_tools(&count);
+#endif
+    if (!eg_tools_init(&tools,catalog,count,&capabilities)) return ESP_ERR_INVALID_STATE;
+    esp_err_t err=ESP_OK;
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+    eg_tool_prefs_load(&saved_tool_prefs);
+    tool_prefs=saved_tool_prefs.value;
+    const eg_addon_descriptor_t *groups=NULL;size_t group_count=0;
+#ifdef EG_BUILD_HAS_REFERENCE_TOOLS
+    groups=eg_reference_addons(&group_count);
+#endif
+    err=eg_addons_init(&addons,&tools,&tool_prefs,groups,group_count);
+#endif
+    if(!err)err=eg_tools_bind(&tools,&tool_binding);
+    if (err) {
+        (void)eg_tools_shutdown(&tools);
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+        addons=(eg_addons_t){0};
+#endif
+    }
     return err;
 }
 static int32_t tools_stop(void)
 {
-    return eg_tools_shutdown(&tools) ? ESP_OK : ESP_ERR_INVALID_STATE;
+    if(!eg_tools_shutdown(&tools))return ESP_ERR_INVALID_STATE;
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+    addons=(eg_addons_t){0};
+#endif
+    return ESP_OK;
 }
 #endif
 
@@ -649,6 +692,12 @@ static eg_ui_input_t ui_input;
 static int32_t ui_init(void)
 {
     esp_err_t err=eg_ui_init(&ui,&tools,&display);
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+    if(!err && display.provider && tool_prefs.columns){
+        esp_err_t layout=eg_ui_set_grid(&ui,tool_prefs.columns,tool_prefs.rows);
+        if(layout)ESP_LOGW(TAG,"Stored grid not usable on board; adaptive grid retained");
+    }
+#endif
 #ifdef EG_BUILD_HAS_UI_INPUT
     if (!err && lifecycle.states[M_INPUT]==EG_MANAGER_ACTIVE) {
         esp_err_t route_err=eg_ui_input_init(&ui_input,&ui,&input,NULL,NULL,NULL);
@@ -896,6 +945,10 @@ static void console_command(eg_console_command_t command, void *context)
 #ifdef EG_BUILD_HAS_TOOL_CONSOLE
         puts("tools | tool start <id> [args] | tool bg <id> [args]\n"
              "tool status [run] | tool cancel <run> | tool wake <run>");
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+        puts("addons | addon enable <id> | addon disable <id>\n"
+             "prefs show | prefs grid <cols> <rows> | prefs save");
+#endif
 #endif
         break;
     case EG_CONSOLE_STATUS:
@@ -989,6 +1042,24 @@ static void ui_discard_owned_input(void)
     for(unsigned i=0;i<EG_INPUT_CAPACITY;i++)
         if(eg_input_take(&input,&discarded))break;
 }
+#ifdef EG_BUILD_HAS_REFERENCE_TOOLS
+static esp_err_t ui_reference_action(void *context,uint16_t tool,const eg_input_event_t *event)
+{
+    eg_ui_render_t *r=context;eg_display_region_t button;
+    if(tool!=ui.current || !eg_ui_render_run_control(r,&button))return ESP_OK;
+    bool select=event->kind==EG_INPUT_RELEASE && event->value==1 && event->source!=EG_INPUT_TOUCH;
+    bool tap=event->kind==EG_INPUT_TAP && event->source==EG_INPUT_TOUCH &&
+        event->x>=button.x && event->x-button.x<button.width &&
+        event->y>=button.y && event->y-button.y<button.height;
+    if(select || tap){
+        uint32_t token;
+        esp_err_t e=eg_ui_launch(&ui,NULL,0,eg_system_uptime_us(),&token);
+        r->action_ready=false; /* do not replay before next painted status */
+        if(e)ESP_LOGW(TAG,"UI tool start failed: %" PRId32,(int32_t)e);
+    }
+    return ESP_OK;
+}
+#endif
 static esp_err_t ui_start_controls(void)
 {
     esp_err_t e=eg_ui_input_start(&ui_input);
@@ -1081,6 +1152,12 @@ static bool ui_run(void)
     e=eg_display_start(&display);
 #endif
     if(e){ESP_LOGW(TAG,"UI display start failed: %" PRId32,(int32_t)e);return false;}
+#if defined(EG_BUILD_HAS_REFERENCE_TOOLS) && defined(EG_BUILD_HAS_UI_INPUT)
+    if(ui_input.initialized){
+        eg_ui_render_actions(&renderer,true);
+        ui_input.view=ui_reference_action;ui_input.context=&renderer;
+    }
+#endif
     bool first=true;
 #ifdef EG_BUILD_HAS_UI_INPUT
     bool controls_owned=false;
@@ -1130,6 +1207,9 @@ static bool ui_run(void)
     ESP_LOGW(TAG,"UI session stopped: %" PRId32,(int32_t)e);
 #ifdef EG_BUILD_HAS_UI_INPUT
     if(controls_owned)ui_stop_controls();
+#ifdef EG_BUILD_HAS_REFERENCE_TOOLS
+    ui_input.view=NULL;ui_input.context=NULL;
+#endif
 #endif
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
     e=eg_presentation_suspend(&presentation);
@@ -1138,6 +1218,14 @@ static bool ui_run(void)
 #endif
     if(e)ESP_LOGW(TAG,"UI display cleanup failed: %" PRId32,(int32_t)e);
     return true; /* do not silently enter automatic power idle after a session fault */
+}
+#endif
+
+#if defined(EG_BUILD_HAS_TOOL_CONSOLE) && defined(EG_BUILD_HAS_ADDON_MANAGER)
+static bool tools_and_addons_line(char *line,void *context)
+{
+    if(eg_addon_console_line(line,&addons,&saved_tool_prefs,&config))return true;
+    return eg_tool_console_line(line,context);
 }
 #endif
 
@@ -1168,7 +1256,13 @@ void app_main(void)
     eg_config_t pending = config.value;
 #ifdef EG_BUILD_HAS_TOOL_CONSOLE
     eg_tool_console_t session={.tools=&tools,.events=&events,.now=eg_system_uptime_us};
-    const eg_console_hooks_t hooks={.line=eg_tool_console_line,.wait_ms=eg_tool_console_wait,
+    const eg_console_hooks_t hooks={
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+                                    .line=tools_and_addons_line,
+#else
+                                    .line=eg_tool_console_line,
+#endif
+                                    .wait_ms=eg_tool_console_wait,
                                     .close=eg_tool_console_close,.context=&session};
     const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
 #else

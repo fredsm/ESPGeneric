@@ -76,6 +76,8 @@ typedef struct eg_fs_ops {
 esp_err_t eg_fs_open(eg_storage_t *, uint8_t owner, uint8_t volume, const char *path, uint8_t mode,
                      eg_fs_handle_t *handle);
 esp_err_t eg_fs_close(eg_storage_t *, uint8_t owner, eg_fs_handle_t handle);
+/* Read-only owner query includes retained handles. */
+bool eg_fs_owner_has_handles(const eg_storage_t *, uint8_t owner);
 /* Retiring owner: close its handles newest-first across mounted volumes.
  * Other owners remain untouched unless a close failure quarantines the
  * shared volume. Continue independent volumes; report retained cleanup error. */

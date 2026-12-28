@@ -2170,6 +2170,50 @@
         "bin": 193296,
         "diram": 67592
       }
+    },
+    "esp32s3/tool-services": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "power",
+        "storage",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 188688,
+        "diram": 56887,
+        "image": 188559
+      },
+      "limit": {
+        "bin": 205072,
+        "diram": 57911,
+        "image": 204943
+      },
+      "reference_commit": "8e4f3c1409ed0439cef58d70766af62023dcf4ee",
+      "reference_run": 52217259862
+    },
+    "esp32p4/tool-services": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "power",
+        "storage",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 204480,
+        "diram": 78106,
+        "image": 204132
+      },
+      "limit": {
+        "bin": 220864,
+        "diram": 79130,
+        "image": 220516
+      },
+      "reference_commit": "8e4f3c1409ed0439cef58d70766af62023dcf4ee",
+      "reference_run": 52217259862
     }
   },
   "stage2_storage_reference": {
@@ -2512,6 +2556,22 @@
         "bin": 207568,
         "diram": 51479,
         "image": 207447
+      }
+    }
+  },
+  "stage6_tool_reference": {
+    "commit": "a373ac6484c7b5e621928504e3ffe200f979ce39",
+    "run": 52326232596,
+    "measurements": {
+      "esp32s3/tool-runtime": {
+        "bin": 169728,
+        "diram": 48951,
+        "image": 169619
+      },
+      "esp32p4/tool-runtime": {
+        "bin": 177840,
+        "diram": 66640,
+        "image": 177522
       }
     }
   }

@@ -108,8 +108,8 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS };
-_Static_assert(M_TOOLS < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER };
+_Static_assert(M_TOOL_BACKGROUND_OWNER < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
@@ -121,19 +121,6 @@ _Static_assert(EG_POWER_OWNER_LIMIT == EG_MANAGER_LIMIT, "power owner capacity m
 #endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
 _Static_assert(EG_CONN_OWNER_LIMIT == EG_MANAGER_LIMIT, "connection owner capacity mismatch");
-#endif
-#ifdef EG_BUILD_HAS_TOOL_RUNTIME
-static eg_tools_t tools;
-
-/* No product tools until explicitly selected in later stages. */
-static int32_t tools_init(void)
-{
-    return eg_tools_init(&tools, NULL, 0, &capabilities) ? ESP_OK : ESP_ERR_INVALID_STATE;
-}
-static int32_t tools_stop(void)
-{
-    return eg_tools_shutdown(&tools) ? ESP_OK : ESP_ERR_INVALID_STATE;
-}
 #endif
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
 static eg_presentation_t presentation;
@@ -177,6 +164,42 @@ static eg_power_t power;
 #endif
 #ifdef EG_BUILD_HAS_STORAGE
 static eg_storage_t storage;
+#endif
+
+#ifdef EG_BUILD_HAS_TOOL_RUNTIME
+#include "eg_tool_services.h"
+static eg_tools_t tools;
+static eg_tool_slot_t background_tool;
+static eg_tool_services_t tool_services={
+    .resources=&resources,
+#ifdef EG_BUILD_HAS_POWER
+    .power=&power,
+#endif
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+    .connectivity=&connectivity,
+#endif
+#ifdef EG_BUILD_HAS_STORAGE
+    .storage=&storage,
+#endif
+};
+static const eg_tool_binding_t tool_binding={
+    .admit=eg_tool_services_admit, .retire=eg_tool_services_retire,
+    .context=&tool_services,.events=&events,.background=&background_tool,
+    .foreground_owner=M_TOOLS,.background_owner=M_TOOL_BACKGROUND_OWNER
+};
+
+/* Catalog remains empty until tools are explicitly linked. No launch at boot. */
+static int32_t tools_init(void)
+{
+    if (!eg_tools_init(&tools,NULL,0,&capabilities)) return ESP_ERR_INVALID_STATE;
+    const esp_err_t err=eg_tools_bind(&tools,&tool_binding);
+    if (err) (void)eg_tools_shutdown(&tools);
+    return err;
+}
+static int32_t tools_stop(void)
+{
+    return eg_tools_shutdown(&tools) ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
 #endif
 
 static int32_t system_init(void)
@@ -464,6 +487,10 @@ static uint16_t power_sleep_guard(void)
     if (lifecycle.states[M_PRESENTATION]!=EG_MANAGER_ACTIVE ||
         !eg_presentation_sleep_quiescent(&presentation)) blocked|=EG_POWER_BLOCK_PRESENTATION;
 #endif
+#ifdef EG_BUILD_HAS_TOOL_RUNTIME
+    if (lifecycle.states[M_TOOLS]!=EG_MANAGER_ACTIVE ||
+        !eg_tools_quiescent(&tools)) blocked|=EG_POWER_BLOCK_TOOLS;
+#endif
     return blocked;
 }
 
@@ -661,7 +688,21 @@ static const eg_manager_t managers[] = {
 #endif
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
     {.id=M_TOOLS, .name="tools", .flags=EG_MANAGER_BOOT,
-     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=tools_init, .stop=tools_stop},
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES),
+     .optional_dependencies=0
+#ifdef EG_BUILD_HAS_POWER
+        |EG_MANAGER_BIT(M_POWER)
+#endif
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+        |EG_MANAGER_BIT(M_CONNECTIVITY)
+#endif
+#ifdef EG_BUILD_HAS_NETWORK
+        |EG_MANAGER_BIT(M_NETWORK)
+#endif
+#ifdef EG_BUILD_HAS_STORAGE
+        |EG_MANAGER_BIT(M_STORAGE)
+#endif
+        , .init=tools_init, .stop=tools_stop},
 #endif
 };
 

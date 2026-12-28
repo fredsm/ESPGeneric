@@ -215,8 +215,32 @@ static void test_high_owner_ids(void)
     m[1].id=24;
     assert(!eg_lifecycle_init(&r,m,3,NULL));
 }
+static void test_optional_dependencies(void)
+{
+    eg_lifecycle_t r;
+    eg_manager_t m[]={
+        {.name="root",.id=0,.flags=EG_MANAGER_REQUIRED},
+        {.name="peer",.id=16,.flags=EG_MANAGER_BOOT,.dependencies=EG_MANAGER_BIT(0),.init=fail},
+        {.name="tool",.id=17,.flags=EG_MANAGER_BOOT,.dependencies=EG_MANAGER_BIT(0),
+         .optional_dependencies=EG_MANAGER_BIT(16),.stop=badstop},
+    };
+    calls=0;
+    assert(eg_lifecycle_init(&r,m,3,NULL));
+    assert(eg_lifecycle_boot(&r,false)==EG_BOOT_DEGRADED);
+    assert(r.states[16]==EG_MANAGER_FAILED && r.states[17]==EG_MANAGER_ACTIVE);
+    assert(!eg_lifecycle_shutdown(&r) && r.states[0]==EG_MANAGER_RETAINED);
+    calls=0;m[1].init=NULL;
+    assert(eg_lifecycle_init(&r,m,3,NULL));
+    assert(eg_lifecycle_boot(&r,false)==EG_BOOT_NORMAL);
+    assert(!eg_lifecycle_shutdown(&r) && r.states[16]==EG_MANAGER_RETAINED);
+    m[1].optional_dependencies=EG_MANAGER_BIT(17);
+    assert(!eg_lifecycle_init(&r,m,3,NULL));
+    m[1].optional_dependencies=EG_MANAGER_BIT(0);
+    assert(!eg_lifecycle_init(&r,m,3,NULL));
+}
 int main(void)
 {
+    test_optional_dependencies();
     test_high_owner_ids();
     test_events();
     test_lifecycle();

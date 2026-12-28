@@ -29,17 +29,18 @@ bool eg_lifecycle_init(eg_lifecycle_t *r, const eg_manager_t *m,
     }
     for (size_t i = 0; i < count; ++i) {
         const eg_manager_t *d = &m[i];
-        if ((d->dependencies & ~known) ||
-            ((d->flags & EG_MANAGER_REQUIRED) && (d->dependencies & ~required)) ||
+        const uint32_t all=d->dependencies|d->optional_dependencies;
+        if ((all & ~known) || (d->dependencies & d->optional_dependencies) ||
+            ((d->flags & EG_MANAGER_REQUIRED) && (all & ~required)) ||
             ((d->flags & (EG_MANAGER_REQUIRED | EG_MANAGER_BOOT)) &&
-             (d->dependencies & ~enabled))) return false;
+             (all & ~enabled))) return false;
     }
     uint32_t placed = 0;
     for (size_t n = 0; n < count; ++n) {
         size_t i = 0;
         for (; i < count; ++i)
             if (!(placed & EG_MANAGER_BIT(m[i].id)) &&
-                !(m[i].dependencies & ~placed)) break;
+                !((m[i].dependencies|m[i].optional_dependencies) & ~placed)) break;
         if (i == count) return false; /* self-dependency or cycle */
         r->order[n] = (uint8_t)i;
         placed |= EG_MANAGER_BIT(m[i].id);
@@ -61,13 +62,13 @@ static bool stop_active(eg_lifecycle_t *r)
         const eg_manager_t *d = &r->managers[r->order[n - 1]];
         const uint8_t state = r->states[d->id];
         if (state == EG_MANAGER_CLEANUP_FAILED || state == EG_MANAGER_RETAINED) {
-            retained |= d->dependencies;
+            retained |= d->dependencies|d->optional_dependencies;
             ok = false;
             continue;
         }
         if (state != EG_MANAGER_ACTIVE) continue;
         if (retained & EG_MANAGER_BIT(d->id)) {
-            retained |= d->dependencies;
+            retained |= d->dependencies|d->optional_dependencies;
             transition(r, d->id, EG_MANAGER_RETAINED, 0);
             ok = false;
             continue;
@@ -75,7 +76,7 @@ static bool stop_active(eg_lifecycle_t *r)
         const int32_t error = d->stop ? d->stop() : 0;
         transition(r, d->id, error ? EG_MANAGER_CLEANUP_FAILED : EG_MANAGER_STOPPED, error);
         if (error) {
-            retained |= d->dependencies;
+            retained |= d->dependencies|d->optional_dependencies;
             ok = false;
         }
     }

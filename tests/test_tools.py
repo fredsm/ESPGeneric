@@ -22,23 +22,53 @@ class ToolTests(unittest.TestCase):
                 self.assertEqual(select(modules, presets, board, mode)["selected"], [])
                 self.assertEqual(select(modules, presets, board, mode,
                                         features=["tool-runtime"])["selected"], ["tool-runtime"])
-        # Execution-aware sleep admission is deliberately deferred to 6D-6F.
-        self.assertFalse(power_sleep_supported(["power", "tool-runtime"]))
+        self.assertTrue(power_sleep_supported(["power", "tool-runtime"]))
+        self.assertTrue(power_sleep_supported(["power", "tool-runtime", "storage", "connectivity"]))
+        self.assertFalse(power_sleep_supported(["power", "tool-runtime", "serial-console"]))
 
     def test_budget_cli_case(self):
         result = subprocess.run([sys.executable, "-m", "tools.verify_stage0", "--help"],
                                 cwd=ROOT, check=True, capture_output=True, text=True)
         self.assertIn("tool-runtime", result.stdout)
+        self.assertIn("tool-services", result.stdout)
 
     def test_runtime(self):
+        self.compile_runtime("tools_runtime_test.c")
+
+    def test_execution(self):
+        self.compile_runtime("tool_execution_test.c")
+
+    def compile_runtime(self, filename):
         cc = shutil.which(os.environ.get("CC", "cc"))
         self.assertIsNotNone(cc)
-        components = ["eg_tools", "eg_capabilities", "eg_lifecycle", "eg_events", "eg_platform"]
-        includes = ["-I" + str(ROOT / "components" / c / "include") for c in components]
-        sources = [ROOT / "tests/tools_runtime_test.c"] + [
+        components = ["eg_tools", "eg_capabilities", "eg_lifecycle", "eg_events", "eg_resources", "eg_platform"]
+        includes = ["-I" + str(ROOT / "tests/stubs"), "-I" + str(ROOT / "main")] + ["-I" + str(ROOT / "components" / c / "include") for c in components]
+        sources = [ROOT / "tests" / filename] + [
             ROOT / "components" / c / (c + ".c") for c in components[:-1]]
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / ("tools.exe" if os.name == "nt" else "tools")
             subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                             *includes, *map(str, sources), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
+
+    def test_shared_services(self):
+        cc = shutil.which(os.environ.get("CC", "cc"))
+        self.assertIsNotNone(cc)
+        components = ["eg_tools", "eg_capabilities", "eg_events", "eg_resources",
+                      "eg_power", "eg_connectivity", "eg_storage", "eg_platform", "eg_system"]
+        includes = ["-I" + str(ROOT / "tests/stubs"), "-I" + str(ROOT / "main")] + [
+            "-I" + str(ROOT / "components" / c / "include") for c in components]
+        sources = [ROOT / "tests/tool_services_test.c", ROOT / "tests/power_pm_stub.c",
+                   ROOT / "components/eg_storage/eg_fs.c"] + [
+            ROOT / "components" / c / (c + ".c") for c in components[:-2]]
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / ("services.exe" if os.name == "nt" else "services")
+            for target, maximum in (("ESP32S3", 240), ("ESP32P4", 360)):
+                with self.subTest(target=target):
+                    subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                                    "-DEG_BUILD_HAS_STORAGE=1", "-DEG_BUILD_HAS_CONNECTIVITY=1",
+                                    "-DEG_BUILD_HAS_POWER=1", "-DCONFIG_PM_ENABLE=1",
+                                    f"-DCONFIG_IDF_TARGET_{target}=1",
+                                    f"-DCONFIG_ESP_DEFAULT_CPU_FREQ_MHZ={maximum}",
+                                    *includes, *map(str, sources), "-o", str(binary)], check=True)
+                    subprocess.run([str(binary)], check=True)

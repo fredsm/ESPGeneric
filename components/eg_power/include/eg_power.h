@@ -42,7 +42,7 @@ enum {
     EG_POWER_BLOCK_CONNECTIVITY = 1u << 8, EG_POWER_BLOCK_NETWORK = 1u << 9,
     EG_POWER_BLOCK_STORAGE = 1u << 10, EG_POWER_BLOCK_LIFECYCLE = 1u << 11,
     EG_POWER_BLOCK_READY = 1u << 12, EG_POWER_BLOCK_BATTERY = 1u << 13,
-    EG_POWER_BLOCK_PRESENTATION = 1u << 14
+    EG_POWER_BLOCK_PRESENTATION = 1u << 14, EG_POWER_BLOCK_TOOLS = 1u << 15
 };
 typedef uint16_t (*eg_power_sleep_guard_t)(void);
 typedef struct {

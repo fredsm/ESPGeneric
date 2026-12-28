@@ -92,3 +92,11 @@ unsigned eg_resources_release_all(eg_resources_t *r, uint8_t owner)
     }
     return removed;
 }
+
+bool eg_resources_owner_has_claims(const eg_resources_t *r, uint8_t owner)
+{
+    if (!r || owner>=EG_RESOURCE_OWNER_LIMIT) return false;
+    for (unsigned i=0;i<r->count;++i)
+        if (r->claims[i].owner==owner) return true;
+    return false;
+}

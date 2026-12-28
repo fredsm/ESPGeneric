@@ -316,3 +316,11 @@ esp_err_t eg_fs_rename(eg_storage_t *s, uint8_t id, const char *from, const char
 {
     return mutate(s, id, from, to, RENAME);
 }
+
+bool eg_fs_owner_has_handles(const eg_storage_t *s, uint8_t owner)
+{
+    if (!s || owner==EG_STORAGE_NO_OWNER) return false;
+    for (unsigned i=0;i<EG_STORAGE_HANDLE_LIMIT;++i)
+        if (s->handles[i].owner==owner && (s->handles[i].token || s->handles[i].native)) return true;
+    return false;
+}

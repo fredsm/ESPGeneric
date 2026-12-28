@@ -45,6 +45,8 @@ bool eg_resources_claim(eg_resources_t *r, uint8_t owner,
                         const eg_resource_key_t *keys, size_t count);
 bool eg_resources_release(eg_resources_t *r, uint8_t owner,
                           const eg_resource_key_t *keys, size_t count);
+/* Read-only scope retirement check; does not release physical resources. */
+bool eg_resources_owner_has_claims(const eg_resources_t *r, uint8_t owner);
 /* Release only after hardware has been stopped successfully. */
 unsigned eg_resources_release_all(eg_resources_t *r, uint8_t owner);
 

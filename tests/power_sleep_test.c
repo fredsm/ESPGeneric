@@ -171,6 +171,19 @@ int main(void)
     assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_UNCOORDINATED);
 #endif
     caps.compiled&=~(EG_CAP_DISPLAY|EG_CAP_TOUCH);
+    caps.compiled|=EG_CAP_TOOLS;caps.ready|=EG_CAP_TOOLS;
+#ifdef EG_POWER_TOOLS_COORDINATED
+    assert(!eg_power_sleep_blockers(&p,q.mode));
+    peer_blocks=EG_POWER_BLOCK_TOOLS;
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_TOOLS);
+    q.mode=EG_POWER_DEEP_SLEEP;
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_TOOLS);
+    q.mode=EG_POWER_LIGHT_SLEEP;
+    peer_blocks=0;
+#else
+    assert(eg_power_sleep_blockers(&p,q.mode)==(EG_POWER_BLOCK_UNCOORDINATED|EG_POWER_BLOCK_READY));
+#endif
+    caps.compiled&=~EG_CAP_TOOLS;caps.ready&=~EG_CAP_TOOLS;
     caps.compiled|=EG_CAP_BATTERY;caps.ready|=EG_CAP_BATTERY;
     assert(!eg_power_sleep_blockers(&p,q.mode));
     peer_blocks=EG_POWER_BLOCK_BATTERY;

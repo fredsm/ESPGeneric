@@ -14,6 +14,9 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_UI_INPUT
+#include "eg_ui_input.h"
+#endif
 #ifdef EG_BUILD_HAS_UI_MANAGER
 #include "eg_ui.h"
 #endif
@@ -635,12 +638,26 @@ static int32_t input_stop(void)
 
 #ifdef EG_BUILD_HAS_UI_MANAGER
 static eg_ui_t ui;
+#ifdef EG_BUILD_HAS_UI_INPUT
+static eg_ui_input_t ui_input;
+#endif
 static int32_t ui_init(void)
 {
-    return eg_ui_init(&ui,&tools,&display);
+    esp_err_t err=eg_ui_init(&ui,&tools,&display);
+#ifdef EG_BUILD_HAS_UI_INPUT
+    if (!err && lifecycle.states[M_INPUT]==EG_MANAGER_ACTIVE) {
+        esp_err_t route_err=eg_ui_input_init(&ui_input,&ui,&input,NULL,NULL,NULL);
+        if (route_err) ESP_LOGW(TAG,"UI input unavailable: %" PRId32,(int32_t)route_err);
+    }
+#endif
+    return err;
 }
 static int32_t ui_stop(void)
 {
+#ifdef EG_BUILD_HAS_UI_INPUT
+    esp_err_t err=eg_ui_input_shutdown(&ui_input);
+    if (err) return err;
+#endif
     return eg_ui_shutdown(&ui);
 }
 #endif
@@ -728,10 +745,14 @@ static const eg_manager_t managers[] = {
 #ifdef EG_BUILD_HAS_UI_MANAGER
     {.id=M_UI, .name="ui", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_TOOLS)|EG_MANAGER_BIT(M_DISPLAY),
+     .optional_dependencies=0
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
-     .optional_dependencies=EG_MANAGER_BIT(M_PRESENTATION),
+        |EG_MANAGER_BIT(M_PRESENTATION)
 #endif
-     .init=ui_init, .stop=ui_stop},
+#ifdef EG_BUILD_HAS_UI_INPUT
+        |EG_MANAGER_BIT(M_INPUT)
+#endif
+     , .init=ui_init, .stop=ui_stop},
 #endif
 };
 

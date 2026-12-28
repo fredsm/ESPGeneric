@@ -181,6 +181,64 @@ measurements and any gate calibration must be tracked from CI, not estimated.
   gaps, pagination, history overflow, safe boot, typed launch, reentry,
   inactive/no-display operation and independent cleanup.
 
+## 6M-6O - Unified optional UI input routing
+
+- Select `ui-input` only for UI routing. It depends on `ui-manager` and
+  `input`; independently select existing `input-buttons`, `input-rotary`
+  and/or `input-gestures` plus a board-appropriate touch controller as needed.
+  No preset, driver, hardware ownership, task, timer or event queue changes.
+  Router registration belongs to the UI Manager (not a new lifecycle manager),
+  ordered after input when selected. If input initialization fails, logical
+  UI remains usable. Safe boot skips optional routing. Without UI/input routing
+  selected, headless execution and the original normalized input queue are unchanged.
+- An explicit active UI session owns the existing eight-event queue's consumer
+  role. Start requires an active display and empty queue. Registration does not
+  power up providers, sample hardware or start the session. The existing owner
+  task calls bounded pump with a budget; events created by a callback are deferred
+  to the next call. Stop before display suspend/session handoff. A detected inactive
+  display deactivates routing without consuming queued input. Headless/no-provider
+  compositions never drain the queue. The rendering/owner-loop integration in
+  6P-6R will explicitly start/poll/stop selected providers and the router.
+- Default immutable logical keymap: code 1 Select, 2 Back, 3 Home, 4 Previous,
+  5 Next; a composition can supply different unique positive codes or zero
+  to disable a mapping. Unselected builds retain arbitrary raw board codes.
+  Short actions execute on matching release, independent per button/encoder/
+  virtual source; long Back or Home goes directly Home, suppressing the later
+  short release. No new debounce, repeat or hold timers. Encoder steps and
+  Previous/Next move clamped focus across populated catalog cells/pages.
+  Select opens the focused tool view, never invokes execution implicitly.
+- Touch uses the existing normalized coordinates and gesture classifier.
+  A tap on Home opens only when the contact began and ended in the same
+  populated cell. Gaps, empty cells, canceled contacts and unmatched gesture
+  edges never activate tools. Home swipes left/right page forward/back;
+  swipe up is global Home. Tool views receive other completed gestures,
+  rotation, unclaimed raw keys and mapped Select/Previous/Next short or long
+  completions via one optional owner-task view sink. No partial touch edges
+  are delivered before a global gesture is recognized. Back/Home remain global.
+  No tool-specific input buffer or callback array; rendering and actual
+  view-specific controls arrive in later groups.
+- UI route/page/layout revision invalidates pending contact and key latches;
+  external changes conservatively discard the queue snapshot already pending
+  at the next routing boundary (within the requested budget), rather than
+  applying stale actions to a new view. Explicit session handoff leaves the
+  raw queue untouched and requires it to be drained before a new session.
+  Sink error is reported without replaying consumed commands; other pending
+  events remain available. No callback can reenter mutating router APIs.
+- UI context remains bounded at 32 bytes; the optional routing context is
+  bounded at 48 bytes on target, with no copied event queue or heap. No
+  automatic tool launch, panel activation, provider polling, or settings
+  schema change. Existing conservative sleep selection for input compositions
+  is unchanged; tool execution and hardware lifecycle remain independent.
+- Native S3/P4 f4r0 CI adds providerless routing and a synthetic 800x480 QSPI
+  LCD + capacitive touch + four buttons + encoder composition. Synthetic
+  routing is never packaged as flashable firmware. Providerless gates reference
+  the measured 6J-6L UI builds (+8 KiB image/bin, +1 KiB DIRAM); full fixtures
+  reference measured Stage 5 combined-input builds, allowing the existing QSPI
+  display/tool/UI stack separately (+48/60 KiB image/bin and +4/6 KiB DIRAM for
+  S3/P4). Prior gates are unchanged. Tests cover focus extremes, long/short
+  arbitration, real gesture provider output, global-vs-view dispatch, stale
+  queue, no-provider/suspended display, reentry, sink failures and custom maps.
+
 ## Planned groups
 
 | Group | Scope |

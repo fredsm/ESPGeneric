@@ -54,3 +54,5 @@ Stage 6A-6C adds opt-in `tool-runtime` for both targets and build modes. It requ
 Stage 6G-6I: select `tool-console` explicitly for headless local tool invocation over the existing serial console. It pulls in `serial-console` and `tool-runtime`; standalone tool-runtime has no serial dependency. No presets change. See [Stage 6](stage-6.md) for commands and result semantics.
 
 Stage 6J-6L: select `ui-manager` explicitly for logical UI navigation and layout. It selects `display` and `tool-runtime` but no concrete display, input, renderer, or PSRAM. No provider means an inert UI; headless tool-only builds exclude the UI completely. See [Stage 6](stage-6.md).
+
+Stage 6M-6O: select `ui-input` to route the existing input queue to the UI Manager. Button, encoder and gesture providers remain independent opt-ins; no display or input hardware starts automatically. Headless tool/input builds do not select the UI router. See [Stage 6](stage-6.md).

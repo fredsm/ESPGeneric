@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "ui-input",
+  "kind": "feature",
+  "component": "eg_ui_input",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "input",
+    "ui-manager"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_ui_input_init",
+    "eg_ui_input_start",
+    "eg_ui_input_stop",
+    "eg_ui_input_shutdown",
+    "eg_ui_input_pump",
+    "eg_ui_input_focus"
+  ]
+}

@@ -99,7 +99,7 @@ esp_err_t eg_ui_init(eg_ui_t *u,eg_tools_t *tools,const eg_display_t *display)
         dispatching(display->events) || dispatching(tools->binding->events)) return ESP_ERR_INVALID_STATE;
     if (display->provider && !eg_capabilities_set_ready(tools->capabilities,EG_CAP_UI,true))
         return ESP_ERR_INVALID_STATE;
-    *u=(eg_ui_t){.tools=tools,.display=display,.initialized=true};
+    *u=(eg_ui_t){.tools=tools,.display=display,.revision=1,.initialized=true};
     return ESP_OK;
 }
 
@@ -120,6 +120,7 @@ esp_err_t eg_ui_status(const eg_ui_t *u,eg_ui_status_t *out)
     if (!out) return ESP_ERR_INVALID_ARG;
     *out=(eg_ui_status_t){0};
     if (!bound(u)) return ESP_ERR_INVALID_STATE;
+    out->revision=u->revision;
     out->available=available(u);
     if (!out->available) return ESP_OK;
     const eg_display_info_t *info=&u->display->provider->info;
@@ -145,6 +146,7 @@ esp_err_t eg_ui_set_grid(eg_ui_t *u,uint8_t columns,uint8_t rows)
     if (!eg_ui_grid_make(s.grid.width,s.grid.height,columns,rows,&next)) return ESP_ERR_INVALID_ARG;
     /* Keep the first item of the previous page visible on the new grid. */
     unsigned anchor=s.page*capacity(&s.grid);
+    if (u->columns!=columns || u->rows!=rows) ++u->revision;
     u->columns=columns; u->rows=rows;
     u->page=(uint8_t)(anchor/capacity(&next));
     return ESP_OK;
@@ -156,6 +158,7 @@ esp_err_t eg_ui_set_page(eg_ui_t *u,uint8_t page)
     eg_ui_status_t s;
     if (eg_ui_status(u,&s)) return ESP_ERR_INVALID_STATE;
     if (page>=s.pages) return ESP_ERR_INVALID_ARG;
+    if (u->page!=page) ++u->revision;
     u->page=page;
     return ESP_OK;
 }
@@ -176,7 +179,7 @@ esp_err_t eg_ui_open(eg_ui_t *u,uint16_t id)
     /* Existing route: pop to it. Otherwise push current (home is implicit);
      * a full stack drops only its oldest tool route. */
     for (uint8_t i=0;i<u->depth;++i) {
-        if (u->history[i]==id) { u->depth=i; u->current=id; return ESP_OK; }
+        if (u->history[i]==id) { u->depth=i; u->current=id; ++u->revision; return ESP_OK; }
     }
     if (u->current) {
         if (u->depth==EG_UI_HISTORY_LIMIT) {
@@ -185,13 +188,14 @@ esp_err_t eg_ui_open(eg_ui_t *u,uint16_t id)
         }
         u->history[u->depth++]=u->current;
     }
-    u->current=id;
+    u->current=id;++u->revision;
     return ESP_OK;
 }
 
 esp_err_t eg_ui_back(eg_ui_t *u)
 {
     if (!mutable(u) || !available(u)) return ESP_ERR_INVALID_STATE;
+    if (u->current) ++u->revision;
     u->current=u->depth ? u->history[--u->depth] : EG_TOOL_NONE;
     return ESP_OK;
 }
@@ -199,6 +203,7 @@ esp_err_t eg_ui_back(eg_ui_t *u)
 esp_err_t eg_ui_home(eg_ui_t *u)
 {
     if (!mutable(u) || !available(u)) return ESP_ERR_INVALID_STATE;
+    if (u->current) ++u->revision;
     u->depth=0;u->current=EG_TOOL_NONE;
     return ESP_OK;
 }

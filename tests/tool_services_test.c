@@ -39,8 +39,9 @@ static const eg_fs_ops_t fs_ops={
 static const eg_conn_provider_t provider={.ops=&conn_ops,.kind=EG_CONN_STA};
 static const eg_storage_provider_t volume={.ops=&storage_ops,.id=0,.kind=EG_STORAGE_FLASH,
     .capabilities=EG_STORAGE_READ,.filesystem=&fs_ops};
-static esp_err_t acquire(void *ctx,uint8_t owner,uint64_t now,eg_tool_next_t *next)
+static esp_err_t acquire(void *ctx,uint8_t owner,uint64_t now,const eg_tool_argument_t *args,size_t count,eg_tool_next_t *next)
 {
+    (void)args; (void)count;
     (void)ctx;(void)now;(void)next;
     esp_err_t err=eg_power_request(&power,owner,EG_POWER_REQUIRE_ALL);
     if (!err) err=eg_conn_request(&conn,EG_CONN_STA,owner);
@@ -54,7 +55,7 @@ static esp_err_t step(void *ctx,uint8_t owner,uint64_t now,eg_tool_next_t *next)
 {(void)ctx;(void)owner;(void)now;(void)next;return ESP_OK;}
 static esp_err_t stop(void *ctx,uint8_t owner,eg_tool_exit_t reason)
 {(void)ctx;(void)owner;(void)reason;return ESP_OK;}
-static const eg_tool_ops_t ops={acquire,step,stop};
+static const eg_tool_ops_t ops={.start=acquire,.step=step,.stop=stop};
 static uint32_t leases(void)
 {
     eg_conn_status_t s;assert(!eg_conn_status(&conn,EG_CONN_STA,&s));return s.owners;

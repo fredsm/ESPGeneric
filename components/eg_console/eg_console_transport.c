@@ -16,7 +16,11 @@
 #include <stdio.h>
 #endif
 
-int32_t eg_console_run(eg_console_handler_t handler, void *context)
+static int32_t run(eg_console_handler_t handler, void *context
+#ifdef EG_CONSOLE_COOPERATIVE
+                   , const eg_console_hooks_t *hooks
+#endif
+                   )
 {
 #if defined(CONFIG_ESP_CONSOLE_UART) || defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
     if (!handler) return ESP_ERR_INVALID_ARG;
@@ -33,16 +37,41 @@ int32_t eg_console_run(eg_console_handler_t handler, void *context)
     handler(EG_CONSOLE_STARTED, context);
     while (true) {
         uint8_t byte;
+        TickType_t wait=portMAX_DELAY;
+#ifdef EG_CONSOLE_COOPERATIVE
+        if (hooks) {
+            uint32_t ms=hooks->wait_ms(hooks->context);
+            if (ms!=UINT32_MAX) {
+                if (ms>60000) ms=60000;
+                uint64_t ticks=((uint64_t)ms*configTICK_RATE_HZ+999)/1000;
+                wait=(TickType_t)(ticks ? ticks : 1);
+                if (wait==portMAX_DELAY) --wait;
+            }
+        }
+#endif
 #if defined(CONFIG_ESP_CONSOLE_UART)
-        const int count = uart_read_bytes(CONFIG_ESP_CONSOLE_UART_NUM, &byte, 1, portMAX_DELAY);
+        const int count = uart_read_bytes(CONFIG_ESP_CONSOLE_UART_NUM, &byte, 1, wait);
 #else
-        const int count = usb_serial_jtag_read_bytes(&byte, 1, portMAX_DELAY);
+        const int count = usb_serial_jtag_read_bytes(&byte, 1, wait);
+#endif
+#ifdef EG_CONSOLE_COOPERATIVE
+        if (hooks && wait!=portMAX_DELAY && count==0) continue;
 #endif
         if (count != 1) { error = ESP_FAIL; break; }
         const eg_console_command_t command = eg_console_feed(&parser, byte);
+#ifdef EG_CONSOLE_COOPERATIVE
+        if (hooks && command==EG_CONSOLE_INVALID && parser.line[0] &&
+            hooks->line(parser.line,hooks->context)) continue;
+#endif
         if (command != EG_CONSOLE_NONE) handler(command, context);
         if (command == EG_CONSOLE_EXIT) break;
     }
+#ifdef EG_CONSOLE_COOPERATIVE
+    if (hooks) {
+        esp_err_t closed=hooks->close(hooks->context);
+        if (!error) error=closed;
+    }
+#endif
 #if defined(CONFIG_ESP_CONSOLE_UART)
     const esp_err_t cleanup = uart_driver_delete(CONFIG_ESP_CONSOLE_UART_NUM);
 #else
@@ -58,3 +87,21 @@ int32_t eg_console_run(eg_console_handler_t handler, void *context)
     return ESP_ERR_NOT_SUPPORTED;
 #endif
 }
+
+
+int32_t eg_console_run(eg_console_handler_t handler, void *context)
+{
+    return run(handler,context
+#ifdef EG_CONSOLE_COOPERATIVE
+               ,NULL
+#endif
+               );
+}
+#ifdef EG_CONSOLE_COOPERATIVE
+int32_t eg_console_run_cooperative(eg_console_handler_t handler, void *context,
+                                   const eg_console_hooks_t *hooks)
+{
+    if (!hooks || !hooks->line || !hooks->wait_ms || !hooks->close) return ESP_ERR_INVALID_ARG;
+    return run(handler,context,hooks);
+}
+#endif

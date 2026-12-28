@@ -20,11 +20,12 @@ class ConsoleTransportTests(unittest.TestCase):
             for transport in ("UART", "USB_SERIAL_JTAG"):
                 with self.subTest(transport=transport):
                     exe = Path(tmp) / (transport + (".exe" if os.name == "nt" else ""))
-                    subprocess.run([
-                        cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                        "-D" + "CONFIG_ESP_CONSOLE_" + transport + "=1",
-                        "-I", str(root / "tests/stubs"), "-I", str(console / "include"),
-                        str(console / "eg_console.c"), str(console / "eg_console_transport.c"),
-                        str(root / "tests/console_transport_test.c"), "-o", str(exe),
-                    ], check=True)
-                    subprocess.run([str(exe)], check=True)
+                    for flags in ([], ["-DEG_CONSOLE_COOPERATIVE=1", "-DconfigTICK_RATE_HZ=100"]):
+                        subprocess.run([
+                            cc, *flags, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                            "-D" + "CONFIG_ESP_CONSOLE_" + transport + "=1",
+                            "-I", str(root / "tests/stubs"), "-I", str(console / "include"),
+                            str(console / "eg_console.c"), str(console / "eg_console_transport.c"),
+                            str(root / "tests/console_transport_test.c"), "-o", str(exe),
+                        ], check=True)
+                        subprocess.run([str(exe)], check=True)

@@ -2214,6 +2214,44 @@
       },
       "reference_commit": "8e4f3c1409ed0439cef58d70766af62023dcf4ee",
       "reference_run": 52217259862
+    },
+    "esp32s3/tool-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "serial-console",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "image": 187619,
+        "bin": 187728,
+        "diram": 53495
+      },
+      "limit": {
+        "image": 204003,
+        "bin": 204112,
+        "diram": 55543
+      }
+    },
+    "esp32p4/tool-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "serial-console",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "image": 200520,
+        "bin": 200848,
+        "diram": 72574
+      },
+      "limit": {
+        "image": 216904,
+        "bin": 217232,
+        "diram": 74622
+      }
     }
   },
   "stage2_storage_reference": {

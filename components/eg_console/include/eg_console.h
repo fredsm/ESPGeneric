@@ -31,6 +31,17 @@ typedef void (*eg_console_handler_t)(eg_console_command_t command, void *context
  * Returns on exit/error; installs no task and never changes pin routing. */
 int32_t eg_console_run(eg_console_handler_t handler, void *context);
 
+/* Optional cooperative variant; linked only by tool-console. A finite wait
+ * is a timeout, not an RX failure. UINT32_MAX means indefinite. */
+typedef struct {
+    bool (*line)(char *line, void *context);
+    uint32_t (*wait_ms)(void *context);
+    int32_t (*close)(void *context);
+    void *context;
+} eg_console_hooks_t;
+int32_t eg_console_run_cooperative(eg_console_handler_t handler, void *context,
+                                   const eg_console_hooks_t *hooks);
+
 #ifdef __cplusplus
 }
 #endif

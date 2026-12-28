@@ -14,12 +14,24 @@ static const char *input;
 static int install_error, cleanup_error;
 static unsigned installed, removed, started, stopped, commands;
 static bool active;
+#ifdef EG_CONSOLE_COOPERATIVE
+static bool cooperative;
+static unsigned waits,lines,closes,invalid,forced_timeout;
+static int close_error;
+#endif
 #if defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
 static bool blocking_vfs;
 #endif
 static int read_byte(void *buffer, uint32_t size, TickType_t wait)
 {
-    assert(active && size == 1 && wait == portMAX_DELAY);
+    assert(active && size == 1);
+#ifdef EG_CONSOLE_COOPERATIVE
+    if (cooperative) {
+        if (waits==1) { assert(wait==1); ++forced_timeout; return 0; }
+        assert(wait==portMAX_DELAY);
+    } else
+#endif
+    assert(wait == portMAX_DELAY);
     if (!*input) return 0;
     *(uint8_t *)buffer = (uint8_t)*input++;
     return 1;
@@ -72,8 +84,31 @@ static void handler(eg_console_command_t cmd, void *context)
     (void)context;
     if (cmd == EG_CONSOLE_STARTED) { assert(active); ++started; }
     else if (cmd == EG_CONSOLE_STOPPED) { assert(!active); ++stopped; }
+#ifdef EG_CONSOLE_COOPERATIVE
+    else if (cmd==EG_CONSOLE_INVALID && cooperative) ++invalid;
+#endif
     else { assert(active); assert(cmd == EG_CONSOLE_HELP || cmd == EG_CONSOLE_EXIT); ++commands; }
 }
+#ifdef EG_CONSOLE_COOPERATIVE
+static uint32_t wait_ms(void *ctx)
+{
+    (void)ctx;
+    return ++waits==1 ? 1 : UINT32_MAX;
+}
+static bool custom(char *line,void *ctx)
+{
+    (void)ctx;
+    assert(line[0]=='t');
+    ++lines;
+    return true;
+}
+static int32_t close_session(void *ctx)
+{
+    (void)ctx;
+    assert(active);++closes;
+    return close_error;
+}
+#endif
 int main(void)
 {
     assert(eg_console_run(NULL, NULL) == ESP_ERR_INVALID_ARG && !installed);
@@ -90,5 +125,16 @@ int main(void)
     assert(eg_console_run(handler, NULL) == -9 && removed == 3 && stopped == 3);
     input = "";
     assert(eg_console_run(handler, NULL) == ESP_FAIL && removed == 4 && stopped == 4);
+#ifdef EG_CONSOLE_COOPERATIVE
+    cooperative=true;cleanup_error=0;
+    const eg_console_hooks_t hooks={.line=custom,.wait_ms=wait_ms,.close=close_session};
+    input="tool status\r\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nexit\n";
+    assert(eg_console_run_cooperative(handler,NULL,&hooks)==ESP_OK);
+    assert(forced_timeout==1 && lines==1 && invalid==1 && closes==1);
+    input="exit\n";close_error=-10;
+    assert(eg_console_run_cooperative(handler,NULL,&hooks)==-10 && closes==2);
+    input="";
+    assert(eg_console_run_cooperative(handler,NULL,&hooks)==ESP_FAIL && closes==3);
+#endif
     return 0;
 }

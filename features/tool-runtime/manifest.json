@@ -28,6 +28,10 @@
     "eg_tools_pump",
     "eg_tools_next_due",
     "eg_tools_status",
-    "eg_tools_quiescent"
+    "eg_tools_quiescent",
+    "eg_tools_invoke",
+    "eg_tools_query",
+    "eg_tools_cancel_run",
+    "eg_tools_wake_run"
   ]
 }

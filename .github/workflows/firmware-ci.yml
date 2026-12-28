@@ -32,6 +32,38 @@ jobs:
         include:
           - target: esp32s3
             variant: f4r0
+            case: presentation-coordinated
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: presentation-power
+            expect: display,power,presentation-power,touch
+          - target: esp32s3
+            board: presentation-pwm-fixture-esp32s3
+            variant: f4r0
+            case: presentation-pwm-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: backlight-pwm,lcd-spi,touch-capacitive
+            expect: backlight-pwm,display,i2c,lcd-spi,power,presentation-power,touch,touch-capacitive
+          - target: esp32p4
+            variant: f4r0
+            case: presentation-coordinated
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: presentation-power
+            expect: display,power,presentation-power,touch
+          - target: esp32p4
+            board: presentation-pwm-fixture-esp32p4
+            variant: f4r0
+            case: presentation-pwm-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: backlight-pwm,lcd-spi,touch-capacitive
+            expect: backlight-pwm,display,i2c,lcd-spi,power,presentation-power,touch,touch-capacitive
+          - target: esp32s3
+            variant: f4r0
             case: minimal
             mode: board-specific
             preset: minimal
@@ -834,6 +866,9 @@ jobs:
               elif [[ "$CASE" == "input-gpio-fixture" || "$CASE" == "input-combined-fixture" ]]; then
                 mkdir -p boards/ci-input-fixture
                 cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-input-fixture/board.json
+              elif [[ "$CASE" == "presentation-pwm-fixture" ]]; then
+                mkdir -p boards/ci-presentation-fixture
+                cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-presentation-fixture/board.json
               fi
               args=(--board "${BOARD:-generic-$TARGET}" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
               if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
@@ -932,7 +967,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture'
+        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

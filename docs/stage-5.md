@@ -358,6 +358,63 @@ ordering, delayed observation, touch fault cancellation and retained
 shutdown failure. Physical switch/encoder timing and gesture accuracy
 remain qualification tasks.
 
+## 5S-5U: Presentation power and persistent preferences
+
+- **5S:** Optional `backlight-pwm` uses native LEDC low-speed timer 0 /
+  channel 0, 5 kHz, 10-bit, XTAL clock on S3 and P4. Exact linear logical
+  brightness 0-100%, including both endpoints. Board v2 must declare a
+  unique GPIO device named `backlight`, driver `backlight-pwm`, direction
+  output, no internal pull, and initial physical OFF (0 active-high,
+  1 active-low); an external bias must keep the lamp off whenever the
+  output is disabled. Reserve that timer/channel exclusively. No fade
+  engine, periodic task or software PWM. Explicit open/close owns the
+  GPIO through the existing driver registry; ambiguous cleanup retains
+  its claims and inhibits sleep. Unbound or headless builds do not open
+  any device.
+- **5T:** Opt-in `presentation-power` coordinates existing display and
+  touch managers with the Power Manager and optional lamp. Resume first
+  acquires one dedicated NO_SLEEP hold, ensures lamp OFF, starts display
+  then touch. Redraw before explicit reveal; brightness zero remains off.
+  Suspend stops lamp, touch then display, releases the hold only after
+  successful cleanup. Failed cleanup is visible and explicit recovery is
+  required; native quarantined handles remain quarantined. The coordinator
+  is the only caller of provider lifecycle operations when selected.
+  Stage 6 must cancel gestures/drain pending work before suspension and
+  call activity on user interaction. A cooperative idle step optionally
+  suspends a visible session only in Power Saving, after the configured
+  timeout, with no other power holds or unresolved touch contact. No
+  implicit wake, auto-resume or full-frame allocation. On OLED or a panel
+  without a lamp, reveal is a logical state; there is no brightness
+  modulation. All pre-existing compositions remain unchanged.
+  The Power Manager sleep guard checks the actual stopped/idle presentation
+  state and ownership, including a directly started peer. Explicit and
+  idle timer light sleep may be admitted for coordinated non-PSRAM
+  display/touch/SPI/QSPI/OLED compositions when all existing gates allow
+  it. Input-enabled, PSRAM scanout, unknown or otherwise uncoordinated
+  compositions still fail closed. No new wake source; touch wake requires
+  board-specific qualification and is not implied by stopping touch.
+- **5U:** Independent 8-byte versioned `presentation` NVS record alongside
+  core settings, not a new partition or core schema revision. Defaults:
+  brightness 100%, timeout 0 (disabled); 5-3600 seconds accepted otherwise.
+  Read invalid/unsupported/missing records using safe defaults; invalid or
+  unknown records and invalid core configurations block writes. Explicit
+  saving only, no write-on-boot or write on unchanged values, no erasure.
+  Status exposes state, backlight availability, applied brightness,
+  redraw requirement, hold/quiescence and operation/cleanup errors.
+  Persistent preferences are loaded only in the optional composition;
+  actual hardware stays dormant at boot. Power Saving remains one ON/OFF
+  switch and Performance remains temporary.
+
+Context ceilings (32-bit): coordinator <=40 bytes; native PWM <=64 bytes
+including existing driver handle; configuration record 8 bytes. No new
+task, application heap, software timer, framebuffer or PSRAM requirement.
+SDK LEDC bookkeeping is separate. CI adds both targets' unbound coordinated
+and synthetic 800x480 QSPI + capacitive touch + PWM fixtures with dedicated
+budget gates, referenced to green run 60. Fixtures are not flashable board
+qualifications. Native timing, brightness polarity, wake behavior, external
+bias and panel-specific sleep/display-on commands require physical validation.
+RGB/DSI panel stop/restart remains explicit; MCU sleep with PSRAM is unchanged.
+
 ## Implementation status
 
 | Group | Scope |
@@ -368,7 +425,7 @@ remain qualification tasks.
 | 5J-5L | Complete: PSRAM scanout contract, S3/P4 native RGB and P4 native DSI; physical qualification pending |
 | 5M-5O | Complete: native FT6x36/GT911, XPT2046, integer orientation/calibration; physical qualification pending |
 | 5P-5R | Complete: cooperative physical buttons, rotary/directional inputs, touch gestures; physical qualification pending |
-| 5S-5U | Backlight, display sleep, safe power coordination, diagnostics/settings |
+| 5S-5U | Complete: optional PWM, explicit standby/reveal, safe power coordination and independent preferences; physical qualification pending |
 | 5V-5X | Regression, memory budgets and physical qualification checklist |
 
 Stage 6 owns applications, navigation, screens, widgets and tool dispatch.

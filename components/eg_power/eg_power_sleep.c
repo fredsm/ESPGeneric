@@ -86,7 +86,11 @@ uint16_t eg_power_sleep_blockers(const eg_power_t *m, eg_power_sleep_mode_t mode
     if (m->sleep_resources->count) blocked|=EG_POWER_BLOCK_RESOURCES;
     const uint32_t coordinated=EG_CAP_POWER|EG_CAP_CONNECTIVITY|EG_CAP_NETWORK|
         EG_CAP_WIFI|EG_CAP_BLE|EG_CAP_ETHERNET_MAC|EG_CAP_STORAGE|
-        EG_CAP_GPIO|EG_CAP_I2C|EG_CAP_SPI|EG_CAP_UART|EG_CAP_BATTERY;
+        EG_CAP_GPIO|EG_CAP_I2C|EG_CAP_SPI|EG_CAP_UART|EG_CAP_BATTERY
+#ifdef EG_POWER_PRESENTATION_COORDINATED
+        |EG_CAP_DISPLAY|EG_CAP_TOUCH
+#endif
+        ;
     if ((m->capabilities->compiled & ~coordinated) ||
         (m->capabilities->compiled!=EG_CAP_POWER && !m->sleep_guard))
         blocked|=EG_POWER_BLOCK_UNCOORDINATED;

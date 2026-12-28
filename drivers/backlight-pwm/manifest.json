@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "backlight-pwm",
+  "kind": "driver",
+  "component": "eg_backlight_pwm",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "presentation-power"
+  ],
+  "conflicts": [],
+  "hardware": [
+    "verified-routing"
+  ],
+  "link_symbols": [
+    "eg_backlight_pwm_provider"
+  ],
+  "binding_kinds": [
+    "gpio"
+  ]
+}

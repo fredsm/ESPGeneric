@@ -1,0 +1,2 @@
+idf_component_register(SRCS "eg_presentation.c" INCLUDE_DIRS "include" REQUIRES eg_display eg_touch eg_power eg_config)
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u eg_presentation_init" "-u eg_presentation_resume" "-u eg_presentation_reveal" "-u eg_presentation_configure" "-u eg_presentation_suspend" "-u eg_presentation_idle_step" "-u eg_presentation_sleep_quiescent" "-u eg_presentation_status" "-u eg_presentation_shutdown" "-u eg_presentation_config_load" "-u eg_presentation_config_save")

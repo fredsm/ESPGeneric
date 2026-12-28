@@ -1976,6 +1976,104 @@
       "reference_commit": "1d8a5cc9f688dc575c09a5bc24f5e77fe101f059",
       "reference_run": 52281903757,
       "board": "input-combined-fixture-esp32p4"
+    },
+    "esp32s3/presentation-coordinated": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "power",
+        "presentation-power",
+        "touch"
+      ],
+      "baseline": {
+        "bin": 188912,
+        "image": 188791,
+        "diram": 56895
+      },
+      "limit": {
+        "bin": 205296,
+        "image": 205175,
+        "diram": 58943
+      },
+      "reference_commit": "c905d085209579fe6ae3de009dbb6ca4cc88f482",
+      "reference_run": 52289025776
+    },
+    "esp32s3/presentation-pwm-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "backlight-pwm",
+        "display",
+        "i2c",
+        "lcd-spi",
+        "power",
+        "presentation-power",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 205184,
+        "image": 205067,
+        "diram": 51247
+      },
+      "limit": {
+        "bin": 278912,
+        "image": 278795,
+        "diram": 67631
+      },
+      "reference_commit": "c905d085209579fe6ae3de009dbb6ca4cc88f482",
+      "reference_run": 52289025776,
+      "board": "presentation-pwm-fixture-esp32s3"
+    },
+    "esp32p4/presentation-coordinated": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "power",
+        "presentation-power",
+        "touch"
+      ],
+      "baseline": {
+        "bin": 204704,
+        "image": 204370,
+        "diram": 78114
+      },
+      "limit": {
+        "bin": 221088,
+        "image": 220754,
+        "diram": 80162
+      },
+      "reference_commit": "c905d085209579fe6ae3de009dbb6ca4cc88f482",
+      "reference_run": 52289025776
+    },
+    "esp32p4/presentation-pwm-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "backlight-pwm",
+        "display",
+        "i2c",
+        "lcd-spi",
+        "power",
+        "presentation-power",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 223616,
+        "image": 223290,
+        "diram": 71438
+      },
+      "limit": {
+        "bin": 297344,
+        "image": 297018,
+        "diram": 87822
+      },
+      "reference_commit": "c905d085209579fe6ae3de009dbb6ca4cc88f482",
+      "reference_run": 52289025776,
+      "board": "presentation-pwm-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {

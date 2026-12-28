@@ -26,6 +26,12 @@
 #include "eg_gestures.h"
 #endif
 #endif
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+#include "eg_presentation.h"
+#ifdef EG_BUILD_HAS_BACKLIGHT_PWM
+#include "eg_backlight_pwm.h"
+#endif
+#endif
 #ifdef EG_BUILD_HAS_TOUCH
 #include "eg_touch.h"
 #ifdef EG_BUILD_HAS_TOUCH_CAPACITIVE
@@ -99,14 +105,18 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT };
-_Static_assert(M_INPUT < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION };
+_Static_assert(M_PRESENTATION < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+static eg_presentation_t presentation;
+static eg_presentation_config_state_t presentation_config;
+#endif
 #ifdef EG_BUILD_HAS_INPUT
 static eg_input_t input;
 #ifdef EG_BUILD_HAS_INPUT_BUTTONS
@@ -428,6 +438,10 @@ static uint16_t power_sleep_guard(void)
     if (lifecycle.states[M_BATTERY]!=EG_MANAGER_ACTIVE ||
         !eg_battery_sleep_quiescent(&battery)) blocked|=EG_POWER_BLOCK_BATTERY;
 #endif
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+    if (lifecycle.states[M_PRESENTATION]!=EG_MANAGER_ACTIVE ||
+        !eg_presentation_sleep_quiescent(&presentation)) blocked|=EG_POWER_BLOCK_PRESENTATION;
+#endif
     return blocked;
 }
 
@@ -491,6 +505,31 @@ static int32_t touch_stop(void)
     return eg_touch_shutdown(&touch);
 }
 #endif
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+static int32_t presentation_init(void)
+{
+    eg_presentation_config_load(&presentation_config);
+    if (presentation_config.status!=EG_CONFIG_DEFAULTS && presentation_config.status!=EG_CONFIG_LOADED)
+        ESP_LOGW(TAG,"Presentation settings unavailable: %u, error %" PRId32,
+            (unsigned)presentation_config.status,presentation_config.error);
+    const eg_backlight_provider_t *lamp=NULL;
+#ifdef EG_BUILD_HAS_BACKLIGHT_PWM
+    lamp=eg_backlight_pwm_provider(&resources,M_PRESENTATION);
+#endif
+    return eg_presentation_init(&presentation,&display,&touch,&power,M_PRESENTATION,lamp,
+        presentation_config.value);
+}
+static int32_t presentation_stop(void)
+{
+    if (!presentation.initialized) return ESP_OK;
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+    esp_err_t e=eg_gestures_cancel(&gestures);
+    if (e) return e;
+#endif
+    return eg_presentation_shutdown(&presentation);
+}
+#endif
+
 
 #ifdef EG_BUILD_HAS_INPUT
 static int32_t input_init(void)
@@ -565,6 +604,14 @@ static const eg_manager_t managers[] = {
 #ifdef EG_BUILD_HAS_POWER
     {.id=M_POWER, .name="power", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .start=power_start, .stop=power_stop},
+#endif
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+    {.id=M_PRESENTATION, .name="presentation", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_POWER)|EG_MANAGER_BIT(M_DISPLAY)|EG_MANAGER_BIT(M_TOUCH)
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+        |EG_MANAGER_BIT(M_INPUT)
+#endif
+        , .init=presentation_init, .stop=presentation_stop},
 #endif
 #ifdef EG_BUILD_HAS_BATTERY
     {.id=M_BATTERY, .name="battery", .flags=EG_MANAGER_BOOT,

@@ -123,6 +123,11 @@ def main():
                                  str(args.build / "espgeneric.elf")],
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
+        require(("ledc_channel_config" in symbols) == ("backlight-pwm" in expected),
+                "unexpected native LEDC linkage")
+        if "backlight-pwm" in expected:
+            require({"ledc_timer_config","ledc_channel_config","ledc_set_duty","ledc_update_duty","ledc_stop"} <= symbols,
+                    "missing native PWM backlight provider")
         if "power" in expected:
             require({"esp_pm_configure", "esp_pm_lock_create", "esp_pm_lock_acquire",
                      "esp_pm_lock_release", "esp_pm_lock_delete"} <= symbols,

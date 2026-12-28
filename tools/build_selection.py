@@ -159,6 +159,11 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
                 f"board device driver {ident} does not support {board['target']}")
         require(device["kind"] in modules[ident].get("binding_kinds", []),
                 f"board device driver {ident} does not support {device['kind']} bindings")
+    backlights = [d for d in board.get("devices", []) if d["driver"] == "backlight-pwm"]
+    for d in backlights:
+        require(d["id"] == "backlight" and d["kind"] == "gpio" and d["direction"] == "output" and
+                d["initial"] == int(d["active_low"]) and d["pull"] == "none",
+                "backlight requires an exclusive GPIO output, initial physical OFF")
     mandatory = set(board["required_drivers"])
     for ident in mandatory:
         require(ident in modules and modules[ident]["kind"] == "driver",
@@ -251,7 +256,14 @@ POWER_SLEEP_MODULES = frozenset({
 
 
 def power_sleep_supported(selected):
-    return "power" in selected and set(selected) <= POWER_SLEEP_MODULES
+    allowed = POWER_SLEEP_MODULES
+    if "presentation-power" in selected:
+        # Only stopped, explicitly coordinated providers. No input polling
+        # or PSRAM scanout backend admitted by this composition policy.
+        allowed |= {"presentation-power", "display", "touch", "backlight-pwm",
+                    "lcd-spi", "oled-ssd1306", "touch-capacitive", "touch-xpt2046",
+                    "render-basic"}
+    return "power" in selected and set(selected) <= allowed
 
 
 def generate(selection, out):

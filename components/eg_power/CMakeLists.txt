@@ -4,6 +4,9 @@ include("${eg_build_dir}/generated/composition/selection.cmake")
 idf_component_register(SRCS "eg_power.c" "eg_power_sleep.c" INCLUDE_DIRS "include"
     REQUIRES eg_capabilities eg_events eg_resources esp_common
     PRIV_REQUIRES eg_system eg_board esp_pm esp_hw_support esp_driver_gpio esp_timer freertos)
+if("eg_presentation" IN_LIST EG_SELECTED_COMPONENTS AND EG_POWER_COORDINATED_SLEEP)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE EG_POWER_PRESENTATION_COORDINATED=1)
+endif()
 if(EG_POWER_COORDINATED_SLEEP)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE EG_POWER_EXPLICIT_SLEEP=1)
 endif()

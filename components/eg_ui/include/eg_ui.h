@@ -24,6 +24,7 @@ bool eg_ui_grid_hit(const eg_ui_grid_t *grid, uint16_t x, uint16_t y, uint8_t *i
 
 typedef struct {
     eg_ui_grid_t grid;
+    uint32_t revision; /* logical route/page/layout generation */
     uint16_t current; /* EG_TOOL_NONE = home/catalog */
     uint8_t page, pages, history_depth;
     bool available, display_active;
@@ -32,6 +33,7 @@ typedef struct {
 typedef struct {
     eg_tools_t *tools;
     const eg_display_t *display;
+    uint32_t revision;
     uint16_t history[EG_UI_HISTORY_LIMIT];
     uint16_t current;
     uint8_t depth, page, columns, rows;

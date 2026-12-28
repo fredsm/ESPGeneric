@@ -26,9 +26,14 @@ class CppRuntimeTests(unittest.TestCase):
             for name in names:
                 obj = Path(tmp) / (name + ".o")
                 subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                                "-DCONFIG_PM_ENABLE=1", "-DCONFIG_IDF_TARGET_ESP32S3=1", "-DCONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=240",
                                 *include_args, "-c", str(components / name / (name + ".c")),
                                 "-o", str(obj)], check=True)
                 objects.append(str(obj))
+            pm = Path(tmp) / "pm.o"
+            subprocess.run([cc, "-std=c11", *include_args, "-c", str(root / "tests/power_pm_stub.c"),
+                            "-o", str(pm)], check=True)
+            objects.append(str(pm))
             exe = Path(tmp) / ("cpp.exe" if os.name == "nt" else "cpp")
             subprocess.run([cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic",
                             *include_args, str(root / "tests/core_cpp_test.cpp"),

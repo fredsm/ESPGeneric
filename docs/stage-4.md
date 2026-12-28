@@ -90,11 +90,62 @@ Initial ceilings use the measured minimal S3/P4 binaries and DIRAM from
 reference-based gates, not measured active power usage. Existing budgets and
 partition layout are unchanged. No physical power savings are claimed.
 
+## 4D-4F: Native governor, DFS and shared PM locks
+
+Selecting the same `power` feature now enables `CONFIG_PM_ENABLE` explicitly;
+all unselected compositions retain the previous SDK settings. No automatic DFS
+startup, PM profiling, tracing or automatic light sleep. Safe boot skips
+the manager, so the CPU stays at the SDK startup configuration. An existing
+4A-4C build directory with stale PM-disabled sdkconfig must be recreated
+rather than silently accepting a policy-only firmware.
+
+- One explicit `esp_pm_configure` at successful initialization. The upper
+  bound is `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ`, not an assumed maximum or
+  an overclock. The S3 floor is 80 MHz, the P4 floor 40 MHz (XTAL; valid
+  with both P4 PLL revision families in IDF 5.5.2). Normal and Power Saving
+  share the native DFS envelope: active work may use the configured maximum,
+  idle work may scale down. Power Saving's additional sleep behavior comes
+  later. Neither profile introduces a frequency cap on demanding tools.
+- Two native locks per manager, CPU_MAX for aggregate Performance owners and
+  NO_LIGHT_SLEEP for independent explicit NO_SLEEP owners. CPU_MAX itself
+  inhibits SDK automatic light sleep. SDK drivers retain their own locks;
+  the manager never releases or bypasses a driver lock. Native acquisition
+  is at the first owner and release at the last owner; duplicate operations
+  cannot inflate native refcounts. Both lock allocations occur once in the
+  SDK during init, never per tool or transition. No new task/timer/queue,
+  no application heap allocation. Context <=40 bytes on 32-bit targets.
+- Native calls precede logical mask changes; an error rolls back to the
+  previously committed aggregate. If rollback also fails, observed native
+  bits differ from the policy and status reports `native_ready=false` and
+  denies sleep eligibility; later requests can reconcile the native state.
+  Initialization failure releases unheld locks and does not advertise
+  capability. Shutdown with no holds restores the fixed SDK default CPU
+  frequency, disables automatic sleep and deletes only our own handles.
+  A failed cleanup retains capability until explicit cleanup succeeds.
+- Status contains configured bounds (not live frequency), native held bits
+  and readiness. No changes to the ON/OFF user preference, event contract,
+  settings schema or public owner limits. Native PM locks intentionally
+  control SDK automatic sleep only; they cannot enforce a raw sleep call.
+  Explicit sleep admission and manager coordination remain later stages.
+- CI checks SDK config and linked SDK lock/configure APIs with the feature,
+  and checks native PM remains disabled without it. Standalone S3/P4 power
+  builds plus S3 native Wi-Fi and P4 native Ethernet mixed compositions
+  enforce provisional separate budget gates against Stage 4A-4C run 42
+  (24 KiB image/bin and 8 KiB DIRAM allowance for SDK PM integration).
+  Existing non-power budgets are unchanged. Host tests exercise both P4
+  revision-family max values, S3, refcounts and injected allocation,
+  configure, lock and cleanup errors. Runtime power and sleep behavior
+  still require physical testing.
+
+Pinned SDK references: [PM implementation](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_pm/pm_impl.c),
+[P4 supported clock frequencies](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_hw_support/port/esp32p4/rtc_clk.c),
+[SDK lock implementation](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_pm/pm_locks.c).
+
 ## Remaining implementation plan
 
 | Group | Scope |
 | --- | --- |
-| 4D-4F | Explicit native ESP-IDF PM configuration, target-specific CPU frequency scaling and native PM locks; Normal vs temporary Performance |
+| 4D-4F | Complete: explicit native ESP-IDF PM, target-specific DFS and native locks |
 | 4G-4I | Explicit guarded light/deep sleep, timer and verified GPIO wake sources, wake reason and resume contracts |
 | 4J-4L | Connection and resource coordination: native S3 Wi-Fi/BLE, Ethernet/P4 Hosted, storage/bus safety; no forced eviction |
 | 4M-4O | Optional board-declared battery/power-source monitoring, calibrated ADC/provider, unknown states and board-specific thresholds |
@@ -102,7 +153,6 @@ partition layout are unchanged. No physical power savings are claimed.
 | 4S-4U | Power diagnostics, inhibitors and wake reporting, explicit setting persistence/UI |
 | 4V-4X | Lifecycle, coexistence, measured budgets and physical qualification/closure |
 
-Native frequency scaling, automatic light sleep and battery monitoring are
-deliberately not implemented in 4A-4C. Physical validation must prove driver
+Automatic light sleep and battery monitoring remain outside 4D-4F. Physical validation must prove driver
 constraints, sleep/wake behavior, heap/stack use and measured current for each
 board/variant, not merely a successful firmware build.

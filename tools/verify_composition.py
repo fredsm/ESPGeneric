@@ -121,6 +121,10 @@ def main():
                                  str(args.build / "espgeneric.elf")],
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
+        if "power" in expected:
+            require({"esp_pm_configure", "esp_pm_lock_create", "esp_pm_lock_acquire",
+                     "esp_pm_lock_release", "esp_pm_lock_delete"} <= symbols,
+                    "native power governor or locks missing")
         require({"eg_system_init", "eg_lifecycle_boot", "eg_events_dispatch",
                  "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init",
                  "eg_config_load"} <= symbols,

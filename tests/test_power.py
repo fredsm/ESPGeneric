@@ -1,4 +1,4 @@
-"""Optional power policy selection and owner-task contract; no native PM."""
+"""Optional power policy selection and owner-task contract and native PM."""
 from pathlib import Path
 import os
 import shutil
@@ -32,10 +32,13 @@ class PowerTests(unittest.TestCase):
         components = ["eg_power","eg_capabilities","eg_events","eg_lifecycle","eg_system","eg_platform"]
         includes = ["-I" + str(ROOT / "tests/stubs")]
         includes += ["-I" + str(ROOT / "components" / name / "include") for name in components]
-        sources = [ROOT / "tests/power_runtime_test.c"] + [
+        sources = [ROOT / "tests/power_runtime_test.c", ROOT / "tests/power_pm_stub.c"] + [
             ROOT / "components" / name / (name + ".c") for name in components[:4]]
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / ("power_test.exe" if os.name == "nt" else "power_test")
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                            *includes, *map(str, sources), "-o", str(binary)], check=True)
-            subprocess.run([str(binary)], check=True)
+            for target, maximum in (("ESP32S3", 240), ("ESP32P4", 360), ("ESP32P4", 400)):
+                with self.subTest(target=target, maximum=maximum):
+                    subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                                    "-DCONFIG_PM_ENABLE=1", f"-DCONFIG_IDF_TARGET_{target}=1", f"-DCONFIG_ESP_DEFAULT_CPU_FREQ_MHZ={maximum}",
+                                    *includes, *map(str, sources), "-o", str(binary)], check=True)
+                    subprocess.run([str(binary)], check=True)

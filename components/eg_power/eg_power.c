@@ -1,13 +1,86 @@
 #include "eg_power.h"
+#include <stddef.h>
 #include "eg_system.h"
+#include "esp_pm.h"
+#include "sdkconfig.h"
+
+#if !CONFIG_PM_ENABLE || CONFIG_PM_DFS_INIT_AUTO || CONFIG_PM_PROFILING || CONFIG_PM_TRACE
+#error Power requires explicit native PM without automatic startup or instrumentation; use a fresh build directory
+#endif
+
+#if CONFIG_IDF_TARGET_ESP32S3
+#define EG_MIN_MHZ 80
+#elif CONFIG_IDF_TARGET_ESP32P4
+/* P4 supports the XTAL floor on both PLL/revision families. */
+#define EG_MIN_MHZ 40
+#else
+#error Unsupported native power target
+#endif
+#define EG_MAX_MHZ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ
+_Static_assert(EG_MAX_MHZ >= EG_MIN_MHZ, "invalid CPU frequency envelope");
 
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_power_t) <= 32, "power policy context must remain compact");
+_Static_assert(sizeof(eg_power_t) <= 40, "power policy context must remain compact");
 #endif
+
+/* SDK locks are refcounted; the manager takes each lock at most once.
+ * CPU_MAX itself prevents automatic light sleep; independent NO_SLEEP
+ * owners use the other lock. Acquire before release when switching holds. */
+static uint8_t desired(uint16_t performance, uint16_t no_sleep)
+{
+    return (performance ? EG_POWER_REQUIRE_PERFORMANCE : 0) |
+           (no_sleep ? EG_POWER_REQUIRE_NO_SLEEP : 0);
+}
+
+static esp_err_t sync_locks(eg_power_t *m, uint8_t target)
+{
+    for (unsigned acquire=1; ; --acquire) {
+        for (unsigned bit=1; bit<=EG_POWER_REQUIRE_NO_SLEEP; bit<<=1) {
+            if (!((m->native_locks^target)&bit) || !!(target&bit)!=!!acquire) continue;
+            esp_pm_lock_handle_t lock=bit==EG_POWER_REQUIRE_PERFORMANCE ? m->cpu_lock : m->sleep_lock;
+            esp_err_t err=acquire ? esp_pm_lock_acquire(lock) : esp_pm_lock_release(lock);
+            if (err!=ESP_OK) return err;
+            m->native_locks^=bit;
+        }
+        if (!acquire) break;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t configure(int minimum)
+{
+    const esp_pm_config_t config={.min_freq_mhz=minimum,.max_freq_mhz=EG_MAX_MHZ,
+                                 .light_sleep_enable=false};
+    return esp_pm_configure(&config);
+}
+
+/* Delete only our unheld handles. A failed cleanup retains the handle for
+ * explicit retry, never silently abandons it or clears readiness. */
+static esp_err_t delete_locks(eg_power_t *m)
+{
+    if (m->sleep_lock) {
+        esp_err_t err=esp_pm_lock_delete(m->sleep_lock);
+        if (err!=ESP_OK) return err;
+        m->sleep_lock=NULL;
+    }
+    if (m->cpu_lock) {
+        esp_err_t err=esp_pm_lock_delete(m->cpu_lock);
+        if (err!=ESP_OK) return err;
+        m->cpu_lock=NULL;
+    }
+    return ESP_OK;
+}
+
+static bool native_ready(const eg_power_t *m)
+{
+    return m->native_configured && m->cpu_lock && m->sleep_lock &&
+        m->native_locks==desired(m->performance_owners,m->no_sleep_owners);
+}
 
 static bool mutable(const eg_power_t *m)
 {
-    return m && m->initialized && m->running && !(m->events && m->events->dispatching);
+    return m && m->initialized && m->running && m->native_configured &&
+        m->cpu_lock && m->sleep_lock && !(m->events && m->events->dispatching);
 }
 
 static uint8_t profile(const eg_power_t *m)
@@ -38,7 +111,18 @@ esp_err_t eg_power_init(eg_power_t *m, eg_capabilities_t *caps, eg_event_bus_t *
     if (m->initialized || (events && events->dispatching) ||
         !(caps->compiled & EG_CAP_POWER) || (caps->ready & EG_CAP_POWER))
         return ESP_ERR_INVALID_STATE;
+    esp_err_t err=esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX,0,"eg_cpu",&m->cpu_lock);
+    if (err==ESP_OK) err=esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP,0,"eg_awake",&m->sleep_lock);
+    if (err==ESP_OK) err=configure(EG_MIN_MHZ);
+    if (err!=ESP_OK) {
+        /* Valid, unheld SDK handles cannot fail deletion. Preserve unexpected
+         * cleanup failure for explicit shutdown without advertising readiness. */
+        esp_err_t cleanup=delete_locks(m);
+        if (cleanup!=ESP_OK) m->initialized=true;
+        return err;
+    }
     *m=(eg_power_t){.last_activity_us=eg_system_uptime_us(),.capabilities=caps,
+        .cpu_lock=m->cpu_lock,.sleep_lock=m->sleep_lock,.native_configured=true,
         .events=events,.initialized=true,.running=true};
     (void)eg_capabilities_set_ready(caps,EG_CAP_POWER,true);
     return ESP_OK;
@@ -66,6 +150,13 @@ static esp_err_t requirements(eg_power_t *m, unsigned id, unsigned flags, bool a
         performance=acquire ? performance|bit : performance&~bit;
     if (flags&EG_POWER_REQUIRE_NO_SLEEP)
         no_sleep=acquire ? no_sleep|bit : no_sleep&~bit;
+    esp_err_t err=sync_locks(m,desired(performance,no_sleep));
+    if (err!=ESP_OK) {
+        /* Keep logical ownership unchanged. If rollback fails status exposes
+         * the mismatch, and the next request/release can reconcile it. */
+        (void)sync_locks(m,desired(m->performance_owners,m->no_sleep_owners));
+        return err;
+    }
     if (performance!=m->performance_owners || no_sleep!=m->no_sleep_owners) {
         m->performance_owners=performance;
         m->no_sleep_owners=no_sleep;
@@ -102,12 +193,16 @@ esp_err_t eg_power_status(const eg_power_t *m, eg_power_status_t *out)
     uint64_t now=eg_system_uptime_us();
     bool clock_valid=now>=m->last_activity_us;
     uint8_t effective=profile(m);
+    bool ready=native_ready(m);
     *out=(eg_power_status_t){.last_activity_us=m->last_activity_us,
         .idle_us=clock_valid ? now-m->last_activity_us : 0,
         .performance_owners=m->performance_owners,.no_sleep_owners=m->no_sleep_owners,
         .profile=effective,.power_saving=m->power_saving,.running=m->running,
+        .native_ready=ready,.native_locks=m->native_locks,
+        .min_freq_mhz=m->native_configured ? EG_MIN_MHZ : 0,
+        .max_freq_mhz=m->native_configured ? EG_MAX_MHZ : 0,
         .clock_valid=clock_valid,.policy_allows_light_sleep=
-            m->running && clock_valid && effective==EG_POWER_SAVING && !m->no_sleep_owners};
+            m->running && ready && clock_valid && effective==EG_POWER_SAVING && !m->no_sleep_owners};
     return ESP_OK;
 }
 
@@ -115,8 +210,17 @@ esp_err_t eg_power_shutdown(eg_power_t *m)
 {
     if (!m || !m->initialized || (m->events && m->events->dispatching))
         return ESP_ERR_INVALID_STATE;
-    if (!m->running) return ESP_OK;
+    if (!m->running) return delete_locks(m);
     if (m->performance_owners || m->no_sleep_owners) return ESP_ERR_INVALID_STATE;
+    esp_err_t err=sync_locks(m,0);
+    if (err!=ESP_OK) return err;
+    if (m->native_configured) {
+        err=configure(EG_MAX_MHZ);
+        if (err!=ESP_OK) return err;
+        m->native_configured=false;
+    }
+    err=delete_locks(m);
+    if (err!=ESP_OK) return err;
     m->running=false;
     (void)eg_capabilities_set_ready(m->capabilities,EG_CAP_POWER,false);
     publish(m,EG_POWER_EVENT_STOP);

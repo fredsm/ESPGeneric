@@ -1,0 +1,5 @@
+# Only the Power Manager configures DFS; never start it before safe-boot policy.
+CONFIG_PM_ENABLE=y
+# CONFIG_PM_DFS_INIT_AUTO is not set
+# CONFIG_PM_PROFILING is not set
+# CONFIG_PM_TRACE is not set

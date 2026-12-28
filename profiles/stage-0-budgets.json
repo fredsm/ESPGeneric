@@ -995,17 +995,17 @@
         "power"
       ],
       "baseline": {
-        "bin": 177200,
-        "diram": 66568,
-        "image": 176886
+        "bin": 178160,
+        "diram": 66600,
+        "image": 177850
       },
       "limit": {
-        "bin": 181296,
-        "diram": 67080,
-        "image": 180982
+        "bin": 202736,
+        "diram": 74792,
+        "image": 202426
       },
-      "reference_commit": "c7a75b9c71861a493b2e1e7609c2bb609e2c661d",
-      "reference_run": 52189369528
+      "reference_commit": "fd68a2b224902b2deaeab058dea3d3abcd931113",
+      "reference_run": 52193422652
     },
     "esp32s3/power": {
       "variant": "f4r0",
@@ -1014,17 +1014,62 @@
         "power"
       ],
       "baseline": {
-        "bin": 169168,
-        "diram": 48879,
-        "image": 169059
+        "bin": 170016,
+        "diram": 48911,
+        "image": 169895
       },
       "limit": {
-        "bin": 173264,
-        "diram": 49391,
-        "image": 173155
+        "bin": 194592,
+        "diram": 57103,
+        "image": 194471
       },
-      "reference_commit": "c7a75b9c71861a493b2e1e7609c2bb609e2c661d",
-      "reference_run": 52189369528
+      "reference_commit": "fd68a2b224902b2deaeab058dea3d3abcd931113",
+      "reference_run": 52193422652
+    },
+    "esp32s3/power-wifi": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "network",
+        "power",
+        "wifi-native"
+      ],
+      "baseline": {
+        "bin": 650544,
+        "diram": 84079,
+        "image": 650423
+      },
+      "limit": {
+        "bin": 675120,
+        "diram": 92271,
+        "image": 674999
+      },
+      "reference_commit": "fd68a2b224902b2deaeab058dea3d3abcd931113",
+      "reference_run": 52193422652
+    },
+    "esp32p4/power-ethernet": {
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "connectivity",
+        "ethernet-native",
+        "network",
+        "power"
+      ],
+      "baseline": {
+        "bin": 374048,
+        "diram": 76474,
+        "image": 373682
+      },
+      "limit": {
+        "bin": 398624,
+        "diram": 84666,
+        "image": 398258
+      },
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "reference_commit": "fd68a2b224902b2deaeab058dea3d3abcd931113",
+      "reference_run": 52193422652
     }
   },
   "stage2_storage_reference": {

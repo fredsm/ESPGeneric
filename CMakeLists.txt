@@ -69,6 +69,10 @@ endif()
 if("eg_storage_flash" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.storage-flash.defaults")
 endif()
+# Native PM is opt-in with the central power feature. Safe boot keeps DFS off.
+if("eg_power" IN_LIST EG_SELECTED_COMPONENTS)
+    list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.power.defaults")
+endif()
 # Networking defaults are isolated to explicit network selections.
 if("eg_network" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.network.defaults")

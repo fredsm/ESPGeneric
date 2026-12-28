@@ -200,6 +200,23 @@ jobs:
             expect: power
           - target: esp32s3
             variant: f4r0
+            case: power-wifi
+            mode: generic-configurable
+            preset: minimal
+            drivers: wifi-native
+            features: power
+            expect: connectivity,network,power,wifi-native
+          - target: esp32p4
+            board: esp32-p4-function-ev-board-v1-5-2
+            variant: f16r0
+            case: power-ethernet
+            mode: board-specific
+            preset: minimal
+            drivers: ethernet-native
+            features: power
+            expect: connectivity,ethernet-native,network,power
+          - target: esp32s3
+            variant: f4r0
             case: network
             mode: generic-configurable
             preset: minimal
@@ -489,7 +506,7 @@ jobs:
                 grep -Fx "CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF=y" "$out/sdkconfig"
                 grep -Fx "# CONFIG_ESP_NETIF_REPORT_DATA_TRAFFIC is not set" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "wifi-native" || "$CASE" == "wifi-hotspot" || "$CASE" == "wifi-ble" || "$CASE" == "wifi-ethernet" || "$CASE" == "connectivity-full" ]]; then
+              if [[ "$CASE" == "power-wifi" || "$CASE" == "wifi-native" || "$CASE" == "wifi-hotspot" || "$CASE" == "wifi-ble" || "$CASE" == "wifi-ethernet" || "$CASE" == "connectivity-full" ]]; then
                 grep -Fx "# CONFIG_ESP_WIFI_NVS_ENABLED is not set" "$out/sdkconfig"
                 if [[ "$CASE" == "wifi-hotspot" || "$CASE" == "wifi-ethernet" || "$CASE" == "connectivity-full" ]]; then
                   grep -Fx "CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y" "$out/sdkconfig"
@@ -500,7 +517,7 @@ jobs:
                 grep -Fx "CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=12" "$out/sdkconfig"
                 grep -Fx "CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=12" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "ethernet-native" ]]; then
+              if [[ "$CASE" == "ethernet-native" || "$CASE" == "power-ethernet" ]]; then
                 grep -Fx "CONFIG_ETH_USE_ESP32_EMAC=y" "$out/sdkconfig"
                 grep -Fx "# CONFIG_ETH_USE_SPI_ETHERNET is not set" "$out/sdkconfig"
               fi
@@ -524,11 +541,15 @@ jobs:
                 grep -Fx "# CONFIG_ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN is not set" "$out/sdkconfig"
                 grep -Fx "# CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE is not set" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "power" ]]; then
-                # Policy-only foundation must not enable the SDK PM governor.
-                if grep -Fxq "CONFIG_PM_ENABLE=y" "$out/sdkconfig"; then
-                  echo "Unexpected native power management in policy-only build"; exit 1
-                fi
+              if [[ ",$EXPECT," == *,power,* ]]; then
+                grep -Fx "CONFIG_PM_ENABLE=y" "$out/sdkconfig"
+                for flag in PM_DFS_INIT_AUTO PM_PROFILING PM_TRACE; do
+                  if grep -Fxq "CONFIG_${flag}=y" "$out/sdkconfig"; then
+                    echo "Unexpected startup/instrumentation PM flag: $flag"; exit 1
+                  fi
+                done
+              elif grep -Fxq "CONFIG_PM_ENABLE=y" "$out/sdkconfig"; then
+                echo "Unexpected native PM in build without power"; exit 1
               fi
               python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
               python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"

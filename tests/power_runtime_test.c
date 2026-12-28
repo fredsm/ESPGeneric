@@ -1,5 +1,6 @@
 #include <assert.h>
 #include "eg_power.h"
+#include "esp_pm.h"
 #include "eg_lifecycle.h"
 
 static uint64_t now;
@@ -44,6 +45,8 @@ static void policy(void)
     assert(caps.ready==(EG_CAP_POWER|EG_CAP_CONNECTIVITY));
     assert(eg_events_subscribe(&events,EG_EVENT_POWER_POLICY,observe,&p));
     s=snapshot(&p);
+    assert(pm_created==2&&pm_configured==1&&!pm_held&&s.native_ready);
+    assert(s.min_freq_mhz==pm_min&&s.max_freq_mhz==pm_max);
     assert(s.running&&s.profile==EG_POWER_NORMAL&&!s.power_saving&&!s.policy_allows_light_sleep);
     assert(s.last_activity_us==1000&&!s.idle_us&&s.clock_valid&&!events.count);
     now=2000;
@@ -60,19 +63,21 @@ static void policy(void)
     s=snapshot(&p);
     assert(s.profile==EG_POWER_PERFORMANCE&&s.power_saving&&!s.policy_allows_light_sleep);
     assert(s.performance_owners==0x8001&&s.no_sleep_owners==0x8004);
+    assert(pm_held==3&&pm_acquires==2&&s.native_locks==3);
     unsigned count=events.count;now=3000;
     assert(!eg_power_request(&p,15,EG_POWER_REQUIRE_ALL)&&events.count==count);
     assert(!eg_power_release(&p,1,EG_POWER_REQUIRE_ALL)&&events.count==count&&snapshot(&p).idle_us==1000);
     assert(eg_power_shutdown(&p)==ESP_ERR_INVALID_STATE&&snapshot(&p).running);
     assert(!eg_power_set_saving(&p,false)&&snapshot(&p).profile==EG_POWER_PERFORMANCE);
     assert(!eg_power_release(&p,0,EG_POWER_REQUIRE_PERFORMANCE));
-    assert(snapshot(&p).profile==EG_POWER_PERFORMANCE);
+    assert(snapshot(&p).profile==EG_POWER_PERFORMANCE&&pm_held==3);
     assert(!eg_power_release(&p,15,EG_POWER_REQUIRE_PERFORMANCE));
     s=snapshot(&p);assert(s.profile==EG_POWER_NORMAL&&!s.power_saving&&s.no_sleep_owners==0x8004);
     assert(!eg_power_set_saving(&p,true));
     s=snapshot(&p);assert(s.profile==EG_POWER_SAVING&&!s.policy_allows_light_sleep&&s.power_saving);
     assert(!eg_power_release(&p,15,EG_POWER_REQUIRE_NO_SLEEP)&&!snapshot(&p).policy_allows_light_sleep);
     assert(!eg_power_release(&p,2,EG_POWER_REQUIRE_NO_SLEEP)&&snapshot(&p).policy_allows_light_sleep);
+    assert(!pm_held&&pm_releases==2);
     assert(events.dropped>0); /* loss of events cannot lose the policy */
     assert(eg_events_dispatch(&events,EG_EVENT_CAPACITY)&&observed);
     now=5000;
@@ -87,6 +92,7 @@ static void policy(void)
     now=6000;
     s=snapshot(&p);assert(s.clock_valid&&s.policy_allows_light_sleep&&s.idle_us==1000);
     assert(!eg_power_shutdown(&p)&&caps.ready==EG_CAP_CONNECTIVITY);
+    assert(!pm_created&&!pm_held&&pm_min==pm_max);
     s=snapshot(&p);assert(!s.running&&!s.policy_allows_light_sleep&&s.profile==EG_POWER_NORMAL);
     assert(!eg_power_shutdown(&p));
     assert(eg_power_set_saving(&p,false)==ESP_ERR_INVALID_STATE);
@@ -124,4 +130,34 @@ static void lifecycle(void)
     assert(!eg_power_shutdown(&lifecycle_power)&&!lifecycle_caps.ready);
 }
 
-int main(void){policy();lifecycle();return 0;}
+static void failures(void)
+{
+    eg_power_t p={0};eg_capabilities_t caps;
+    assert(eg_capabilities_init(&caps,0,0,EG_CAP_POWER));
+    pm_fail_create=1;
+    assert(eg_power_init(&p,&caps,NULL)==ESP_ERR_NO_MEM&&!pm_created&&!caps.ready);
+    pm_fail_create=2;
+    assert(eg_power_init(&p,&caps,NULL)==ESP_ERR_NO_MEM&&!pm_created&&!caps.ready);
+    pm_fail_configure=1;
+    assert(eg_power_init(&p,&caps,NULL)==ESP_FAIL&&!pm_created&&!caps.ready);
+    assert(!eg_power_init(&p,&caps,NULL));
+    assert(!eg_power_set_saving(&p,true));
+    pm_fail_acquire=2;
+    assert(eg_power_request(&p,1,EG_POWER_REQUIRE_ALL)==ESP_FAIL);
+    assert(!pm_held&&snapshot(&p).native_ready&&!snapshot(&p).performance_owners);
+    pm_fail_acquire=2;pm_fail_release=1;
+    assert(eg_power_request(&p,1,EG_POWER_REQUIRE_ALL)==ESP_FAIL);
+    assert(pm_held==1&&!snapshot(&p).native_ready&&!snapshot(&p).policy_allows_light_sleep);
+    assert(!eg_power_request(&p,1,EG_POWER_REQUIRE_ALL)&&pm_held==3&&snapshot(&p).native_ready);
+    pm_fail_release=2;
+    assert(eg_power_release(&p,1,EG_POWER_REQUIRE_ALL)==ESP_FAIL);
+    assert(pm_held==3&&snapshot(&p).performance_owners==2&&snapshot(&p).native_ready);
+    assert(!eg_power_release(&p,1,EG_POWER_REQUIRE_ALL)&&!pm_held);
+    pm_fail_configure=1;
+    assert(eg_power_shutdown(&p)==ESP_FAIL&&caps.ready&&snapshot(&p).native_ready);
+    pm_fail_delete=1;
+    assert(eg_power_shutdown(&p)==ESP_FAIL&&caps.ready&&!snapshot(&p).native_ready);
+    assert(eg_power_set_saving(&p,false)==ESP_ERR_INVALID_STATE);
+    assert(!eg_power_shutdown(&p)&&!pm_created&&!caps.ready);
+}
+int main(void){policy();lifecycle();failures();return 0;}

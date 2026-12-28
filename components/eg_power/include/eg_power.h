@@ -23,7 +23,9 @@ enum { EG_POWER_EVENT_SETTING, EG_POWER_EVENT_REQUIREMENTS, EG_POWER_EVENT_STOP 
 typedef struct {
     uint64_t last_activity_us, idle_us;
     uint16_t performance_owners, no_sleep_owners;
-    uint8_t profile;
+    uint16_t min_freq_mhz, max_freq_mhz; /* configured bounds, not instantaneous speed */
+    uint8_t profile, native_locks;
+    bool native_ready;
     bool power_saving, running, clock_valid, policy_allows_light_sleep;
 } eg_power_status_t;
 
@@ -32,12 +34,15 @@ typedef struct {
     eg_capabilities_t *capabilities;
     eg_event_bus_t *events;
     uint16_t performance_owners, no_sleep_owners;
-    bool initialized, running, power_saving;
+    struct esp_pm_lock *cpu_lock, *sleep_lock;
+    uint8_t native_locks;
+    bool initialized, running, power_saving, native_configured;
 } eg_power_t;
 
 /* Zero-initialize once. All APIs are owner-task only; no ISR/SDK callback
  * use. The existing boot-local monotonic uptime is the only clock.
- * Registration only: no SDK PM, sleep, timers, hardware or settings writes. */
+ * Configure native DFS and two shared SDK locks once. No automatic sleep,
+ * timers, app tasks or settings writes. Native PM owns the lock allocations. */
 esp_err_t eg_power_init(eg_power_t *manager, eg_capabilities_t *caps, eg_event_bus_t *events);
 /* The only user preference. Performance is never a configurable setting.
  * OFF = Normal; ON = Power Saving, unless performance is temporarily held. */

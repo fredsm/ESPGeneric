@@ -1586,6 +1586,92 @@
       "reference_commit": "c7c7bbd397d0db6a741811a7c664b377999b86da",
       "reference_run": 52225595914,
       "board": "lcd-fixture-esp32p4"
+    },
+    "esp32s3/render-basic": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "render-basic"
+      ],
+      "baseline": {
+        "bin": 169984,
+        "diram": 48903,
+        "image": 169871
+      },
+      "limit": {
+        "bin": 178176,
+        "diram": 49927,
+        "image": 178063
+      },
+      "reference_commit": "2f0f2ee3238e9fca1811c8c9ef6cb74b2e873ef4",
+      "reference_run": 52232001126
+    },
+    "esp32s3/oled-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "i2c",
+        "oled-ssd1306",
+        "render-basic"
+      ],
+      "baseline": {
+        "bin": 193760,
+        "diram": 50431,
+        "image": 193643
+      },
+      "limit": {
+        "bin": 206048,
+        "diram": 52479,
+        "image": 205931
+      },
+      "reference_commit": "2f0f2ee3238e9fca1811c8c9ef6cb74b2e873ef4",
+      "reference_run": 52232001126,
+      "board": "oled-fixture-esp32s3"
+    },
+    "esp32p4/render-basic": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "render-basic"
+      ],
+      "baseline": {
+        "bin": 178096,
+        "diram": 66592,
+        "image": 177774
+      },
+      "limit": {
+        "bin": 186288,
+        "diram": 67616,
+        "image": 185966
+      },
+      "reference_commit": "2f0f2ee3238e9fca1811c8c9ef6cb74b2e873ef4",
+      "reference_run": 52232001126
+    },
+    "esp32p4/oled-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "i2c",
+        "oled-ssd1306",
+        "render-basic"
+      ],
+      "baseline": {
+        "bin": 208736,
+        "diram": 68348,
+        "image": 208426
+      },
+      "limit": {
+        "bin": 221024,
+        "diram": 70396,
+        "image": 220714
+      },
+      "reference_commit": "2f0f2ee3238e9fca1811c8c9ef6cb74b2e873ef4",
+      "reference_run": 52232001126,
+      "board": "oled-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {

@@ -294,6 +294,38 @@ jobs:
             expect: display,lcd-spi
           - target: esp32s3
             variant: f4r0
+            case: render-basic
+            mode: generic-configurable
+            preset: minimal
+            features: render-basic
+            expect: display,render-basic
+          - target: esp32s3
+            board: oled-fixture-esp32s3
+            variant: f4r0
+            case: oled-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: oled-ssd1306
+            features: render-basic
+            expect: display,i2c,oled-ssd1306,render-basic
+          - target: esp32p4
+            variant: f4r0
+            case: render-basic
+            mode: generic-configurable
+            preset: minimal
+            features: render-basic
+            expect: display,render-basic
+          - target: esp32p4
+            board: oled-fixture-esp32p4
+            variant: f4r0
+            case: oled-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: oled-ssd1306
+            features: render-basic
+            expect: display,i2c,oled-ssd1306,render-basic
+          - target: esp32s3
+            variant: f4r0
             case: power
             mode: generic-configurable
             preset: minimal
@@ -682,6 +714,9 @@ jobs:
               if [[ "$CASE" == "lcd-qspi-fixture" ]]; then
                 mkdir -p boards/ci-lcd-fixture
                 cp "tests/fixtures/lcd-$TARGET.json" boards/ci-lcd-fixture/board.json
+              elif [[ "$CASE" == "oled-fixture" ]]; then
+                mkdir -p boards/ci-oled-fixture
+                cp "tests/fixtures/oled-$TARGET.json" boards/ci-oled-fixture/board.json
               fi
               args=(--board "${BOARD:-generic-$TARGET}" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
               if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
@@ -780,7 +815,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'lcd-qspi-fixture'
+        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

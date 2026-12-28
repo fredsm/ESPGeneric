@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "oled-ssd1306",
+  "kind": "driver",
+  "component": "eg_oled",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "display",
+    "i2c"
+  ],
+  "conflicts": [
+    "lcd-spi"
+  ],
+  "hardware": [],
+  "link_symbols": [
+    "eg_oled_provider"
+  ],
+  "binding_kinds": [
+    "i2c"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "render-basic",
+  "kind": "feature",
+  "component": "eg_render",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "display"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_render_rows",
+    "eg_render_fill",
+    "eg_render_outline",
+    "eg_render_text"
+  ]
+}

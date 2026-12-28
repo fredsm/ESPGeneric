@@ -1,0 +1,24 @@
+#pragma once
+#include "eg_display.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* All regions must fit; no clipping, allocation, framebuffer or scheduling.
+ * Colors are RGB565 native values, RGB888 0xRRGGBB, MONO1 0/1.
+ * Scratch is caller-owned and is never retained; up to 3 bytes for fill,
+ * text requires a full opaque 6x8 cell (max 144 bytes).
+ * Operations may partially update the display on provider failure. */
+esp_err_t eg_render_rows(eg_display_t *m, const eg_display_region_t *r,
+                         const void *pixels, size_t bytes, size_t stride);
+esp_err_t eg_render_fill(eg_display_t *m, const eg_display_region_t *r,
+                         uint32_t color, void *scratch, size_t capacity);
+esp_err_t eg_render_outline(eg_display_t *m, const eg_display_region_t *r,
+                            uint32_t color, void *scratch, size_t capacity);
+/* Fixed ASCII uppercase/digits/common punctuation; lowercase maps to upper.
+ * Keep text and scratch disjoint. Unsupported ASCII/UTF-8 bytes become '?'. Count is explicit, no wrapping. */
+esp_err_t eg_render_text(eg_display_t *m, uint16_t x, uint16_t y,
+                        const char *text, size_t count, uint32_t fg, uint32_t bg,
+                        void *scratch, size_t capacity);
+#ifdef __cplusplus
+}
+#endif

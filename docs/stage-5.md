@@ -131,13 +131,62 @@ collision, allocation failure, timeout/cleanup retention. Physical panel
 qualification, exact watch/Waveshare profiles and actual transfer rates
 remain pending.
 
+## 5G-5I: Partial rendering and monochrome OLED
+
+- **5G:** Independently selectable `render-basic` feature adds checked
+  strided region writes, with a contiguous fast path and no staging
+  allocation. Caller owns pixels; each row has the manager's existing format.
+  Exact source length excludes padding after the final row. Calls preflight
+  bounds and size arithmetic before the first transfer. No clipping.
+- **5H:** Solid rectangle fill, rectangle outline and opaque fixed 6x8
+  bitmap text work on RGB565, RGB888 and MONO1. Caller supplies scratch:
+  a fill needs one pixel (up to 3 bytes); text needs one glyph cell (up to
+  144 bytes). Fills use full-row strips when possible and split wide rows
+  otherwise. Text is intentionally basic: uppercase, digits, limited
+  punctuation, lowercase folded to uppercase, unsupported bytes become
+  '?' (no UTF-8 shaping, font engine, scaling or layout). No font library,
+  heap allocation, tasks, refresh scheduler, full-screen canvas or widget
+  framework. Callers should use bounded regions and distinct scratch/text
+  buffers. Hardware errors can leave a partial update, requiring manager
+  recovery; invalid requests do not write any pixels.
+- **5I:** Optional `oled-ssd1306` driver selects display and the existing
+  native I2C manager. One verified I2C device binding declares driver ID
+  `oled-ssd1306` at address 0x3c or 0x3d on a dedicated interface. This
+  provider is specifically for standard 128x64 SSD1306 modules with
+  internal charge pump, independently managed hardware reset, external
+  I2C pull-ups, and the specified segment/COM orientation. No probing,
+  alternate OLED controller, auto-start or implicit GPIO routing.
+  This group has one display provider per firmware: OLED and LCD-SPI
+  are mutually exclusive module selections. Generic boards remain unbound.
+
+The OLED owns a 1024-byte page shadow only while started so arbitrary
+MONO1 row-packed regions can preserve neighboring pixels across page
+boundaries. Each changed page writes just the addressed columns, with
+one 129-byte stack packet (including I2C control byte) and 100 ms native
+transaction timeout. Startup clears panel RAM before display-on. Stop
+disables display/charge pump before closing the device and bus. Failed
+transfers fault the display manager; failed power-off retains resources
+for explicit retry. A native driver cleanup failure follows the existing
+permanent quarantine contract. No extra task, PSRAM, native LCD library,
+dynamic framebuffer sizing or new power policy. The OLED shadow is the
+only provider-owned framebuffer; it is fixed and independent of RGB
+display sizes. Physical OLED qualification is pending.
+
+CI adds independent render builds plus synthetic OLED + render fixtures
+for S3 and P4, without uploading fixture firmware. Provisional ceilings
+reference green run 56 display-only (+8 KiB image/bin, +1 KiB DIRAM)
+and I2C-only (+12 KiB image/bin, +2 KiB DIRAM) measurements. Existing
+gates and presets are unchanged. Host tests check all pixel formats,
+wide-row tiling, strided sizes/overflow, text/outline, page boundaries,
+neighbor preservation, bus contention, fault and stop recovery.
+
 ## Implementation status
 
 | Group | Scope |
 | --- | --- |
 | 5A-5C | Complete: independent display, touch and input contracts |
 | 5D-5F | Complete: dedicated SPI/QSPI DCS transport, ST7789/ST7735/ILI9341 and verified-routing contract; physical qualification pending |
-| 5G-5I | Partial rendering, optional basic primitives and text, monochrome OLED |
+| 5G-5I | Complete: partial rendering, optional basic primitives/text, SSD1306 I2C OLED; physical qualification pending |
 | 5J-5L | Advanced panel timing/resource contracts, native RGB, P4 MIPI DSI |
 | 5M-5O | Capacitive and optional resistive touch, orientation/calibration |
 | 5P-5R | Physical buttons, rotary/directional inputs, gestures |

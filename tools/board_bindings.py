@@ -266,6 +266,14 @@ def validate_bindings(board, require, exact_keys, slug):
                     all(type(v) is int and 0 <= v <= 255 for v in step["data"]) and
                     type(step["delay_ms"]) is int and 0 <= step["delay_ms"] <= 200,
                     "invalid LCD init step")
+    oleds = [d for d in board["devices"] if d["driver"] == "oled-ssd1306"]
+    require(len(oleds) <= 1, "one SSD1306 display binding is supported")
+    if oleds:
+        oled = oleds[0]
+        require(oled["kind"] == "i2c" and oled["address"] in (0x3c, 0x3d),
+                "SSD1306 requires I2C address 0x3c or 0x3d")
+        require(sum(d.get("interface") == oled["interface"] for d in board["devices"]) == 1,
+                "SSD1306 requires a dedicated I2C interface")
     for interface in sdspi_interfaces | sdmmc_interfaces:
         require(sum(d.get("interface") == interface for d in board["devices"]) == 1,
                 "SD storage requires an exclusive interface")

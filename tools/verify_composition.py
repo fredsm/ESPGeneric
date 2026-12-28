@@ -144,6 +144,9 @@ def main():
         if "lcd-spi" in expected:
             require({"spi_bus_initialize", "spi_bus_add_device", "spi_device_queue_trans",
                      "spi_device_get_trans_result"} <= symbols, "LCD native SPI transport missing")
+        if "oled-ssd1306" in expected:
+            require({"i2c_new_master_bus", "i2c_master_bus_add_device", "i2c_master_transmit"} <= symbols,
+                    "OLED native I2C transport missing")
         adc_symbols={"adc_oneshot_new_unit", "adc_oneshot_get_calibrated_result",
                      "adc_cali_create_scheme_curve_fitting", "adc_oneshot_del_unit"}
         if battery_adc:

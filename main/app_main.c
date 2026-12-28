@@ -25,6 +25,9 @@
 #ifdef EG_BUILD_HAS_LCD_SPI
 #include "eg_lcd_spi.h"
 #endif
+#ifdef EG_BUILD_HAS_OLED_SSD1306
+#include "eg_oled.h"
+#endif
 #endif
 #include "eg_build_capabilities.h"
 #if defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
@@ -413,6 +416,9 @@ static int32_t display_init(void)
     const eg_display_provider_t *provider=NULL;
 #ifdef EG_BUILD_HAS_LCD_SPI
     provider=eg_lcd_spi_provider(&resources,M_DISPLAY);
+#endif
+#ifdef EG_BUILD_HAS_OLED_SSD1306
+    provider=eg_oled_provider(&resources,M_DISPLAY);
 #endif
     return eg_display_init(&display,provider,&capabilities,&events);
 }

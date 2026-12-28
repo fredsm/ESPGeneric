@@ -33,14 +33,14 @@ resources.
 ### Contract and resource limits
 
 - One zero-initialized boot-local context, <=32 bytes on the 32-bit target
-  (compile-time assertion). Two 16-bit owner masks, one uptime timestamp,
+  (compile-time assertion). Two owner masks (expanded to 32 bits in Stage 6), one uptime timestamp,
   existing capability registry and event-bus references; no owner table,
   reference counters, periodic polling or per-request allocations.
 - `eg_power_set_saving(manager, bool)` is the only setting API. The preference
   is volatile at this stage. Persistence and user interface are deferred to
   the planned configuration group; no modification to the core settings schema.
 - `eg_power_request` and `eg_power_release` add or remove one or both
-  requirements by owner ID 0..15. Duplicate operations are idempotent.
+  requirements by owner ID 0..23 (expanded from 0..15 in Stage 6). Duplicate operations are idempotent.
   Performance implies a no-light-sleep condition without modifying the explicit
   NO_SLEEP mask. Owner IDs are cooperative labels, not authorization or task
   identity. Multiple operations within one owner must coordinate that owner's

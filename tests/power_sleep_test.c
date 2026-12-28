@@ -89,7 +89,7 @@ int main(void)
     assert(eg_power_diagnostics(&p,EG_POWER_NO_DEADLINE,NULL)==ESP_ERR_INVALID_ARG);
     assert(!eg_power_init(&p,&caps,&ev));in_sleep=&p;
     cause=ESP_SLEEP_WAKEUP_EXT1;wake_mask=UINT64_C(1)<<4;
-    assert(eg_power_sleep_bind(&p,&r,16)==ESP_ERR_INVALID_ARG);
+    assert(eg_power_sleep_bind(&p,&r,EG_RESOURCE_OWNER_LIMIT)==ESP_ERR_INVALID_ARG);
     assert(!eg_power_sleep_bind(&p,&r,1));
     assert(eg_power_sleep_bind(&p,&r,1)==ESP_ERR_INVALID_STATE);
     assert(status(&p).sleep_bound&&status(&p).boot_wake_reason==EG_POWER_WAKE_GPIO&&status(&p).boot_wake_gpio==4);

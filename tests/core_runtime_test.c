@@ -195,10 +195,29 @@ static void test_invalid(void)
     m[0] = good[0];
     m[3].id = 0;
     assert(!eg_lifecycle_init(&r, m, 4, NULL));
-    assert(!eg_lifecycle_init(&r, m, 17, NULL));
+    assert(!eg_lifecycle_init(&r, m, EG_MANAGER_LIMIT+1, NULL));
+}
+static void test_high_owner_ids(void)
+{
+    eg_lifecycle_t r;
+    eg_manager_t m[] = {
+        {.name="root", .id=16, .flags=EG_MANAGER_REQUIRED},
+        {.name="last", .id=23, .flags=EG_MANAGER_BOOT, .dependencies=EG_MANAGER_BIT(16), .stop=badstop},
+        {.name="other", .id=0, .flags=EG_MANAGER_REQUIRED},
+    };
+    assert(eg_lifecycle_init(&r,m,3,NULL));
+    assert(eg_lifecycle_boot(&r,false)==EG_BOOT_NORMAL);
+    assert(!eg_lifecycle_shutdown(&r));
+    assert(r.states[16]==EG_MANAGER_RETAINED && r.states[23]==EG_MANAGER_CLEANUP_FAILED);
+    assert(r.states[0]==EG_MANAGER_STOPPED);
+    m[1].dependencies=EG_MANAGER_BIT(24);
+    assert(!eg_lifecycle_init(&r,m,3,NULL));
+    m[1].id=24;
+    assert(!eg_lifecycle_init(&r,m,3,NULL));
 }
 int main(void)
 {
+    test_high_owner_ids();
     test_events();
     test_lifecycle();
     test_failures();

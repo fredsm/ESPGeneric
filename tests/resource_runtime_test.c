@@ -41,6 +41,13 @@ static void test_policy_and_ownership(void)
     assert(eg_resources_release_all(&r, 0) == 0);
     assert(eg_resources_release_all(&r, 1) == 1 && r.count == 0);
     assert(!eg_resources_release(&r, 1, keys, 2));
+    assert(eg_resources_claim(&r, 16, keys, 2));
+    assert(!eg_resources_claim(&r, 23, keys, 2));
+    assert(eg_resources_owner(&r, GPIO(63)) == 16);
+    assert(eg_resources_release_all(&r, 16) == 2);
+    assert(eg_resources_claim(&r, 23, keys, 2));
+    assert(!eg_resources_claim(&r, EG_RESOURCE_OWNER_LIMIT, keys, 2));
+    assert(eg_resources_release_all(&r, 23) == 2);
     eg_resources_init(&r, NULL);
     assert(!eg_resources_claim(&r, 0, keys, 2));
 }

@@ -16,13 +16,13 @@ bool eg_lifecycle_init(eg_lifecycle_t *r, const eg_manager_t *m,
 {
     *r = (eg_lifecycle_t){.events = events};
     if (!m || !count || count > EG_MANAGER_LIMIT) return false;
-    uint16_t known = 0, required = 0, enabled = 0;
+    uint32_t known = 0, required = 0, enabled = 0;
     for (size_t i = 0; i < count; ++i) {
         const eg_manager_t *d = &m[i];
         if (d->id >= EG_MANAGER_LIMIT || !d->name || !d->name[0] ||
             (d->flags & ~(EG_MANAGER_REQUIRED | EG_MANAGER_BOOT)) ||
             (known & EG_MANAGER_BIT(d->id))) return false;
-        const uint16_t bit = EG_MANAGER_BIT(d->id);
+        const uint32_t bit = EG_MANAGER_BIT(d->id);
         known |= bit;
         if (d->flags & EG_MANAGER_REQUIRED) required |= bit;
         if (d->flags & (EG_MANAGER_REQUIRED | EG_MANAGER_BOOT)) enabled |= bit;
@@ -34,7 +34,7 @@ bool eg_lifecycle_init(eg_lifecycle_t *r, const eg_manager_t *m,
             ((d->flags & (EG_MANAGER_REQUIRED | EG_MANAGER_BOOT)) &&
              (d->dependencies & ~enabled))) return false;
     }
-    uint16_t placed = 0;
+    uint32_t placed = 0;
     for (size_t n = 0; n < count; ++n) {
         size_t i = 0;
         for (; i < count; ++i)
@@ -54,7 +54,7 @@ bool eg_lifecycle_init(eg_lifecycle_t *r, const eg_manager_t *m,
 static bool stop_active(eg_lifecycle_t *r)
 {
     bool ok = true;
-    uint16_t retained = 0;
+    uint32_t retained = 0;
     /* Reverse topological traversal propagates the protection mask before
      * reaching any dependency. Failed cleanup may still be using resources. */
     for (unsigned n = r->count; n > 0; --n) {
@@ -82,7 +82,7 @@ static bool stop_active(eg_lifecycle_t *r)
     return ok;
 }
 
-static bool dependencies_active(const eg_lifecycle_t *r, uint16_t deps)
+static bool dependencies_active(const eg_lifecycle_t *r, uint32_t deps)
 {
     for (unsigned id = 0; id < EG_MANAGER_LIMIT; ++id)
         if ((deps & EG_MANAGER_BIT(id)) && r->states[id] != EG_MANAGER_ACTIVE)

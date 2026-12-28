@@ -14,6 +14,9 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_TOOL_RUNTIME
+#include "eg_tools.h"
+#endif
 #ifdef EG_BUILD_HAS_INPUT
 #include "eg_input.h"
 #ifdef EG_BUILD_HAS_INPUT_BUTTONS
@@ -105,14 +108,33 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION };
-_Static_assert(M_PRESENTATION < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS };
+_Static_assert(M_TOOLS < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_POWER
+_Static_assert(EG_POWER_OWNER_LIMIT == EG_MANAGER_LIMIT, "power owner capacity mismatch");
+#endif
+#ifdef EG_BUILD_HAS_CONNECTIVITY
+_Static_assert(EG_CONN_OWNER_LIMIT == EG_MANAGER_LIMIT, "connection owner capacity mismatch");
+#endif
+#ifdef EG_BUILD_HAS_TOOL_RUNTIME
+static eg_tools_t tools;
+
+/* No product tools until explicitly selected in later stages. */
+static int32_t tools_init(void)
+{
+    return eg_tools_init(&tools, NULL, 0, &capabilities) ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+static int32_t tools_stop(void)
+{
+    return eg_tools_shutdown(&tools) ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+#endif
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
 static eg_presentation_t presentation;
 static eg_presentation_config_state_t presentation_config;
@@ -636,6 +658,10 @@ static const eg_manager_t managers[] = {
 #ifdef EG_BUILD_HAS_DIAGNOSTIC_LOOPBACK
     {.id=M_LOOPBACK, .name="loopback", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_DIAGNOSTICS), .init=loopback_init},
+#endif
+#ifdef EG_BUILD_HAS_TOOL_RUNTIME
+    {.id=M_TOOLS, .name="tools", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=tools_init, .stop=tools_stop},
 #endif
 };
 

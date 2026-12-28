@@ -53,12 +53,15 @@ static void policy(void)
     assert(!eg_power_set_saving(&p,false)&&!events.count&&snapshot(&p).idle_us==1000);
     assert(!eg_power_set_saving(&p,true));
     s=snapshot(&p);assert(s.profile==EG_POWER_SAVING&&s.policy_allows_light_sleep&&!s.idle_us);
-    assert(eg_power_request(&p,16,1)==ESP_ERR_INVALID_ARG);
+    assert(eg_power_request(&p,EG_POWER_OWNER_LIMIT,1)==ESP_ERR_INVALID_ARG);
     assert(eg_power_request(&p,0,0)==ESP_ERR_INVALID_ARG);
     assert(eg_power_request(&p,0,4)==ESP_ERR_INVALID_ARG);
     assert(eg_power_release(&p,0,~0u)==ESP_ERR_INVALID_ARG);
     assert(!eg_power_request(&p,0,EG_POWER_REQUIRE_PERFORMANCE));
     assert(!eg_power_request(&p,15,EG_POWER_REQUIRE_ALL));
+    assert(!eg_power_request(&p,23,EG_POWER_REQUIRE_ALL));
+    assert(snapshot(&p).performance_owners==0x808001 && snapshot(&p).no_sleep_owners==0x808000);
+    assert(!eg_power_release(&p,23,EG_POWER_REQUIRE_ALL));
     assert(!eg_power_request(&p,2,EG_POWER_REQUIRE_NO_SLEEP));
     s=snapshot(&p);
     assert(s.profile==EG_POWER_PERFORMANCE&&s.power_saving&&!s.policy_allows_light_sleep);

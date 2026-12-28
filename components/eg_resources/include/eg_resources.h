@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 #define EG_RESOURCE_LIMIT 32
-#define EG_RESOURCE_OWNER_LIMIT 16
+#define EG_RESOURCE_OWNER_LIMIT 24
 #define EG_RESOURCE_NO_OWNER UINT8_MAX
 
 typedef enum {

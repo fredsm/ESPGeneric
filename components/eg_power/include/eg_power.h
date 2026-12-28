@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-#define EG_POWER_OWNER_LIMIT 16
+#define EG_POWER_OWNER_LIMIT 24
 typedef enum { EG_POWER_NORMAL, EG_POWER_SAVING, EG_POWER_PERFORMANCE } eg_power_profile_t;
 enum {
     EG_POWER_REQUIRE_PERFORMANCE = 1u,
@@ -64,7 +64,7 @@ typedef struct {
 
 typedef struct {
     uint64_t last_activity_us, idle_us;
-    uint16_t performance_owners, no_sleep_owners;
+    uint32_t performance_owners, no_sleep_owners;
     uint16_t min_freq_mhz, max_freq_mhz; /* configured bounds, not instantaneous speed */
     uint8_t profile, native_locks;
     bool native_ready;
@@ -101,7 +101,7 @@ typedef struct {
     eg_power_sleep_stats_t stats;
     eg_capabilities_t *capabilities;
     eg_event_bus_t *events;
-    uint16_t performance_owners, no_sleep_owners;
+    uint32_t performance_owners, no_sleep_owners;
     struct esp_pm_lock *cpu_lock, *sleep_lock;
     eg_resources_t *sleep_resources;
     eg_power_sleep_guard_t sleep_guard;

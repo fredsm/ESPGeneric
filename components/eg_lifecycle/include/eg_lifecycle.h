@@ -6,9 +6,9 @@
 extern "C" {
 #endif
 
-#define EG_MANAGER_LIMIT 16
+#define EG_MANAGER_LIMIT 24
 #define EG_MANAGER_NONE UINT8_MAX
-#define EG_MANAGER_BIT(id) ((uint16_t)(1u << (id)))
+#define EG_MANAGER_BIT(id) (UINT32_C(1) << (id))
 enum { EG_MANAGER_REQUIRED = 1, EG_MANAGER_BOOT = 2 };
 
 typedef enum {
@@ -24,7 +24,7 @@ typedef int32_t (*eg_manager_callback_t)(void);
 typedef struct {
     const char *name;
     eg_manager_callback_t init, start, stop;
-    uint16_t dependencies;
+    uint32_t dependencies;
     uint8_t id, flags;
 } eg_manager_t;
 

@@ -505,5 +505,5 @@ not electrical operation. Before enabling a physical profile:
 | 5S-5U | Complete: optional PWM, explicit standby/reveal, safe power coordination and independent preferences; physical qualification pending |
 | 5V-5X | Complete: lifecycle/gesture edge-case hardening, measured reference and full-presentation composition gates; physical qualification pending |
 
-Stage 6 owns applications, navigation, screens, widgets and tool dispatch.
-Stage 5 software closure does not certify a physical panel, touch controller or wake path. Stage 6 supplies the application dispatcher, cooperative polling and redraw boundaries. All 16 current lifecycle/owner IDs are allocated; review the fixed-capacity registry policy before allocating additional managers.
+Stage 6 owns tools, navigation, screens, widgets and tool dispatch.
+Stage 5 software closure does not certify a physical panel, touch controller or wake path. All 16 lifecycle/owner IDs were allocated at Stage 5 closure; the Stage 6 foundation expands that capacity to 24 with 32-bit masks.

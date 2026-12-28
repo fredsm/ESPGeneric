@@ -17,7 +17,7 @@ enum { EG_CONN_STA, EG_CONN_AP, EG_CONN_BLE, EG_CONN_ETHERNET, EG_CONN_USB,
 #define EG_CONN_BIT(kind) ((uint8_t)(1u << (kind)))
 #define EG_CONN_MASK ((uint8_t)((1u << EG_CONN_KIND_COUNT) - 1u))
 #define EG_CONN_PROVIDER_LIMIT 4
-#define EG_CONN_OWNER_LIMIT 16
+#define EG_CONN_OWNER_LIMIT 24
 
 typedef enum { EG_CONN_OFF, EG_CONN_AUTO, EG_CONN_ON } eg_conn_mode_t;
 typedef enum { EG_CONN_IDLE, EG_CONN_STARTING, EG_CONN_CONNECTING, EG_CONN_LINK_UP,
@@ -55,7 +55,7 @@ typedef struct {
 typedef struct {
     uint32_t generation;
     esp_err_t error, cleanup_error;
-    uint16_t owners;
+    uint32_t owners;
     uint8_t mode, state;
 } eg_conn_status_t;
 

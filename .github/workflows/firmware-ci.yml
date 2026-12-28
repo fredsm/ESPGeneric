@@ -31,6 +31,22 @@ jobs:
       matrix:
         include:
           - target: esp32s3
+            variant: f4r0
+            case: tool-runtime
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: tool-runtime
+            expect: tool-runtime
+          - target: esp32p4
+            variant: f4r0
+            case: tool-runtime
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: tool-runtime
+            expect: tool-runtime
+          - target: esp32s3
             board: presentation-full-fixture-esp32s3
             variant: f8r8-octal
             case: presentation-full-fixture

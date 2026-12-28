@@ -48,3 +48,5 @@ Stage 3A–3C adds the optional `connectivity` feature on both targets and modes
 Stage 3D–3F adds `network` on both targets, depending on `connectivity`. Native ESP-NETIF/lwIP/esp_event are linked only when selected; no Wi-Fi, Ethernet or BLE provider. SDK per-interface DNS and disabled data-traffic events apply only to these builds. Initialization stays explicit.
 
 Stage 3G–3I adds `wifi-native` (S3 native-radio prerequisite), which requires `network` and `connectivity`. P4 selection fails explicitly. Only the selected S3 native driver links esp_wifi and applies STA-only buffer/NVS/IRAM settings; all previous compositions still exclude native Wi-Fi.
+
+Stage 6A-6C adds opt-in `tool-runtime` for both targets and build modes. It requires only core capabilities; no display, input, console, networking or PSRAM is selected. No preset or board enables it implicitly. The catalog is empty until explicit tool descriptors are linked in later groups.

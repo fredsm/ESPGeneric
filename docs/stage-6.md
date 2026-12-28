@@ -239,6 +239,50 @@ measurements and any gate calibration must be tracked from CI, not estimated.
   arbitration, real gesture provider output, global-vs-view dispatch, stale
   queue, no-provider/suspended display, reentry, sink failures and custom maps.
 
+## 6P-6R - Responsive UI rendering and redraw
+
+- Select `ui-render` explicitly. It requires the existing UI Manager and
+  basic renderer; no display hardware, input, PSRAM, networking or settings
+  dependency is selected automatically. No provider means no session or writes.
+  Existing presets and headless tool-only builds remain unchanged.
+- A shared opaque panel/label primitive paints RGB565, RGB888 or row-packed
+  MONO1 with centered bitmap text, integer 1-4x scale, and whole-character
+  clipping. Home uses the exact existing adaptive grid/hit geometry, including
+  80x160 and 800x480. Tool views display the name, readiness/run state and
+  scalar completion result; empty catalogs show NO TOOLS. Focus is visually
+  distinct. Navigation never implicitly executes or cancels tools. Tool-specific
+  actions and concrete reference tools remain for subsequent groups.
+- No widget tree, frame cache, framebuffer, allocation, new task or timer.
+  Target renderer state is capped at 64 bytes; caller scratch is 512 bytes
+  (on the existing owner stack). Each step writes at most 16 packets of at
+  most 512 bytes. Initial frame, route/page/grid changes and explicit new
+  presentation sessions invalidate the screen. Focus changes invalidate only
+  old/new tiles; readiness changes affect dependent tiles; foreground state
+  changes repaint the status region. Idle calls produce zero writes, and
+  tool deadline changes alone do not invalidate the frame. Route changes
+  mid-frame restart at the new route. Display errors stop the session;
+  explicit invalidate is required after an unobserved stop/start.
+- For an explicitly selected UI renderer on a configured board, the existing
+  app_main owner starts the display, draws the initial frame, then starts the
+  selected input router/providers. Presentation-power compositions use its
+  dark resume and reveal only after the first frame. The owner samples
+  physical input at cooperative tick boundaries, pumps bounded input/tool
+  work and yields between render batches. Fast rotary transitions still depend
+  on sampling cadence. Display-only static sessions block until a deadline or
+  owner notification. On exit, stop routing, discard only its owned queue
+  events, cancel gesture state, close providers and suspend presentation.
+  No autonomous screen-timeout/wake policy is added without a defined input
+  wake path. Safe boot and existing serial console retain priority; a
+  simultaneous serial/UI frontend is not activated by this stage.
+- S3/P4 CI includes providerless renderer, synthetic 800x480 QSPI with touch,
+  buttons and rotary (no PSRAM), and existing RGB/DSI touch/backlight scanout
+  fixtures. Synthetic builds are not packaged. New gates reference measured
+  6J-6L UI and 6M-6O full-input/presentation builds (+16 KiB image/bin,
+  +1 KiB static DIRAM for providerless/QSPI, +24 KiB/+2 KiB for scanout).
+  Existing gates remain unchanged. Host tests cover odd/tiny displays, all
+  three formats, empty and providerless catalogs, bounded steps, zero idle
+  writes, focus/status-only redraw, route changes mid-frame and display faults.
+
 ## Planned groups
 
 | Group | Scope |

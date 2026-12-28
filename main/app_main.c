@@ -14,6 +14,11 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_UI_RENDER
+#include "eg_ui_render.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#endif
 #ifdef EG_BUILD_HAS_UI_INPUT
 #include "eg_ui_input.h"
 #endif
@@ -974,6 +979,168 @@ static void console_command(eg_console_command_t command, void *context)
 }
 #endif
 
+#if defined(EG_BUILD_HAS_UI_RENDER) && !defined(EG_BUILD_HAS_SERIAL_CONSOLE)
+/* The existing app_main task owns presentation, input and tool deadlines.
+ * No additional task, timer, queue or full-screen buffer. */
+#ifdef EG_BUILD_HAS_UI_INPUT
+static void ui_discard_owned_input(void)
+{
+    eg_input_event_t discarded;
+    for(unsigned i=0;i<EG_INPUT_CAPACITY;i++)
+        if(eg_input_take(&input,&discarded))break;
+}
+static esp_err_t ui_start_controls(void)
+{
+    esp_err_t e=eg_ui_input_start(&ui_input);
+    if(e)return e;
+#ifdef EG_BUILD_HAS_INPUT_BUTTONS
+    if(buttons.initialized && buttons.count){e=eg_buttons_start(&buttons);if(e)return e;}
+#endif
+#ifdef EG_BUILD_HAS_INPUT_ROTARY
+    if(rotary.initialized && rotary.binding){e=eg_rotary_start(&rotary);if(e)return e;}
+#endif
+#if defined(EG_BUILD_HAS_INPUT_GESTURES) && !defined(EG_BUILD_HAS_PRESENTATION_POWER)
+    if(gestures.initialized && touch.provider){e=eg_touch_start(&touch);if(e)return e;}
+#endif
+    return ESP_OK;
+}
+static esp_err_t ui_poll_controls(uint8_t *focus,bool *polling)
+{
+    esp_err_t e;
+#ifdef EG_BUILD_HAS_INPUT_BUTTONS
+    if(buttons.active){
+        *polling=true;e=eg_buttons_poll(&buttons,(uint32_t)(eg_system_uptime_us()/1000u));
+        if(e && e!=ESP_ERR_NO_MEM)return e;
+    }
+#endif
+#ifdef EG_BUILD_HAS_INPUT_ROTARY
+    if(rotary.active){*polling=true;e=eg_rotary_poll(&rotary);if(e && e!=ESP_ERR_NO_MEM)return e;}
+#endif
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+    if(gestures.initialized && touch.state==EG_TOUCH_ACTIVE){
+        *polling=true;e=eg_gestures_poll(&gestures,(uint32_t)(eg_system_uptime_us()/1000u));
+        if(e && e!=ESP_ERR_NO_MEM)return e;
+    }
+#endif
+    uint8_t processed;
+    e=eg_ui_input_pump(&ui_input,EG_INPUT_CAPACITY,&processed);
+    *focus=eg_ui_input_focus(&ui_input);
+#ifdef EG_BUILD_HAS_POWER
+    if(processed && lifecycle.states[M_POWER]==EG_MANAGER_ACTIVE)(void)eg_power_activity(&power);
+#endif
+    if(input.count)*polling=true;
+    return e;
+}
+static void ui_stop_controls(void)
+{
+    esp_err_t e=eg_ui_input_stop(&ui_input);
+    if(e){ESP_LOGW(TAG,"UI router stop failed: %" PRId32,(int32_t)e);return;}
+    ui_discard_owned_input();
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+    if(gestures.initialized){
+        e=eg_gestures_cancel(&gestures);
+        if(e)ESP_LOGW(TAG,"Gesture stop failed: %" PRId32,(int32_t)e);
+        ui_discard_owned_input();
+    }
+#endif
+#ifdef EG_BUILD_HAS_INPUT_BUTTONS
+    if(buttons.active){
+        e=eg_buttons_stop(&buttons);
+        if(e==ESP_ERR_NO_MEM){ui_discard_owned_input();e=eg_buttons_stop(&buttons);}
+        if(e)ESP_LOGW(TAG,"Button stop failed: %" PRId32,(int32_t)e);
+        ui_discard_owned_input();
+    }
+#endif
+#ifdef EG_BUILD_HAS_INPUT_ROTARY
+    if(rotary.active){
+        e=eg_rotary_stop(&rotary);
+        if(e)ESP_LOGW(TAG,"Encoder stop failed: %" PRId32,(int32_t)e);
+        ui_discard_owned_input();
+    }
+#endif
+#if defined(EG_BUILD_HAS_INPUT_GESTURES) && !defined(EG_BUILD_HAS_PRESENTATION_POWER)
+    if(touch.state==EG_TOUCH_ACTIVE || (touch.state==EG_TOUCH_FAULT && !touch.cleanup_error)){
+        e=eg_touch_stop(&touch);
+        if(e)ESP_LOGW(TAG,"Touch stop failed: %" PRId32,(int32_t)e);
+    }
+#endif
+}
+#endif
+static bool ui_run(void)
+{
+    eg_ui_status_t status;
+    if(eg_ui_status(&ui,&status) || !status.available)return false;
+    eg_ui_render_t renderer={0};
+    uint8_t scratch[EG_UI_RENDER_SCRATCH];
+    esp_err_t e=eg_ui_render_init(&renderer,&ui,&display);
+    if(e)return false;
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+    if(lifecycle.states[M_PRESENTATION]!=EG_MANAGER_ACTIVE)return false;
+    e=eg_presentation_resume(&presentation);
+#else
+    e=eg_display_start(&display);
+#endif
+    if(e){ESP_LOGW(TAG,"UI display start failed: %" PRId32,(int32_t)e);return false;}
+    bool first=true;
+#ifdef EG_BUILD_HAS_UI_INPUT
+    bool controls_owned=false;
+#endif
+    do {
+        uint8_t focus=EG_UI_RENDER_NO_FOCUS;
+        bool polling=false,pending=false;
+#ifdef EG_BUILD_HAS_UI_INPUT
+        if(ui_input.active){e=ui_poll_controls(&focus,&polling);if(e)break;}
+#endif
+        uint64_t now=eg_system_uptime_us();
+        if(eg_tools_next_due(&tools)<=now){
+            esp_err_t tool_error=eg_tools_pump(&tools,now);
+            if(tool_error)ESP_LOGW(TAG,"Tool step failed: %" PRId32,(int32_t)tool_error);
+        }
+        (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
+        e=eg_ui_render_step(&renderer,focus,EG_UI_RENDER_PACKET_LIMIT,scratch,sizeof(scratch),&pending);
+        if(e)break;
+        if(display.state!=EG_DISPLAY_ACTIVE){e=ESP_ERR_INVALID_STATE;break;}
+        if(first && !pending){
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+            e=eg_presentation_reveal(&presentation);if(e)break;
+#endif
+#ifdef EG_BUILD_HAS_UI_INPUT
+            if(ui_input.initialized){
+                e=ui_start_controls();controls_owned=ui_input.active;
+                if(e)break;
+                polling=true;
+            }
+#endif
+            first=false;
+        }
+        /* Only redraw packets, real input sampling or tool deadlines wake
+         * this task. Static display-only sessions block without busy polling.
+         * Owner notification is reserved for future external frontends. */
+        uint64_t due=eg_tools_next_due(&tools);
+        now=eg_system_uptime_us();
+        if(pending || polling || events.count || due<=now)vTaskDelay(1);
+        else if(due!=EG_TOOL_NO_DEADLINE){
+            uint64_t delta=due-now;
+            uint64_t tick_us=UINT64_C(1000000)/configTICK_RATE_HZ;
+            uint64_t ticks=delta/tick_us+(delta%tick_us!=0);
+            TickType_t wait=ticks>=portMAX_DELAY?portMAX_DELAY-1:(TickType_t)ticks;
+            (void)ulTaskNotifyTake(pdTRUE,wait?wait:1);
+        }else (void)ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+    }while(true);
+    ESP_LOGW(TAG,"UI session stopped: %" PRId32,(int32_t)e);
+#ifdef EG_BUILD_HAS_UI_INPUT
+    if(controls_owned)ui_stop_controls();
+#endif
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+    e=eg_presentation_suspend(&presentation);
+#else
+    e=eg_display_stop(&display);
+#endif
+    if(e)ESP_LOGW(TAG,"UI display cleanup failed: %" PRId32,(int32_t)e);
+    return true; /* do not silently enter automatic power idle after a session fault */
+}
+#endif
+
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
@@ -1008,11 +1175,16 @@ void app_main(void)
     const int32_t error = eg_console_run(console_command, &pending);
 #endif
     if (error) ESP_LOGE(TAG, "Console unavailable: %" PRId32, error);
-#elif defined(EG_BUILD_HAS_POWER)
+#else
+#ifdef EG_BUILD_HAS_UI_RENDER
+    if(mode!=EG_BOOT_SAFE && lifecycle.states[M_UI]==EG_MANAGER_ACTIVE && ui_run())return;
+#endif
+#ifdef EG_BUILD_HAS_POWER
     if (mode == EG_BOOT_NORMAL && config.value.power_saving &&
         lifecycle.states[M_POWER] == EG_MANAGER_ACTIVE) {
         const esp_err_t error=eg_power_run_idle(&power);
         if (error!=ESP_OK) ESP_LOGW(TAG,"Power idle stopped: %" PRId32,(int32_t)error);
     }
+#endif
 #endif
 }

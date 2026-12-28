@@ -1,0 +1,127 @@
+{
+  "schema_version": 2,
+  "id": "motion-sensors-esp32p4",
+  "name": "Synthetic shared motion sensor CI - do not flash",
+  "target": "esp32p4",
+  "routing_verified": true,
+  "native_radio": false,
+  "reserved_pins": [
+    24,
+    25,
+    26,
+    27,
+    37,
+    38
+  ],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f4r0",
+  "memory_variants": [
+    {
+      "id": "f4r0",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f16r0",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f16r16-hex",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 16,
+      "psram_mode": "hex"
+    },
+    {
+      "id": "f16r32-hex",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 32,
+      "psram_mode": "hex"
+    }
+  ],
+  "assignable_pins": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "identity": {
+    "manufacturer": "Test only",
+    "model": "Peripheral catalog fixture",
+    "revision": "1"
+  },
+  "routing_reference": "Synthetic compile fixture, not a physical board",
+  "input_only_pins": [],
+  "interfaces": [
+    {
+      "id": "sensor-bus",
+      "kind": "i2c",
+      "instance": 0,
+      "pins": {
+        "sda": 7,
+        "scl": 8
+      },
+      "rate": 100000
+    }
+  ],
+  "devices": [
+    {
+      "id": "lis3dh",
+      "kind": "i2c",
+      "driver": "sensor-lis3dh",
+      "interface": "sensor-bus",
+      "address": 24,
+      "peripheral": true
+    },
+    {
+      "id": "mpu6050",
+      "kind": "i2c",
+      "driver": "sensor-mpu6050",
+      "interface": "sensor-bus",
+      "address": 104,
+      "peripheral": true
+    },
+    {
+      "id": "sht31",
+      "kind": "i2c",
+      "driver": "sensor-sht31",
+      "interface": "sensor-bus",
+      "address": 68,
+      "peripheral": true
+    },
+    {
+      "id": "bme280",
+      "kind": "i2c",
+      "driver": "sensor-bme280",
+      "interface": "sensor-bus",
+      "address": 118,
+      "peripheral": true
+    },
+    {
+      "id": "bh1750",
+      "kind": "i2c",
+      "driver": "sensor-bh1750",
+      "interface": "sensor-bus",
+      "address": 35,
+      "peripheral": true
+    },
+    {
+      "id": "legacy",
+      "kind": "i2c",
+      "driver": "i2c",
+      "interface": "sensor-bus",
+      "address": 64
+    }
+  ]
+}

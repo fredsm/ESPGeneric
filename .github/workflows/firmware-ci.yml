@@ -31,6 +31,24 @@ jobs:
       matrix:
         include:
           - target: esp32s3
+            board: motion-sensors-esp32s3
+            variant: f4r0
+            case: motion-sensors
+            mode: generic-configurable
+            preset: minimal
+            drivers: sensor-bh1750,sensor-bme280,sensor-lis3dh,sensor-mpu6050,sensor-sht31
+            features: ''
+            expect: i2c,peripheral-manager,sensor-bh1750,sensor-bme280,sensor-lis3dh,sensor-mpu6050,sensor-sht31
+          - target: esp32p4
+            board: motion-sensors-esp32p4
+            variant: f4r0
+            case: motion-sensors
+            mode: generic-configurable
+            preset: minimal
+            drivers: sensor-bh1750,sensor-bme280,sensor-lis3dh,sensor-mpu6050,sensor-sht31
+            features: ''
+            expect: i2c,peripheral-manager,sensor-bh1750,sensor-bme280,sensor-lis3dh,sensor-mpu6050,sensor-sht31
+          - target: esp32s3
             board: environmental-sensors-esp32s3
             variant: f4r0
             case: environmental-sensors
@@ -1207,7 +1225,7 @@ jobs:
           docker run --rm -v "$PWD:/project" -w /project \
             -e TARGET -e BOARD -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e FEATURES -e EXPECT espressif/idf:v5.5.2 bash -c '
               set -euo pipefail
-              if [[ "$CASE" == "environmental-sensors" || "$CASE" == "native-peripheral-coexist" || "$CASE" == "peripheral-services" ]]; then
+              if [[ "$CASE" == "motion-sensors" || "$CASE" == "environmental-sensors" || "$CASE" == "native-peripheral-coexist" || "$CASE" == "peripheral-services" ]]; then
                 mkdir -p boards/ci-peripheral-fixture
                 cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-peripheral-fixture/board.json
               elif [[ "$CASE" == "lcd-qspi-fixture" || "$CASE" == "ui-manager-fixture" ]]; then
@@ -1332,7 +1350,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'environmental-sensors' && matrix.case != 'native-peripheral-coexist' && matrix.case != 'peripheral-services' && matrix.case != 'stage6-ui-complete' && matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
+        if: matrix.case != 'motion-sensors' && matrix.case != 'environmental-sensors' && matrix.case != 'native-peripheral-coexist' && matrix.case != 'peripheral-services' && matrix.case != 'stage6-ui-complete' && matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

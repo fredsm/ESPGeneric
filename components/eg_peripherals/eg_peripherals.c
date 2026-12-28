@@ -5,6 +5,7 @@
 _Static_assert(sizeof(eg_peripherals_t)<=32, "peripheral manager context budget");
 _Static_assert(sizeof(eg_peripheral_session_t)<=24, "peripheral session budget");
 _Static_assert(sizeof(eg_peripheral_provider_t)<=24, "immutable provider budget");
+_Static_assert(sizeof(eg_peripheral_reading_t)<=32, "caller-owned reading budget");
 #endif
 _Static_assert(EG_MEASURE_COUNT<32, "measurement mask budget");
 
@@ -161,14 +162,21 @@ esp_err_t eg_peripheral_read(eg_peripheral_session_t *s,eg_measure_kind_t kind,
     s->manager->busy=false;
     if(e)return e;
     if(r.valid){
-        if(r.next_due_us!=EG_PERIPHERAL_NO_DEADLINE)return ESP_ERR_INVALID_RESPONSE;
+        if(r.next_due_us!=EG_PERIPHERAL_NO_DEADLINE || r.vector!=eg_measure_is_vector(kind))
+            return ESP_ERR_INVALID_RESPONSE;
+        if(r.vector){
+            const int32_t limit=kind==EG_MEASURE_ACCEL_MG?16000:2000000;
+            for(unsigned i=0;i<3;++i)if(r.axes[i]<-limit || r.axes[i]>limit)return ESP_ERR_INVALID_RESPONSE;
+        }
         if((kind==EG_MEASURE_LEVEL && (r.value<0 || r.value>1)) ||
            (kind==EG_MEASURE_HUMIDITY_MPCT && (r.value<0 || r.value>100000)) ||
            (kind==EG_MEASURE_LATITUDE_E7 && (r.value< -900000000 || r.value>900000000)) ||
            (kind==EG_MEASURE_LONGITUDE_E7 && (r.value< -1800000000 || r.value>1800000000)))
             return ESP_ERR_INVALID_RESPONSE;
         *out=(eg_peripheral_reading_t){.sampled_us=now,.next_due_us=EG_PERIPHERAL_NO_DEADLINE,
-                                      .value=r.value,.kind=(uint8_t)kind,.valid=true};
+                                      .kind=(uint8_t)kind,.valid=true,.vector=r.vector};
+        if(r.vector)memcpy(out->axes,r.axes,sizeof(out->axes));
+        else out->value=r.value;
     }else{
         if(r.next_due_us<=now || r.next_due_us==EG_PERIPHERAL_NO_DEADLINE)return ESP_ERR_INVALID_RESPONSE;
         out->next_due_us=r.next_due_us;out->kind=(uint8_t)kind;

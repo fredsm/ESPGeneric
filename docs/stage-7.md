@@ -139,6 +139,50 @@ authoritative. No automatic hardware discovery or activation.
   +1 KiB static DIRAM, from verified run 52383033490. Existing gates are
   unchanged. No fixture represents a flashable physical board.
 
+## 7J-7L - Motion and orientation
+
+- 7J extends the measurement payload with coherent, signed XYZ acceleration
+  (mg) and angular velocity (millidegrees/s) in the sensor's own axes.
+  Measurement-kind IDs, scalar source API, manager, session and provider
+  layouts remain unchanged. The caller-owned reading increases to at most
+  32 bytes (+8); it is not a global cache. Explicit vector validity and
+  range checks prevent a malformed or partial result becoming valid.
+- 7K optionally selects `sensor-lis3dh` on marked, verified I2C bindings
+  at 0x18/0x19. Check identity, configure 100 Hz normal 10-bit mode,
+  +/-2g, BDU, 4 mg/LSB. Drain old data before wake; check configuration
+  and data-ready, then burst-read three axes after a 40 ms cooperative
+  deadline. Power down before publishing the observation.
+- 7L optionally selects `sensor-mpu6050` as the first six-axis IMU at
+  0x68/0x69. Verify identity, 50 Hz filtered sampling, +/-2g acceleration
+  and +/-250 degrees/s angular rate; no DMP/FIFO/interrupts. After a
+  120 ms cooperative wake/settling deadline, validate power/configuration
+  and read the coherent 14-byte data frame, returning the requested
+  three-axis vector using integer conversion. Then enter sleep.
+  Separate vector requests create separate fresh measurements.
+- Both providers borrow the explicitly opened native I2C bus and retain
+  no sample history. Caller-owned driver context ceiling 96 bytes each.
+  No tasks, application heap, background sampling, float, sensor fusion,
+  board-axis remapping or automatic wake interrupt. Unlike autonomous
+  single-shot environmental sensors, the motion sensors remain awake
+  until the caller completes or closes the session; callers MUST revisit
+  the deadline or close. Late (>1 s) reads and transfer errors attempt
+  standby, and uncertain standby prevents new activation. Failed close
+  retains the device reservation and handles. A wrong pending kind or
+  reversed clock leaves the pending request intact for correct completion.
+- `eg_motion_delta` compares two caller-provided valid acceleration
+  observations of the same device/frame with threshold and elapsed-time
+  guards. It returns an axis mask and peak delta, not inferred orientation,
+  velocity, hardware wake or automatically queued events. No global
+  history, interrupts or periodic motion processing. Wake policy remains
+  with Power Manager; automatic sleep for these providers is deferred.
+- Two f4r0 native synthetic cases compile motion and all three existing
+  environmental drivers on one bus; no larger matrix than necessary.
+  Initial size gates: measured 7G-7I coexistence baseline plus 12 KiB
+  image/bin and 1 KiB static DIRAM (run 52384865917). Existing gates stay
+  unchanged. Host tests cover shared raw I2C, coherent signed vectors,
+  delta threshold, clipping, wrong kind/time, readback, standby, late
+  completion, cleanup quarantine and invalid vector shape/range.
+
 ## Remaining groups
 
 | Group | Scope |
@@ -146,7 +190,7 @@ authoritative. No automatic hardware discovery or activation.
 | 7A-7C | Complete: manager, board catalog, measurement/lifecycle contract |
 | 7D-7F | Complete: native ADC, PWM and pulse measurement |
 | 7G-7I | Complete: SHT31, BME280 and BH1750 environmental sensors |
-| 7J-7L | Motion and orientation |
+| 7J-7L | Complete: XYZ motion contract, LIS3DH and MPU6050 |
 | 7M-7O | Electrical monitoring and expansion |
 | 7P-7R | External RTC and GNSS |
 | 7S-7U | Power coordination, diagnostics and reference tools |

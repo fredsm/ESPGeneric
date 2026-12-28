@@ -41,6 +41,12 @@
 #endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
 #include "eg_peripherals.h"
+#ifdef EG_BUILD_HAS_SENSOR_LIS3DH
+#include "eg_lis3dh.h"
+#endif
+#ifdef EG_BUILD_HAS_SENSOR_MPU6050
+#include "eg_mpu6050.h"
+#endif
 #ifdef EG_BUILD_HAS_SENSOR_SHT31
 #include "eg_sht31.h"
 #endif
@@ -167,8 +173,15 @@ static eg_peripherals_t peripherals;
 static int32_t peripherals_init(void)
 {
 #if defined(EG_BUILD_HAS_ADC_NATIVE) || defined(EG_BUILD_HAS_PWM_NATIVE) || defined(EG_BUILD_HAS_PULSE_NATIVE) || \
-    defined(EG_BUILD_HAS_SENSOR_SHT31) || defined(EG_BUILD_HAS_SENSOR_BME280) || defined(EG_BUILD_HAS_SENSOR_BH1750)
+    defined(EG_BUILD_HAS_SENSOR_SHT31) || defined(EG_BUILD_HAS_SENSOR_BME280) || defined(EG_BUILD_HAS_SENSOR_BH1750) || \
+    defined(EG_BUILD_HAS_SENSOR_LIS3DH) || defined(EG_BUILD_HAS_SENSOR_MPU6050)
     static const eg_peripheral_provider_t providers[]={
+#ifdef EG_BUILD_HAS_SENSOR_LIS3DH
+        EG_LIS3DH_PROVIDER,
+#endif
+#ifdef EG_BUILD_HAS_SENSOR_MPU6050
+        EG_MPU6050_PROVIDER,
+#endif
 #ifdef EG_BUILD_HAS_SENSOR_SHT31
         EG_SHT31_PROVIDER,
 #endif

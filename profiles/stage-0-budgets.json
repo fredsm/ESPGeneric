@@ -3164,6 +3164,58 @@
       "reference_commit": "9f45e64e344a7ad8f15142273ba3cf1f7257dfd2",
       "reference_run": 52383033490,
       "board": "environmental-sensors-esp32p4"
+    },
+    "esp32s3/motion-sensors": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "i2c",
+        "peripheral-manager",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-lis3dh",
+        "sensor-mpu6050",
+        "sensor-sht31"
+      ],
+      "baseline": {
+        "bin": 199616,
+        "diram": 50511,
+        "image": 199507
+      },
+      "limit": {
+        "bin": 211904,
+        "diram": 51535,
+        "image": 211795
+      },
+      "reference_commit": "517a73cb9c3c8ef6897c07fa47c1dcae8bd452a9",
+      "reference_run": 52384865917,
+      "board": "motion-sensors-esp32s3"
+    },
+    "esp32p4/motion-sensors": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "i2c",
+        "peripheral-manager",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-lis3dh",
+        "sensor-mpu6050",
+        "sensor-sht31"
+      ],
+      "baseline": {
+        "bin": 215552,
+        "diram": 68428,
+        "image": 215234
+      },
+      "limit": {
+        "bin": 227840,
+        "diram": 69452,
+        "image": 227522
+      },
+      "reference_commit": "517a73cb9c3c8ef6897c07fa47c1dcae8bd452a9",
+      "reference_run": 52384865917,
+      "board": "motion-sensors-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -3849,6 +3901,32 @@
         "bin": 208928,
         "diram": 68404,
         "image": 208618
+      }
+    }
+  },
+  "stage7_motion_reference": {
+    "commit": "517a73cb9c3c8ef6897c07fa47c1dcae8bd452a9",
+    "run": 52384865917,
+    "measurements": {
+      "esp32p4/environmental-sensors": {
+        "bin": 215552,
+        "diram": 68428,
+        "image": 215234
+      },
+      "esp32s3/environmental-sensors": {
+        "bin": 199616,
+        "diram": 50511,
+        "image": 199507
+      },
+      "esp32p4/i2c": {
+        "bin": 208928,
+        "diram": 68404,
+        "image": 208618
+      },
+      "esp32s3/i2c": {
+        "bin": 193904,
+        "diram": 50487,
+        "image": 193787
       }
     }
   }

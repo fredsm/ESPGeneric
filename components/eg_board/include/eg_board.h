@@ -45,7 +45,7 @@ typedef struct {
         struct { uint8_t sda, scl; } i2c;
         struct { uint8_t sclk, mosi, miso; } spi;
         struct { uint8_t tx, rx; } uart;
-        /* D1–D3 are all absent for 1-bit or all present for 4-bit. */
+        /* D1â€“D3 are all absent for 1-bit or all present for 4-bit. */
         struct { uint8_t clk, cmd, d0, d1, d2, d3; } sdmmc;
     } pins;
 } eg_board_interface_t;
@@ -80,6 +80,19 @@ typedef struct {
     bool external_active_low, battery_on_inactive;
 } eg_board_battery_adc_t;
 const eg_board_battery_adc_t *eg_board_battery_adc(void);
+
+/* Dedicated SPI/QSPI panel binding; no transport activation at lookup. */
+typedef enum { EG_BOARD_LCD_ST7789, EG_BOARD_LCD_ST7735, EG_BOARD_LCD_ILI9341, EG_BOARD_LCD_QSPI_DCS } eg_board_lcd_panel_t;
+typedef struct { uint8_t command, length; uint16_t delay_ms; uint8_t data[16]; } eg_board_lcd_init_t;
+typedef struct {
+    const eg_board_lcd_init_t *init;
+    uint32_t rate;
+    uint16_t width, height, x_offset, y_offset;
+    uint8_t panel, instance, madctl, init_count;
+    bool quad, invert;
+    struct { uint8_t sclk, d0, d1, d2, d3, cs, dc, reset; } pins;
+} eg_board_lcd_spi_t;
+const eg_board_lcd_spi_t *eg_board_lcd_spi(void);
 
 /* Legacy v1 profiles have no logical bindings or controller permission.
  * Empty tables return NULL and count zero; records remain in flash. */

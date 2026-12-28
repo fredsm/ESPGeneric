@@ -1,4 +1,4 @@
-"""Stage 1A–1C: host-only validation and generation of compact board bindings."""
+"""Stage 1AÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“1C: host-only validation and generation of compact board bindings."""
 # No ESP-IDF import or runtime JSON parser. All IDs are native controller indices.
 LIMIT = 32
 NONE = 255
@@ -169,7 +169,7 @@ def validate_bindings(board, require, exact_keys, slug):
                 require(entry["mode"] == 0 and not entry["cs_active_high"] and
                         400_000 <= entry["clock_hz"] <= 20_000_000 and
                         all(p is not None for p in interfaces[interface]["pins"].values()),
-                        "SDSPI requires full-duplex mode 0, active-low CS and 400kHz–20MHz")
+                        "SDSPI requires full-duplex mode 0, active-low CS and 400kHzÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“20MHz")
                 sdspi_interfaces.add(interface)
         elif kind == "sdmmc":
             require(not sdmmc_interfaces, "only one SDMMC device is supported")
@@ -228,6 +228,44 @@ def validate_bindings(board, require, exact_keys, slug):
                     "external sense must be dedicated input-only GPIO")
             pin(b["external_pin"], False)
 
+    if "lcd_spi" in board:
+        lcd = board["lcd_spi"]
+        exact_keys(lcd, {"panel", "transport", "instance", "rate", "width", "height",
+                         "x_offset", "y_offset", "madctl", "invert", "pins", "init"}, "LCD SPI")
+        require(verified, "LCD requires verified routing")
+        require(lcd["panel"] in ("st7789", "st7735", "ili9341", "qspi-dcs"), "unsupported LCD panel")
+        quad = lcd["transport"] == "qspi"
+        require(lcd["transport"] in ("spi", "qspi") and quad == (lcd["panel"] == "qspi-dcs"),
+                "QSPI DCS framing requires explicit compatible panel")
+        require(type(lcd["instance"]) is int and lcd["instance"] in CONTROLLERS[target]["spi"],
+                "invalid LCD SPI controller")
+        require(("spi", lcd["instance"]) not in controllers and
+                not ("ethernet" in board and board["ethernet"]["kind"] == "w5500-spi" and
+                     board["ethernet"]["instance"] == lcd["instance"]), "LCD requires dedicated SPI controller")
+        require(type(lcd["rate"]) is int and 1_000_000 <= lcd["rate"] <= 40_000_000, "LCD SPI rate")
+        require(all(type(lcd[k]) is int for k in ("width", "height", "x_offset", "y_offset", "madctl")),
+                "invalid LCD geometry")
+        maximum = 1024 if quad else (162 if lcd["panel"] == "st7735" else 320)
+        require(0 < lcd["width"] <= maximum and 0 < lcd["height"] <= maximum and
+                0 <= lcd["x_offset"] <= maximum-lcd["width"] and
+                0 <= lcd["y_offset"] <= maximum-lcd["height"] and
+                0 <= lcd["madctl"] <= 255 and not (lcd["madctl"] & ~0xe8) and
+                type(lcd["invert"]) is bool, "invalid LCD orientation or window")
+        exact_keys(lcd["pins"], {"sclk", "d0", "d1", "d2", "d3", "cs", "dc", "reset"}, "LCD pins")
+        for signal, gpio in lcd["pins"].items():
+            expected = signal not in ("d1", "d2", "d3", "dc") or (quad == (signal != "dc"))
+            require((gpio is not None) == expected, "LCD pins do not match transport")
+            pin(gpio, True, not expected)
+        init = lcd["init"]
+        require(isinstance(init, list) and len(init) <= 32 and (not quad or bool(init)),
+                "QSPI panel requires explicit verified initialization")
+        for step in init:
+            exact_keys(step, {"command", "data", "delay_ms"}, "LCD init step")
+            require(type(step["command"]) is int and 0 <= step["command"] <= 255 and
+                    isinstance(step["data"], list) and len(step["data"]) <= 16 and
+                    all(type(v) is int and 0 <= v <= 255 for v in step["data"]) and
+                    type(step["delay_ms"]) is int and 0 <= step["delay_ms"] <= 200,
+                    "invalid LCD init step")
     for interface in sdspi_interfaces | sdmmc_interfaces:
         require(sum(d.get("interface") == interface for d in board["devices"]) == 1,
                 "SD storage requires an exclusive interface")
@@ -262,6 +300,24 @@ def generate_bindings(selection):
         fields = ", ".join(f".{k} = {int(v) if v is not None else 'EG_BOARD_NO_PIN'}"
                            for k, v in sorted(battery.items()))
         lines.append(f"static const eg_board_battery_adc_t board_battery_adc = {{{fields}}};")
+    lcd = selection.get("lcd_spi")
+    lines.append(f"#define EG_BOARD_HAS_LCD_SPI {int(lcd is not None)}")
+    if lcd:
+        if lcd["init"]:
+            lines.append("static const eg_board_lcd_init_t board_lcd_init[] = {")
+            for step in lcd["init"]:
+                data = ", ".join(str(v) for v in step["data"]) or "0"
+                lines.append(f"    {{.command={step['command']}, .length={len(step['data'])}, "
+                             f".delay_ms={step['delay_ms']}, .data={{{data}}}}},")
+            lines.append("};")
+        fields = ", ".join(f".{k} = {v if v is not None else 'EG_BOARD_NO_PIN'}"
+                           for k, v in sorted(lcd["pins"].items()))
+        params = ", ".join(f".{k} = {int(lcd[k])}" for k in ("instance", "rate", "width", "height", "x_offset", "y_offset", "madctl", "invert"))
+        panel = lcd["panel"].upper().replace("-", "_")
+        init_ptr = "board_lcd_init" if lcd["init"] else "NULL"
+        lines.append(f"static const eg_board_lcd_spi_t board_lcd_spi = {{.panel=EG_BOARD_LCD_{panel}, "
+                     f".quad={int(lcd['transport']=='qspi')}, {params}, .pins={{{fields}}}, "
+                     f".init={init_ptr}, .init_count={len(lcd['init'])}}};")
     if interfaces:
         lines.append("static const eg_board_interface_t board_interfaces[] = {")
         for entry in interfaces:

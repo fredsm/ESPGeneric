@@ -135,6 +135,15 @@ const eg_board_battery_adc_t *eg_board_battery_adc(void)
 #endif
 }
 
+const eg_board_lcd_spi_t *eg_board_lcd_spi(void)
+{
+#if defined(EG_BOARD_HAS_LCD_SPI) && EG_BOARD_HAS_LCD_SPI
+    return &board_lcd_spi;
+#else
+    return NULL;
+#endif
+}
+
 uint32_t eg_board_declared_capabilities(void)
 {
     uint32_t declared = 0;

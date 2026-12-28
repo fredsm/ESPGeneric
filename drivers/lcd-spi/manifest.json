@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "lcd-spi",
+  "kind": "driver",
+  "component": "eg_lcd_spi",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "display"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_lcd_spi_provider"
+  ]
+}

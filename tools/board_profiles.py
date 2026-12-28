@@ -60,7 +60,7 @@ def read_json(path):
 def validate_board(board):
     require(isinstance(board, dict) and type(board.get("schema_version")) is int and
             board["schema_version"] in (1, 2), "unsupported board schema version")
-    exact_keys(board, BOARD_KEYS | ((V2_KEYS | ({"ethernet", "companion", "battery_adc"} & set(board))) if board["schema_version"] == 2 else set()), "board")
+    exact_keys(board, BOARD_KEYS | ((V2_KEYS | ({"ethernet", "companion", "battery_adc", "lcd_spi"} & set(board))) if board["schema_version"] == 2 else set()), "board")
     require(slug(board["id"]), "invalid board id")
     require(isinstance(board["name"], str) and 0 < len(board["name"]) <= 80,
             "invalid board name")

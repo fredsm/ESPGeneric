@@ -15,13 +15,19 @@ typedef struct {
     int intr_flags;
 } spi_bus_config_t;
 typedef struct {
-    uint8_t mode;
+    uint8_t mode, command_bits, address_bits;
     int clock_speed_hz, spics_io_num, queue_size;
     uint32_t flags;
 } spi_device_interface_config_t;
 #define SPI_DEVICE_POSITIVE_CS (1u << 3)
+#define SPI_DEVICE_HALFDUPLEX (1u << 4)
+#define SPI_TRANS_MODE_QIO (1u << 5)
+#define SPICOMMON_BUSFLAG_QUAD (1u << 6)
 typedef struct {
     size_t length, rxlength;
+    uint32_t flags;
+    uint16_t cmd;
+    uint64_t addr;
     const void *tx_buffer;
     void *rx_buffer;
 } spi_transaction_t;

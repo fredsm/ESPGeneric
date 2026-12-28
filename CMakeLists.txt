@@ -54,7 +54,7 @@ include("${EG_COMPOSITION_DIR}/selection.cmake")
 set(IDF_TARGET "${EG_RESOLVED_TARGET}" CACHE STRING "Processor selected by board" FORCE)
 set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.defaults;${EG_GENERATED_DIR}/sdkconfig.board")
 # The lightweight SPI transport does not require cache-disabled interrupts.
-if("eg_spi" IN_LIST EG_SELECTED_COMPONENTS OR "eg_storage_sdspi" IN_LIST EG_SELECTED_COMPONENTS OR "eg_ethernet_spi" IN_LIST EG_SELECTED_COMPONENTS)
+if("eg_spi" IN_LIST EG_SELECTED_COMPONENTS OR "eg_storage_sdspi" IN_LIST EG_SELECTED_COMPONENTS OR "eg_ethernet_spi" IN_LIST EG_SELECTED_COMPONENTS OR "eg_lcd_spi" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.spi.defaults")
 endif()
 # Current UART transport uses flash-resident ISR/ring-buffer functions.

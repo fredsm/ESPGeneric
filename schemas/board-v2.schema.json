@@ -707,6 +707,224 @@
     },
     "companion": {
       "const": "esp32c6-sdio-slot1"
+    },
+    "lcd_spi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "panel",
+        "transport",
+        "instance",
+        "rate",
+        "width",
+        "height",
+        "x_offset",
+        "y_offset",
+        "madctl",
+        "invert",
+        "pins",
+        "init"
+      ],
+      "properties": {
+        "panel": {
+          "enum": [
+            "st7789",
+            "st7735",
+            "ili9341",
+            "qspi-dcs"
+          ]
+        },
+        "transport": {
+          "enum": [
+            "spi",
+            "qspi"
+          ]
+        },
+        "instance": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 1000000,
+          "maximum": 40000000
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "x_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023
+        },
+        "y_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023
+        },
+        "madctl": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "invert": {
+          "type": "boolean"
+        },
+        "pins": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sclk",
+            "d0",
+            "d1",
+            "d2",
+            "d3",
+            "cs",
+            "dc",
+            "reset"
+          ],
+          "properties": {
+            "sclk": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "d0": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "d1": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "d2": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "d3": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cs": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dc": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reset": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 54
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "init": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "data",
+              "delay_ms"
+            ],
+            "properties": {
+              "command": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "data": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                }
+              },
+              "delay_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 200
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

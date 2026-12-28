@@ -264,6 +264,36 @@ jobs:
             expect: display,input,power,touch
           - target: esp32s3
             variant: f4r0
+            case: lcd-spi
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-spi
+            expect: display,lcd-spi
+          - target: esp32s3
+            board: lcd-fixture-esp32s3
+            variant: f4r0
+            case: lcd-qspi-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-spi
+            expect: display,lcd-spi
+          - target: esp32p4
+            variant: f4r0
+            case: lcd-spi
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-spi
+            expect: display,lcd-spi
+          - target: esp32p4
+            board: lcd-fixture-esp32p4
+            variant: f4r0
+            case: lcd-qspi-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-spi
+            expect: display,lcd-spi
+          - target: esp32s3
+            variant: f4r0
             case: power
             mode: generic-configurable
             preset: minimal
@@ -649,6 +679,10 @@ jobs:
           docker run --rm -v "$PWD:/project" -w /project \
             -e TARGET -e BOARD -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e FEATURES -e EXPECT espressif/idf:v5.5.2 bash -c '
               set -euo pipefail
+              if [[ "$CASE" == "lcd-qspi-fixture" ]]; then
+                mkdir -p boards/ci-lcd-fixture
+                cp "tests/fixtures/lcd-$TARGET.json" boards/ci-lcd-fixture/board.json
+              fi
               args=(--board "${BOARD:-generic-$TARGET}" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
               if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
               if [[ -n "$FEATURES" ]]; then args+=(--feature "$FEATURES"); fi
@@ -746,6 +780,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
+        if: matrix.case != 'lcd-qspi-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

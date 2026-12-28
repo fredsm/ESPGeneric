@@ -22,6 +22,9 @@
 #endif
 #ifdef EG_BUILD_HAS_DISPLAY
 #include "eg_display.h"
+#ifdef EG_BUILD_HAS_LCD_SPI
+#include "eg_lcd_spi.h"
+#endif
 #endif
 #include "eg_build_capabilities.h"
 #if defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
@@ -156,6 +159,10 @@ static int32_t resources_init(void)
         policy.controllers[EG_RESOURCE_ETHERNET - 1] = 1;
     if (eth && eth->kind == EG_BOARD_ETH_W5500)
         policy.controllers[EG_RESOURCE_SPI - 1] |= (uint16_t)(1u << eth->instance);
+#ifdef EG_BUILD_HAS_LCD_SPI
+    const eg_board_lcd_spi_t *lcd=eg_board_lcd_spi();
+    if (lcd) policy.controllers[EG_RESOURCE_SPI - 1] |= (uint16_t)(1u << lcd->instance);
+#endif
     eg_resources_init(&resources, &policy);
     ESP_LOGI(TAG, "Resource policy: assignable GPIO mask 0x%" PRIx64
              "; claims %u/%u", resources.policy.gpio,
@@ -403,7 +410,11 @@ static int32_t power_stop(void)
 #ifdef EG_BUILD_HAS_DISPLAY
 static int32_t display_init(void)
 {
-    return eg_display_init(&display,NULL,&capabilities,&events);
+    const eg_display_provider_t *provider=NULL;
+#ifdef EG_BUILD_HAS_LCD_SPI
+    provider=eg_lcd_spi_provider(&resources,M_DISPLAY);
+#endif
+    return eg_display_init(&display,provider,&capabilities,&events);
 }
 static int32_t display_stop(void)
 {

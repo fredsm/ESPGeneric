@@ -141,6 +141,9 @@ def main():
             require(not ({"esp_lcd_panel_draw_bitmap", "esp_lcd_new_panel_io_spi",
                           "lv_init", "esp_lcd_touch_read_data"} & symbols),
                     "unexpected native display or touch provider")
+        if "lcd-spi" in expected:
+            require({"spi_bus_initialize", "spi_bus_add_device", "spi_device_queue_trans",
+                     "spi_device_get_trans_result"} <= symbols, "LCD native SPI transport missing")
         adc_symbols={"adc_oneshot_new_unit", "adc_oneshot_get_calibrated_result",
                      "adc_cali_create_scheme_curve_fitting", "adc_oneshot_del_unit"}
         if battery_adc:

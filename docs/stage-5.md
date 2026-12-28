@@ -80,12 +80,63 @@ coordinates, exact lengths, malformed input, lifecycle, safe boot, reentrant
 callbacks, partial-start failures, retained cleanup, queue saturation and
 motion coalescing. CI is not hardware qualification.
 
-## Remaining stage groups
+## 5D-5F: Native SPI / QSPI and RGB565 panel providers
+
+- **5D:** Optional driver `lcd-spi` selects `display` and a dedicated
+  native SPI controller. A verified v2 `lcd_spi` board record declares
+  controller, rate, panel, geometry, offsets, MADCTL, inversion, pins and
+  up to 32 bounded panel-specific init commands. SPI uses MOSI, clock,
+  CS, D/C and active-low reset; QSPI uses four output data lines, clock,
+  CS and reset. The host denies overlapping pins, generic SPI interfaces
+  and SPI Ethernet controllers; runtime atomically claims the controller
+  and pins in the existing registry. The original 64-byte non-DMA SPI
+  path is unchanged. Sharing a live SPI bus with the DMA LCD is explicitly
+  not supported in this group (no competing controller installation).
+- **5E:** Basic ST7789 RGB565 SPI panel, explicit reset, sleep-out, orientation,
+  color mode, invert and display-on; panel-specific register settings must
+  be verified in the board init table. No assumed pin map, backlight or
+  automatic start.
+- **5F:** ST7735 (16-bit pixel mode 0x05) and ILI9341 (0x55) SPI providers
+  share the existing code. QSPI DCS supports 8-bit single-line opcode
+  0x02 for commands, 0x32 for quad pixel data and 24-bit address containing
+  DCS command shifted by eight. Only boards explicitly verified for this
+  protocol and with their own nonempty initialization table may select
+  it; it is not a claim that any particular watch/AMOLED controller works.
+  Other QSPI protocols require their own provider. Board profile dimensions
+  are independent of physical bus, including 800x480 QSPI geometry.
+
+Each active provider uses exactly one 1024-byte DMA-capable internal tile
+and one persistent transaction descriptor, no framebuffer or application
+task. RGB565 bytes are converted to panel big-endian ordering inside the
+tile; each tile has its own addressed rectangle (no RAM write continuation
+across CS gaps). Full-row tiles when possible, split a wide row otherwise.
+SDK may allocate its own native bus/device/DMA structures only at start.
+The caller buffer is never passed to native DMA. Queue size is one; a
+250 ms result wait timeout retains descriptor and tile until explicitly
+drained, never resubmits a pending transfer. Uncertain completion or
+registration quarantines the resource claim. Stop asserts reset before
+teardown and releases only after confirmed cleanup. A board must ensure
+safe external reset/CS bias and independent backlight control.
+Callers should submit small regions to limit blocking; no application
+refresh scheduler or asynchronous flush engine is introduced.
+
+CI adds native generic LCD builds and synthetic QSPI binding compile
+fixtures on both targets. Fixtures are explicitly nonphysical and installed
+into the registry only inside their CI builds, not shipped as board
+profiles, and their firmware artifacts are not uploaded. Size ceilings reference green run 54 display-only builds plus
+48 KiB flash/image and 8 KiB static DIRAM for native SPI/DMA integration;
+runtime heap is separate. Host mocks test all three conventional controllers,
+QSPI opcode/address/data flags, 800x480 wide-row tiles, byte order,
+collision, allocation failure, timeout/cleanup retention. Physical panel
+qualification, exact watch/Waveshare profiles and actual transfer rates
+remain pending.
+
+## Implementation status
 
 | Group | Scope |
 | --- | --- |
 | 5A-5C | Complete: independent display, touch and input contracts |
-| 5D-5F | Bounded SPI and optional QSPI transport, ST7789/ST7735/ILI9341 and verified board binding |
+| 5D-5F | Complete: dedicated SPI/QSPI DCS transport, ST7789/ST7735/ILI9341 and verified-routing contract; physical qualification pending |
 | 5G-5I | Partial rendering, optional basic primitives and text, monochrome OLED |
 | 5J-5L | Advanced panel timing/resource contracts, native RGB, P4 MIPI DSI |
 | 5M-5O | Capacitive and optional resistive touch, orientation/calibration |

@@ -1504,6 +1504,88 @@
       },
       "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
       "reference_run": 52222276240
+    },
+    "esp32s3/lcd-spi": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "lcd-spi"
+      ],
+      "baseline": {
+        "bin": 169984,
+        "diram": 48903,
+        "image": 169871
+      },
+      "limit": {
+        "bin": 219136,
+        "diram": 57095,
+        "image": 219023
+      },
+      "reference_commit": "c7c7bbd397d0db6a741811a7c664b377999b86da",
+      "reference_run": 52225595914
+    },
+    "esp32s3/lcd-qspi-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "lcd-spi"
+      ],
+      "baseline": {
+        "bin": 169984,
+        "diram": 48903,
+        "image": 169871
+      },
+      "limit": {
+        "bin": 219136,
+        "diram": 57095,
+        "image": 219023
+      },
+      "reference_commit": "c7c7bbd397d0db6a741811a7c664b377999b86da",
+      "reference_run": 52225595914,
+      "board": "lcd-fixture-esp32s3"
+    },
+    "esp32p4/lcd-spi": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "lcd-spi"
+      ],
+      "baseline": {
+        "bin": 178096,
+        "diram": 66592,
+        "image": 177774
+      },
+      "limit": {
+        "bin": 227248,
+        "diram": 74784,
+        "image": 226926
+      },
+      "reference_commit": "c7c7bbd397d0db6a741811a7c664b377999b86da",
+      "reference_run": 52225595914
+    },
+    "esp32p4/lcd-qspi-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "lcd-spi"
+      ],
+      "baseline": {
+        "bin": 178096,
+        "diram": 66592,
+        "image": 177774
+      },
+      "limit": {
+        "bin": 227248,
+        "diram": 74784,
+        "image": 226926
+      },
+      "reference_commit": "c7c7bbd397d0db6a741811a7c664b377999b86da",
+      "reference_run": 52225595914,
+      "board": "lcd-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {

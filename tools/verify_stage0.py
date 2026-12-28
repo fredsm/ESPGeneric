@@ -15,7 +15,7 @@ def parse_size_report(text):
     # Pinned IDF v5.5.2 size output; reject absent or ambiguous measurements.
     text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
     images = re.findall(r"^\s*Total image size:\s*([\d,]+)\s+bytes", text, re.M)
-    diram = re.findall(r"^\s*[│|]\s*DIRAM\s*[│|]\s*([\d,]+)\s*[│|]", text, re.M)
+    diram = re.findall(r"^\s*[â”‚|]\s*DIRAM\s*[â”‚|]\s*([\d,]+)\s*[â”‚|]", text, re.M)
     require(len(images) == len(diram) == 1, "missing or ambiguous native size measurements")
     result = {"image": int(images[0].replace(",", "")), "diram": int(diram[0].replace(",", ""))}
     require(all(value > 0 for value in result.values()), "invalid native size measurements")
@@ -99,7 +99,7 @@ def evaluate_budget(budgets, board, selection, case, actual):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
-    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset", "gpio", "i2c", "spi", "uart", "reference-minimal", "reference-integrated", "reference-psram", "storage", "storage-flash", "storage-sdspi", "storage-combined", "storage-sdmmc", "storage-flash-sdmmc", "storage-dual-sd", "storage-console", "connectivity", "network", "wifi-native", "wifi-hotspot", "ethernet-native", "ethernet-spi", "wifi-ethernet", "wifi-hosted", "hosted-ethernet", "ble-native", "wifi-ble", "connectivity-console", "connectivity-full", "power", "power-wifi", "power-ethernet", "power-storage", "power-battery", "battery-policy", "reference-power", "power-console", "power-psram", "display", "touch", "input", "presentation", "presentation-power"))
+    parser.add_argument("--case", required=True, choices=("minimal", "configurable", "preset", "gpio", "i2c", "spi", "uart", "reference-minimal", "reference-integrated", "reference-psram", "storage", "storage-flash", "storage-sdspi", "storage-combined", "storage-sdmmc", "storage-flash-sdmmc", "storage-dual-sd", "storage-console", "connectivity", "network", "wifi-native", "wifi-hotspot", "ethernet-native", "ethernet-spi", "wifi-ethernet", "wifi-hosted", "hosted-ethernet", "ble-native", "wifi-ble", "connectivity-console", "connectivity-full", "power", "power-wifi", "power-ethernet", "power-storage", "power-battery", "battery-policy", "reference-power", "power-console", "power-psram", "display", "touch", "input", "presentation", "presentation-power", "lcd-spi", "lcd-qspi-fixture"))
     args = parser.parse_args()
     try:
         build = args.build.resolve()

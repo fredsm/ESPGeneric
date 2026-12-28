@@ -1304,6 +1304,206 @@
       },
       "reference_commit": "8e4f3c1409ed0439cef58d70766af62023dcf4ee",
       "reference_run": 52217259862
+    },
+    "esp32s3/display": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display"
+      ],
+      "baseline": {
+        "bin": 169216,
+        "diram": 48879,
+        "image": 169103
+      },
+      "limit": {
+        "bin": 173312,
+        "diram": 49903,
+        "image": 173199
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
+    },
+    "esp32s3/touch": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "touch"
+      ],
+      "baseline": {
+        "bin": 169216,
+        "diram": 48879,
+        "image": 169103
+      },
+      "limit": {
+        "bin": 173312,
+        "diram": 49903,
+        "image": 173199
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
+    },
+    "esp32s3/input": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "input"
+      ],
+      "baseline": {
+        "bin": 169216,
+        "diram": 48879,
+        "image": 169103
+      },
+      "limit": {
+        "bin": 173312,
+        "diram": 49903,
+        "image": 173199
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
+    },
+    "esp32s3/presentation": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "input",
+        "touch"
+      ],
+      "baseline": {
+        "bin": 169216,
+        "diram": 48879,
+        "image": 169103
+      },
+      "limit": {
+        "bin": 177408,
+        "diram": 49903,
+        "image": 177295
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
+    },
+    "esp32s3/presentation-power": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "input",
+        "power",
+        "touch"
+      ],
+      "baseline": {
+        "bin": 188912,
+        "diram": 56887,
+        "image": 188783
+      },
+      "limit": {
+        "bin": 197104,
+        "diram": 57911,
+        "image": 196975
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
+    },
+    "esp32p4/display": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display"
+      ],
+      "baseline": {
+        "bin": 177248,
+        "diram": 66568,
+        "image": 176932
+      },
+      "limit": {
+        "bin": 181344,
+        "diram": 67592,
+        "image": 181028
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
+    },
+    "esp32p4/touch": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "touch"
+      ],
+      "baseline": {
+        "bin": 177248,
+        "diram": 66568,
+        "image": 176932
+      },
+      "limit": {
+        "bin": 181344,
+        "diram": 67592,
+        "image": 181028
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
+    },
+    "esp32p4/input": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "input"
+      ],
+      "baseline": {
+        "bin": 177248,
+        "diram": 66568,
+        "image": 176932
+      },
+      "limit": {
+        "bin": 181344,
+        "diram": 67592,
+        "image": 181028
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
+    },
+    "esp32p4/presentation": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "input",
+        "touch"
+      ],
+      "baseline": {
+        "bin": 177248,
+        "diram": 66568,
+        "image": 176932
+      },
+      "limit": {
+        "bin": 185440,
+        "diram": 67592,
+        "image": 185124
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
+    },
+    "esp32p4/presentation-power": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "input",
+        "power",
+        "touch"
+      ],
+      "baseline": {
+        "bin": 204704,
+        "diram": 78106,
+        "image": 204366
+      },
+      "limit": {
+        "bin": 212896,
+        "diram": 79130,
+        "image": 212558
+      },
+      "reference_commit": "4f281cf6f61dd4d7843c10d1c86496c9830be3f4",
+      "reference_run": 52222276240
     }
   },
   "stage2_storage_reference": {

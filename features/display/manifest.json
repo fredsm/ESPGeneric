@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "display",
+  "kind": "feature",
+  "component": "eg_display",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_display_init",
+    "eg_display_start",
+    "eg_display_write",
+    "eg_display_stop",
+    "eg_display_status",
+    "eg_display_shutdown"
+  ]
+}

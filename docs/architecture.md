@@ -55,4 +55,11 @@ Stage 3G–3I registers optional S3 native STA metadata through the Connection M
 
 Stage 3M-3O adds optional native P4 IP101 and SPI W5500 Ethernet providers using one logical Ethernet lease and the existing network event bridge. Only explicitly verified board bindings can activate hardware. Both providers use native SDK tasks and DMA only when leased; no new application task.
 
+The optional [presentation managers](stage-5.md) expose independent display,
+touch and input contracts. Display/touch providers own verified hardware
+routing and shared resources; the manager layer is transport-independent and
+does not allocate a framebuffer. The input manager uses an independent bounded
+owner-task queue rather than flooding the core event bus. Native panel,
+touch, and physical-input drivers are introduced separately.
+
 The optional [Power Manager](stage-4.md) arbitrates a single Power Saving ON/OFF preference, temporary Performance holds and independent no-sleep requirements with the existing owner-task and event contracts. In 4A-4C it is a policy-only service; the Connection, Storage and Resource Managers retain hardware ownership, and native CPU/sleep integration follows in later stages.

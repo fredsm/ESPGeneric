@@ -56,5 +56,14 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
     compiled |= EG_CAP_SERIAL_CONSOLE;
 #endif
+#ifdef EG_BUILD_HAS_DISPLAY
+    compiled |= EG_CAP_DISPLAY;
+#endif
+#ifdef EG_BUILD_HAS_TOUCH
+    compiled |= EG_CAP_TOUCH;
+#endif
+#ifdef EG_BUILD_HAS_INPUT
+    compiled |= EG_CAP_INPUT;
+#endif
     return compiled;
 }

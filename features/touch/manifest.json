@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "touch",
+  "kind": "feature",
+  "component": "eg_touch",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_touch_init",
+    "eg_touch_start",
+    "eg_touch_poll",
+    "eg_touch_status",
+    "eg_touch_stop",
+    "eg_touch_shutdown"
+  ]
+}

@@ -184,6 +184,86 @@ jobs:
             expect: connectivity,serial-console
           - target: esp32s3
             variant: f4r0
+            case: display
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: display
+            expect: display
+          - target: esp32s3
+            variant: f4r0
+            case: touch
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: touch
+            expect: touch
+          - target: esp32s3
+            variant: f4r0
+            case: input
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: input
+            expect: input
+          - target: esp32s3
+            variant: f4r0
+            case: presentation
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: display,input,touch
+            expect: display,input,touch
+          - target: esp32s3
+            variant: f4r0
+            case: presentation-power
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: display,input,power,touch
+            expect: display,input,power,touch
+          - target: esp32p4
+            variant: f4r0
+            case: display
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: display
+            expect: display
+          - target: esp32p4
+            variant: f4r0
+            case: touch
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: touch
+            expect: touch
+          - target: esp32p4
+            variant: f4r0
+            case: input
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: input
+            expect: input
+          - target: esp32p4
+            variant: f4r0
+            case: presentation
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: display,input,touch
+            expect: display,input,touch
+          - target: esp32p4
+            variant: f4r0
+            case: presentation-power
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: display,input,power,touch
+            expect: display,input,power,touch
+          - target: esp32s3
+            variant: f4r0
             case: power
             mode: generic-configurable
             preset: minimal

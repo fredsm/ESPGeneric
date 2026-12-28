@@ -14,6 +14,15 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_INPUT
+#include "eg_input.h"
+#endif
+#ifdef EG_BUILD_HAS_TOUCH
+#include "eg_touch.h"
+#endif
+#ifdef EG_BUILD_HAS_DISPLAY
+#include "eg_display.h"
+#endif
 #include "eg_build_capabilities.h"
 #if defined(EG_BUILD_HAS_ETHERNET_NATIVE) || defined(EG_BUILD_HAS_ETHERNET_SPI)
 #include "eg_ethernet.h"
@@ -63,13 +72,23 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY };
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT };
+_Static_assert(M_INPUT < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_INPUT
+static eg_input_t input;
+#endif
+#ifdef EG_BUILD_HAS_TOUCH
+static eg_touch_t touch;
+#endif
+#ifdef EG_BUILD_HAS_DISPLAY
+static eg_display_t display;
+#endif
 #if defined(EG_BUILD_HAS_WIFI_NATIVE) || defined(EG_BUILD_HAS_WIFI_HOSTED)
 static eg_wifi_t wifi;
 #endif
@@ -381,6 +400,39 @@ static int32_t power_stop(void)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_DISPLAY
+static int32_t display_init(void)
+{
+    return eg_display_init(&display,NULL,&capabilities,&events);
+}
+static int32_t display_stop(void)
+{
+    return eg_display_shutdown(&display);
+}
+#endif
+
+#ifdef EG_BUILD_HAS_TOUCH
+static int32_t touch_init(void)
+{
+    return eg_touch_init(&touch,NULL,&capabilities,&events);
+}
+static int32_t touch_stop(void)
+{
+    return eg_touch_shutdown(&touch);
+}
+#endif
+
+#ifdef EG_BUILD_HAS_INPUT
+static int32_t input_init(void)
+{
+    return eg_input_init(&input,&capabilities,&events);
+}
+static int32_t input_stop(void)
+{
+    return eg_input_shutdown(&input);
+}
+#endif
+
 static const eg_manager_t managers[] = {
     {.id=M_PLATFORM, .name="platform", .flags=EG_MANAGER_REQUIRED},
     {.id=M_SYSTEM, .name="system", .flags=EG_MANAGER_REQUIRED,
@@ -391,6 +443,18 @@ static const eg_manager_t managers[] = {
      .dependencies=EG_MANAGER_BIT(M_BOARD), .init=resources_init},
     {.id=M_CAPABILITIES, .name="capabilities", .flags=EG_MANAGER_REQUIRED,
      .dependencies=EG_MANAGER_BIT(M_RESOURCES), .init=capabilities_init},
+#ifdef EG_BUILD_HAS_DISPLAY
+    {.id=M_DISPLAY, .name="display", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=display_init, .stop=display_stop},
+#endif
+#ifdef EG_BUILD_HAS_TOUCH
+    {.id=M_TOUCH, .name="touch", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=touch_init, .stop=touch_stop},
+#endif
+#ifdef EG_BUILD_HAS_INPUT
+    {.id=M_INPUT, .name="input", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=input_init, .stop=input_stop},
+#endif
 #ifdef EG_BUILD_HAS_POWER
     {.id=M_POWER, .name="power", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .start=power_start, .stop=power_stop},

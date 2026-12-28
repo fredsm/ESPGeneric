@@ -134,6 +134,13 @@ def main():
             else:
                 require("esp_deep_sleep_try_to_start" not in symbols,
                         "unavailable explicit sleep backend retained in mixed composition")
+        if expected & {"display", "touch", "input"}:
+            require(not {n for n in built if n.split("__")[-1] in
+                         {"esp_lcd", "esp_lcd_touch", "lvgl"}},
+                    "presentation foundation must not select native panel or UI components")
+            require(not ({"esp_lcd_panel_draw_bitmap", "esp_lcd_new_panel_io_spi",
+                          "lv_init", "esp_lcd_touch_read_data"} & symbols),
+                    "unexpected native display or touch provider")
         adc_symbols={"adc_oneshot_new_unit", "adc_oneshot_get_calibrated_result",
                      "adc_cali_create_scheme_curve_fitting", "adc_oneshot_del_unit"}
         if battery_adc:

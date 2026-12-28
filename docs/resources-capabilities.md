@@ -23,3 +23,12 @@ Stage 3A–3C adds software bit 16 (`EG_CAP_CONNECTIVITY`). Compiled means the o
 Stage 3D–3F adds software bit 17 (`EG_CAP_NETWORK`); ready indicates at least one registered interface has usable local IPv4 as of the owner pump. It does not imply internet access, a usable default route or a fully reclaimed-to-idle SDK stack. Core capability registry size remains unchanged.
 
 With `wifi-native` selected, S3 native Wi-Fi compiled bit follows the build; ready is reported only on valid IPv4 in the owner pump, and cleared before stop. Board native radio declaration alone never means readiness. No P4 native radio capability is introduced.
+
+
+Stage 5A-5C reserves software bits 20 (display), 21 (touch) and 22 (input).
+The four 32-bit masks do not grow. Display/touch readiness indicates a
+successfully started provider, not merely a compiled manager or a board
+declaration. Input readiness indicates the normalized event service, not
+attached hardware. IDs 12-14 append three optional lifecycle owners without
+changing existing IDs, the 16-owner limit, or the 32-claim registry.
+No hardware routing or claims are added by the manager-only compositions.

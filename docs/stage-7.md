@@ -99,13 +99,53 @@ authoritative. No automatic hardware discovery or activation.
   or +12 KiB coexistence. Older gates stay unchanged; fixtures are not
   flashable hardware recommendations.
 
+## 7G-7I - Environmental sensors
+
+- Separately selectable I2C drivers: `sensor-sht31` (7G temperature and
+  humidity), `sensor-bme280` (7H temperature, humidity and absolute
+  atmospheric pressure), `sensor-bh1750` (7I ambient light). Requires only
+  `peripheral-manager` and `i2c`, no display, radio, storage or PSRAM.
+  Each device must have a verified, explicitly marked I2C board binding
+  with its supported address (SHT31 0x44/0x45, BME280 0x76/0x77, BH1750
+  0x23/0x5c). No automatic bus scan or sensor activation.
+- A caller owns the already-open I2C bus; each sensor borrows that bus and
+  attaches its own native device handle through the existing transport.
+  Multiple sessions can coexist and an unmarked raw I2C client is unaffected.
+  A session cannot close or reconfigure another client's parent bus.
+- Single-shot high-repeatability SHT31 with CRC-8 on both data words
+  (status CRC at admission), BME280 x1 forced mode with chip-ID, trim and
+  status validation and local fixed-point compensation, BH1750 one-time
+  high-resolution mode at nominal MTreg 69. The sensors return to idle
+  autonomously after conversions; no background acquisition or blocking
+  conversion waits. Cooperative deadlines include I2C transfer margin:
+  40 ms, 35 ms, 205 ms respectively; transfers have 20 ms SDK timeouts.
+- Results are scalar millidegrees C, milli-percent RH, Pa or millilux.
+  Validate sensor-specific ranges, saturated light, invalid raw data,
+  malformed calibration, clock reversal, wrong pending kind and over-late
+  completion (>1 s). No stale cache; even a valid zero is explicit.
+  Each requested scalar initiates a fresh conversion, including separate
+  temperature/humidity/pressure requests on the same device.
+- Caller-owned context ceilings on 32-bit targets: SHT31/BH1750 96 bytes
+  each and BME280 136 bytes including its own factory trim. No new global
+  data, heap allocation by framework, queue or task. SDK device resources
+  are allocated only while a session is open. Failures unwind through the
+  existing bus/driver contract; failed removal retains the quarantine.
+  Automatic sleep remains conservatively excluded until Stage 7S-7U.
+- Two headless native CI cases (one per processor) compile all three
+  sensors on one synthetic board bus. Host tests exercise generated
+  board configurations, real driver ownership, valid and erroneous sensor
+  responses, shared raw I2C, concurrent pending conversions and cleanup.
+  New size ceilings are measured I2C baseline +16 KiB image/bin and
+  +1 KiB static DIRAM, from verified run 52383033490. Existing gates are
+  unchanged. No fixture represents a flashable physical board.
+
 ## Remaining groups
 
 | Group | Scope |
 | --- | --- |
 | 7A-7C | Complete: manager, board catalog, measurement/lifecycle contract |
 | 7D-7F | Complete: native ADC, PWM and pulse measurement |
-| 7G-7I | Environmental sensors |
+| 7G-7I | Complete: SHT31, BME280 and BH1750 environmental sensors |
 | 7J-7L | Motion and orientation |
 | 7M-7O | Electrical monitoring and expansion |
 | 7P-7R | External RTC and GNSS |

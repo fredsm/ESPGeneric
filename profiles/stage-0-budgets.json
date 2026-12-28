@@ -3116,6 +3116,54 @@
       "reference_commit": "a676d477a03343836ca568740a267d626bd3ade1",
       "reference_run": 52373368300,
       "board": "native-peripheral-coexist-esp32p4"
+    },
+    "esp32s3/environmental-sensors": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "i2c",
+        "peripheral-manager",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-sht31"
+      ],
+      "baseline": {
+        "bin": 193904,
+        "diram": 50487,
+        "image": 193787
+      },
+      "limit": {
+        "bin": 210288,
+        "diram": 51511,
+        "image": 210171
+      },
+      "reference_commit": "9f45e64e344a7ad8f15142273ba3cf1f7257dfd2",
+      "reference_run": 52383033490,
+      "board": "environmental-sensors-esp32s3"
+    },
+    "esp32p4/environmental-sensors": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "i2c",
+        "peripheral-manager",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-sht31"
+      ],
+      "baseline": {
+        "bin": 208928,
+        "diram": 68404,
+        "image": 208618
+      },
+      "limit": {
+        "bin": 225312,
+        "diram": 69428,
+        "image": 225002
+      },
+      "reference_commit": "9f45e64e344a7ad8f15142273ba3cf1f7257dfd2",
+      "reference_run": 52383033490,
+      "board": "environmental-sensors-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -3765,6 +3813,42 @@
         "bin": 179344,
         "diram": 66648,
         "image": 179020
+      }
+    }
+  },
+  "stage7_environment_reference": {
+    "commit": "9f45e64e344a7ad8f15142273ba3cf1f7257dfd2",
+    "run": 52383033490,
+    "measurements": {
+      "esp32s3/native-peripherals": {
+        "bin": 206096,
+        "diram": 50851,
+        "image": 205975
+      },
+      "esp32p4/native-peripherals": {
+        "bin": 220512,
+        "diram": 69052,
+        "image": 220168
+      },
+      "esp32p4/native-peripheral-coexist": {
+        "bin": 308128,
+        "diram": 75722,
+        "image": 307786
+      },
+      "esp32s3/native-peripheral-coexist": {
+        "bin": 280800,
+        "diram": 55211,
+        "image": 280691
+      },
+      "esp32s3/i2c": {
+        "bin": 193904,
+        "diram": 50487,
+        "image": 193787
+      },
+      "esp32p4/i2c": {
+        "bin": 208928,
+        "diram": 68404,
+        "image": 208618
       }
     }
   }

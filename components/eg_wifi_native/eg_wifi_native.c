@@ -56,7 +56,7 @@ static bool leased(const eg_wifi_t *w,unsigned id,bool exclusive)
 {
     eg_conn_status_t c;
     if(id>=EG_CONN_OWNER_LIMIT||eg_conn_status(w->connections,EG_CONN_STA,&c))return false;
-    uint16_t bit=(uint16_t)(1u<<id);
+    uint32_t bit=UINT32_C(1)<<id;
     return (c.owners&bit) && (!exclusive||(c.owners==bit&&c.mode==EG_CONN_AUTO));
 }
 static int64_t deadline(uint32_t ms){return esp_timer_get_time()+(int64_t)ms*1000;}

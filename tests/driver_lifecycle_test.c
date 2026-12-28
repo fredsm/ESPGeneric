@@ -81,7 +81,7 @@ static void exclusive(void)
     fake_t u = {.driver=&uart, .resources=&r, .expected=KEY(EG_RESOURCE_UART, 1)};
     assert(eg_driver_start_device(&led, &r, 0, "status-led", "wrong", NULL, &ops, &l) == ESP_ERR_INVALID_ARG);
     assert(eg_driver_start_device(&led, &r, 0, "missing", DEV, NULL, &ops, &l) == ESP_ERR_NOT_FOUND);
-    assert(eg_driver_start_device(&led, &r, 16, "status-led", DEV, NULL, &ops, &l) != ESP_OK);
+    assert(eg_driver_start_device(&led, &r, EG_RESOURCE_OWNER_LIMIT, "status-led", DEV, NULL, &ops, &l) != ESP_OK);
     assert(l.starts == 0 && r.count == 0);
     assert(eg_driver_start_device(&led, &r, 0, "status-led", DEV, NULL, &ops, &l) == ESP_OK);
     assert(r.count == 1 && l.starts == 1);

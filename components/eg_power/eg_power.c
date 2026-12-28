@@ -21,13 +21,13 @@
 _Static_assert(EG_MAX_MHZ >= EG_MIN_MHZ, "invalid CPU frequency envelope");
 
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_power_t) <= 88, "power policy context must remain compact");
+_Static_assert(sizeof(eg_power_t) <= 96, "power policy context must remain compact");
 #endif
 
 /* SDK locks are refcounted; the manager takes each lock at most once.
  * CPU_MAX itself prevents automatic light sleep; independent NO_SLEEP
  * owners use the other lock. Acquire before release when switching holds. */
-static uint8_t desired(uint16_t performance, uint16_t no_sleep)
+static uint8_t desired(uint32_t performance, uint32_t no_sleep)
 {
     return (performance ? EG_POWER_REQUIRE_PERFORMANCE : 0) |
            (no_sleep ? EG_POWER_REQUIRE_NO_SLEEP : 0);
@@ -145,8 +145,8 @@ static esp_err_t requirements(eg_power_t *m, unsigned id, unsigned flags, bool a
     if (id>=EG_POWER_OWNER_LIMIT || !flags || (flags&~EG_POWER_REQUIRE_ALL))
         return ESP_ERR_INVALID_ARG;
     if (!mutable(m)) return ESP_ERR_INVALID_STATE;
-    uint16_t bit=(uint16_t)(1u<<id);
-    uint16_t performance=m->performance_owners, no_sleep=m->no_sleep_owners;
+    uint32_t bit=UINT32_C(1)<<id;
+    uint32_t performance=m->performance_owners, no_sleep=m->no_sleep_owners;
     if (flags&EG_POWER_REQUIRE_PERFORMANCE)
         performance=acquire ? performance|bit : performance&~bit;
     if (flags&EG_POWER_REQUIRE_NO_SLEEP)

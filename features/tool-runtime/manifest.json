@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "tool-runtime",
+  "kind": "feature",
+  "component": "eg_tools",
+  "targets": ["esp32s3", "esp32p4"],
+  "modes": ["board-specific", "generic-configurable"],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": ["eg_tools_init", "eg_tools_shutdown", "eg_tools_count", "eg_tools_at", "eg_tools_find", "eg_tools_availability"]
+}

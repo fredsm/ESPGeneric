@@ -1,7 +1,7 @@
 #include "eg_connectivity.h"
 
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_connectivity_t) <= 120, "connection registry must remain bounded");
+_Static_assert(sizeof(eg_connectivity_t) <= 140, "connection registry must remain bounded");
 #endif
 
 uint8_t eg_conn_native_board_mask(uint32_t board_caps)
@@ -221,7 +221,7 @@ esp_err_t eg_conn_request(eg_connectivity_t *m, unsigned k, unsigned owner)
     if (s->mode == EG_CONN_OFF) return ESP_ERR_INVALID_STATE;
     m->busy = true;
     const esp_err_t err = start(m, k);
-    if (!err) s->owners |= (uint16_t)(1u << owner);
+    if (!err) s->owners |= (UINT32_C(1) << owner);
     m->busy = false;
     return err;
 }
@@ -232,7 +232,7 @@ esp_err_t eg_conn_release(eg_connectivity_t *m, unsigned k, unsigned owner)
     if (!mutable(m)) return ESP_ERR_INVALID_STATE;
     if (!eligible(m, k)) return ESP_ERR_NOT_SUPPORTED;
     eg_conn_status_t *s = &m->slots[k];
-    const uint16_t bit = (uint16_t)(1u << owner);
+    const uint32_t bit = (UINT32_C(1) << owner);
     if (!(s->owners & bit)) return ESP_OK;
     m->busy = true;
     s->owners &= ~bit;

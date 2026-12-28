@@ -85,7 +85,10 @@ static void ownership(void)
     assert(eg_conn_request(&m, EG_CONN_STA, 0) == ESP_OK);
     assert(eg_conn_request(&m, EG_CONN_STA, 0) == ESP_OK);
     assert(eg_conn_request(&m, EG_CONN_STA, 15) == ESP_OK);
-    assert(eg_conn_request(&m, EG_CONN_STA, 16) == ESP_ERR_INVALID_ARG);
+    assert(eg_conn_request(&m, EG_CONN_STA, EG_CONN_OWNER_LIMIT) == ESP_ERR_INVALID_ARG);
+    assert(eg_conn_request(&m, EG_CONN_STA, 23) == ESP_OK);
+    assert(f[0].starts == 1 && status(&m, 0).owners == 0x808001);
+    assert(eg_conn_release(&m, EG_CONN_STA, 23) == ESP_OK);
     assert(f[0].starts == 1 && status(&m, 0).owners == 0x8001);
     assert(status(&m, 0).state == EG_CONN_STARTING && !c.ready);
     assert(!eg_conn_sleep_quiescent(&m));

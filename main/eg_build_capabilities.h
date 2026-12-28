@@ -68,5 +68,8 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_INPUT
     compiled |= EG_CAP_INPUT;
 #endif
+#ifdef EG_BUILD_HAS_TOOL_RUNTIME
+    compiled |= EG_CAP_TOOLS;
+#endif
     return compiled;
 }

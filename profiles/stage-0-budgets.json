@@ -2136,6 +2136,40 @@
       "reference_commit": "a851b6de935684a6061f5f0cf3d4f273ffc56342",
       "reference_run": 52296231033,
       "board": "presentation-full-fixture-esp32p4"
+    },
+    "esp32s3/tool-runtime": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "tool-runtime"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 185227,
+        "bin": 185344,
+        "diram": 49903
+      }
+    },
+    "esp32p4/tool-runtime": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "tool-runtime"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 192982,
+        "bin": 193296,
+        "diram": 67592
+      }
     }
   },
   "stage2_storage_reference": {

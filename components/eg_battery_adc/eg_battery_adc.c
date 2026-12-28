@@ -22,9 +22,10 @@ static eg_battery_provider_t provider;
 static size_t keys(const adc_context_t *c, eg_resource_key_t *k)
 {
     k[0]=(eg_resource_key_t){EG_RESOURCE_GPIO,c->board->pin};
-    if (c->board->external_pin==EG_BOARD_NO_PIN) return 1;
-    k[1]=(eg_resource_key_t){EG_RESOURCE_GPIO,c->board->external_pin};
-    return 2;
+    k[1]=(eg_resource_key_t){EG_RESOURCE_ADC,0};
+    if (c->board->external_pin==EG_BOARD_NO_PIN) return 2;
+    k[2]=(eg_resource_key_t){EG_RESOURCE_GPIO,c->board->external_pin};
+    return 3;
 }
 
 /* Dedicated board inputs only. Disable digital input between samples; no pull or IRQ. */
@@ -46,7 +47,7 @@ static esp_err_t sample(void *context, eg_battery_sample_t *out)
     esp_err_t err=adc_oneshot_io_to_channel(b->pin,&unit,&channel);
     if (err) return err;
     if (unit!=ADC_UNIT_1) return ESP_ERR_NOT_SUPPORTED;
-    eg_resource_key_t k[2];
+    eg_resource_key_t k[3];
     size_t n=keys(c,k);
     for (size_t i=0;i<n;++i)
         if (eg_resources_owner(c->resources,k[i])!=EG_RESOURCE_NO_OWNER)
@@ -54,7 +55,7 @@ static esp_err_t sample(void *context, eg_battery_sample_t *out)
     if (!eg_resources_claim(c->resources,c->owner,k,n)) return ESP_ERR_INVALID_STATE;
     c->claimed=true;
     int first=-1;
-    if (n==2) {
+    if (n==3) {
         c->source_configured=true;
         if ((err=pin_mode(b->external_pin,GPIO_MODE_INPUT))) return err;
         first=gpio_get_level((gpio_num_t)b->external_pin);
@@ -78,7 +79,7 @@ static esp_err_t sample(void *context, eg_battery_sample_t *out)
     uint32_t mv=(sum*b->divider_num+den/2u)/den;
     if (!mv || mv>b->max_mv) return ESP_ERR_INVALID_STATE;
     out->millivolts=(uint16_t)mv;
-    if (n==2 && (first==0 || first==1) && first==gpio_get_level((gpio_num_t)b->external_pin)) {
+    if (n==3 && (first==0 || first==1) && first==gpio_get_level((gpio_num_t)b->external_pin)) {
         if (first!=b->external_active_low) out->source=EG_SOURCE_EXTERNAL;
         else if (b->battery_on_inactive) out->source=EG_SOURCE_BATTERY;
     }
@@ -107,7 +108,7 @@ static esp_err_t cleanup(void *context)
         c->source_configured=false;
     }
     if (c->claimed) {
-        eg_resource_key_t k[2];
+        eg_resource_key_t k[3];
         size_t n=keys(c,k);
         if (!eg_resources_release(c->resources,c->owner,k,n)) return ESP_ERR_INVALID_STATE;
         c->claimed=false;

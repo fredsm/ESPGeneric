@@ -3006,6 +3006,116 @@
       "reference_commit": "f6be1d58ae9d3e3bf5693165c2a7e9035715895d",
       "reference_run": 52365820903,
       "board": "peripheral-services-esp32p4"
+    },
+    "esp32s3/native-peripherals": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "adc-native",
+        "peripheral-manager",
+        "pulse-native",
+        "pwm-native"
+      ],
+      "baseline": {
+        "bin": 170992,
+        "diram": 48959,
+        "image": 170875
+      },
+      "limit": {
+        "bin": 236528,
+        "diram": 57151,
+        "image": 236411
+      },
+      "reference_commit": "a676d477a03343836ca568740a267d626bd3ade1",
+      "reference_run": 52373368300
+    },
+    "esp32s3/native-peripheral-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "adc-native",
+        "backlight-pwm",
+        "battery",
+        "battery-adc",
+        "display",
+        "i2c",
+        "lcd-spi",
+        "peripheral-manager",
+        "power",
+        "presentation-power",
+        "pulse-native",
+        "pwm-native",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 268128,
+        "diram": 60823,
+        "image": 267999
+      },
+      "limit": {
+        "bin": 333664,
+        "diram": 73111,
+        "image": 333535
+      },
+      "reference_commit": "a676d477a03343836ca568740a267d626bd3ade1",
+      "reference_run": 52373368300,
+      "board": "native-peripheral-coexist-esp32s3"
+    },
+    "esp32p4/native-peripherals": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "adc-native",
+        "peripheral-manager",
+        "pulse-native",
+        "pwm-native"
+      ],
+      "baseline": {
+        "bin": 179344,
+        "diram": 66648,
+        "image": 179020
+      },
+      "limit": {
+        "bin": 244880,
+        "diram": 74840,
+        "image": 244556
+      },
+      "reference_commit": "a676d477a03343836ca568740a267d626bd3ade1",
+      "reference_run": 52373368300
+    },
+    "esp32p4/native-peripheral-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "adc-native",
+        "backlight-pwm",
+        "battery",
+        "battery-adc",
+        "display",
+        "i2c",
+        "lcd-spi",
+        "peripheral-manager",
+        "power",
+        "presentation-power",
+        "pulse-native",
+        "pwm-native",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 297776,
+        "diram": 84196,
+        "image": 297442
+      },
+      "limit": {
+        "bin": 363312,
+        "diram": 96484,
+        "image": 362978
+      },
+      "reference_commit": "a676d477a03343836ca568740a267d626bd3ade1",
+      "reference_run": 52373368300,
+      "board": "native-peripheral-coexist-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -3619,6 +3729,42 @@
         "bin": 169264,
         "diram": 48935,
         "image": 169155
+      }
+    }
+  },
+  "stage7_native_reference": {
+    "commit": "a676d477a03343836ca568740a267d626bd3ade1",
+    "run": 52373368300,
+    "measurements": {
+      "esp32s3/presentation-pwm-fixture": {
+        "bin": 268128,
+        "diram": 60823,
+        "image": 267999
+      },
+      "esp32s3/battery-policy": {
+        "bin": 189888,
+        "diram": 56999,
+        "image": 189763
+      },
+      "esp32p4/battery-policy": {
+        "bin": 205792,
+        "diram": 78218,
+        "image": 205458
+      },
+      "esp32p4/presentation-pwm-fixture": {
+        "bin": 297776,
+        "diram": 84196,
+        "image": 297442
+      },
+      "esp32s3/peripheral-manager": {
+        "bin": 170992,
+        "diram": 48959,
+        "image": 170875
+      },
+      "esp32p4/peripheral-manager": {
+        "bin": 179344,
+        "diram": 66648,
+        "image": 179020
       }
     }
   }

@@ -126,12 +126,16 @@ def validate_bindings(board, require, exact_keys, slug):
             pin(p["rx"], False, True)
         interfaces[entry["id"]] = entry
 
-    sdspi_interfaces, sdmmc_interfaces = set(), set()
+    sdspi_interfaces, sdmmc_interfaces, pwm_slots = set(), set(), set()
     for entry in board["devices"]:
         require(isinstance(entry, dict), "invalid device")
         kind = entry.get("kind")
         require(isinstance(kind, str) and kind in DEVICE_KEYS, "unsupported device kind")
-        exact_keys(entry, {"id", "kind", "driver"} | DEVICE_KEYS[kind] | ({"peripheral"} if "peripheral" in entry else set()), "device")
+        native = entry.get("driver")
+        extra = {"pwm_slot", "frequency_hz"} if native == "pwm-native" else {"window_ms"} if native == "pulse-native" else set()
+        exact_keys(entry, {"id", "kind", "driver"} | DEVICE_KEYS[kind] | extra | ({"peripheral"} if "peripheral" in entry else set()), "device")
+        if native in ("adc-native","pwm-native","pulse-native"):
+            require(kind == "gpio" and entry.get("peripheral") is True, "native peripheral requires marked GPIO binding")
         require(type(entry.get("peripheral", False)) is bool and
                 ("peripheral" not in entry or kind != "sdmmc"), "invalid peripheral catalog marker")
         name(entry)
@@ -149,6 +153,21 @@ def validate_bindings(board, require, exact_keys, slug):
             require(pull in ("none", "up", "down") and (direction == "input" or pull == "none"),
                     "invalid GPIO pull setting")
             require(type(entry["active_low"]) is bool, "invalid GPIO polarity")
+            if native == "adc-native":
+                adc1 = range(1,11) if target == "esp32s3" else range(16,24)
+                require(type(entry["pin"]) is int and entry["pin"] in adc1 and entry["pin"] in input_only and
+                        direction == "input" and pull == "none" and not entry["active_low"],
+                        "native ADC requires dedicated noninverted ADC1 input")
+            elif native == "pwm-native":
+                slot, hz = entry["pwm_slot"], entry["frequency_hz"]
+                require(direction == "output" and initial == int(entry["active_low"]) and
+                        type(slot) is int and 1 <= slot <= 3 and slot not in pwm_slots and
+                        type(hz) is int and 50 <= hz <= 20000,
+                        "PWM requires unique slot 1-3, inactive initial level and 50-20000 Hz")
+                pwm_slots.add(slot)
+            elif native == "pulse-native":
+                require(direction == "input" and pull == "none" and type(entry["window_ms"]) is int and
+                        10 <= entry["window_ms"] <= 1000, "pulse requires input, external bias and 10-1000 ms window")
             pin(entry["pin"], direction == "output")
             continue
         interface = entry["interface"]
@@ -495,6 +514,10 @@ def generate_bindings(selection):
                 fields = (f'.pin = {entry["pin"]}, .output = {int(entry["direction"] == "output")}, '
                           f'.initial = {entry["initial"] if entry["initial"] is not None else "EG_BOARD_NO_LEVEL"}, '
                           f'.pull = EG_BOARD_PULL_{entry["pull"].upper()}, .active_low = {int(entry["active_low"])}')
+                if entry["driver"] == "pwm-native":
+                    fields += f', .native_slot = {entry["pwm_slot"]}, .native_setting = {entry["frequency_hz"]}'
+                elif entry["driver"] == "pulse-native":
+                    fields += f', .native_setting = {entry["window_ms"]}'
             elif kind == "i2c":
                 fields = f'.address = {entry["address"]}'
             elif kind == "spi":

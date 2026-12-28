@@ -58,7 +58,12 @@ static bool binding_keys(const eg_driver_t *d, key_batch_t *batch)
     if (!d->device) return interface_keys(batch, d->interface);
     switch (d->device->kind) {
     case EG_BOARD_GPIO:
-        return pin(batch, d->device->config.gpio.pin, d->device->config.gpio.output, false);
+        if (!pin(batch,d->device->config.gpio.pin,d->device->config.gpio.output,false))return false;
+        if (d->device->peripheral && !strcmp(d->device->driver,"pwm-native")){
+            const uint8_t slot=d->device->config.gpio.native_slot;
+            return slot>=1 && slot<=3 && add(batch,EG_RESOURCE_PWM,slot);
+        }
+        return true;
     case EG_BOARD_SPI:
         return pin(batch, d->device->config.spi.cs, true, false);
     case EG_BOARD_I2C:

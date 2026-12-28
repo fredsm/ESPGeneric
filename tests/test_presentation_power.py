@@ -43,7 +43,7 @@ class PresentationPowerTests(unittest.TestCase):
         budgets=catalog["cases"]
         self.assertEqual(reference["run"],52296231033)
         stage5_cases={key for key,entry in budgets.items()
-            if {"display","touch","input"} & set(entry["selected"]) and "ui-manager" not in entry["selected"]}
+            if {"display","touch","input"} & set(entry["selected"]) and "ui-manager" not in entry["selected"] and "peripheral-manager" not in entry["selected"]}
         self.assertEqual(stage5_cases-set(reference["measurements"]),
                          {"esp32s3/presentation-full-fixture","esp32p4/presentation-full-fixture"})
         self.assertEqual(len(reference["measurements"]),35)

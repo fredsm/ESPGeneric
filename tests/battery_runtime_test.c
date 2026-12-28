@@ -119,7 +119,7 @@ esp_err_t gpio_config(const gpio_config_t *cfg)
 int gpio_get_level(gpio_num_t pin){assert(pin==SOURCE_PIN);return source_flip ? (int)(++source_reads%2) : source;}
 static void native(void)
 {
-    eg_resources_t r;eg_resource_policy_t policy={.gpio=(UINT64_C(1)<<ADC_PIN)|(UINT64_C(1)<<SOURCE_PIN)};
+    eg_resources_t r;eg_resource_policy_t policy={.gpio=(UINT64_C(1)<<ADC_PIN)|(UINT64_C(1)<<SOURCE_PIN),.controllers={[EG_RESOURCE_ADC-1]=1}};
     eg_resources_init(&r,&policy);
     assert(!eg_battery_adc_provider(&r,2)&&!native_calls);
     declared=true;
@@ -132,6 +132,10 @@ static void native(void)
     assert(eg_resources_claim(&r,2,&k,1)); /* same owner must not steal claim */
     assert(eg_battery_refresh(&m)==ESP_ERR_INVALID_STATE&&!native_calls&&r.count==1);
     assert(eg_resources_release(&r,2,&k,1));
+    const eg_resource_key_t unit={EG_RESOURCE_ADC,0};
+    assert(eg_resources_claim(&r,3,&unit,1));
+    assert(eg_battery_refresh(&m)==ESP_ERR_INVALID_STATE&&!native_calls&&r.count==1);
+    assert(eg_resources_release(&r,3,&unit,1));
     wrong_unit=true;assert(eg_battery_refresh(&m)==ESP_ERR_NOT_SUPPORTED&&!r.count&&!native_calls);
     wrong_unit=false;
     assert(!eg_battery_refresh(&m)&&samples==4&&deletes==1&&restored==2&&!r.count);
@@ -146,7 +150,7 @@ static void native(void)
     }
     faults=SOURCE_FAIL;assert(eg_battery_refresh(&m)==ESP_FAIL&&!r.count&&!adc_open);
     for (unsigned i=CAL_DELETE_FAIL;i<=RESTORE_FAIL;i<<=1) {
-        faults=i;assert(eg_battery_refresh(&m)==ESP_FAIL&&r.count==2&&status(&m).cleanup_pending);
+        faults=i;assert(eg_battery_refresh(&m)==ESP_FAIL&&r.count==3&&status(&m).cleanup_pending);
         assert(!eg_battery_sleep_quiescent(&m)&&eg_battery_shutdown(&m)==ESP_ERR_INVALID_STATE);
         faults=0;assert(!eg_battery_cleanup(&m)&&!r.count&&!adc_open&&!cal_open);
     }

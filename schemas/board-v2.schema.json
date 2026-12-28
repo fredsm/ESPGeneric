@@ -426,6 +426,21 @@
               },
               "active_low": {
                 "type": "boolean"
+              },
+              "pwm_slot": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              },
+              "frequency_hz": {
+                "type": "integer",
+                "minimum": 50,
+                "maximum": 20000
+              },
+              "window_ms": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 1000
               }
             }
           },

@@ -1,4 +1,5 @@
 #include <inttypes.h>
+#include <string.h>
 #include "esp_log.h"
 #include "esp_system.h"
 #include "eg_board.h"
@@ -40,6 +41,15 @@
 #endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
 #include "eg_peripherals.h"
+#ifdef EG_BUILD_HAS_ADC_NATIVE
+#include "eg_adc_native.h"
+#endif
+#ifdef EG_BUILD_HAS_PWM_NATIVE
+#include "eg_pwm_native.h"
+#endif
+#ifdef EG_BUILD_HAS_PULSE_NATIVE
+#include "eg_pulse_native.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
 #include "eg_tools.h"
@@ -147,7 +157,22 @@ static eg_config_state_t config;
 static eg_peripherals_t peripherals;
 static int32_t peripherals_init(void)
 {
+#if defined(EG_BUILD_HAS_ADC_NATIVE) || defined(EG_BUILD_HAS_PWM_NATIVE) || defined(EG_BUILD_HAS_PULSE_NATIVE)
+    static const eg_peripheral_provider_t providers[]={
+#ifdef EG_BUILD_HAS_ADC_NATIVE
+        EG_ADC_NATIVE_PROVIDER,
+#endif
+#ifdef EG_BUILD_HAS_PWM_NATIVE
+        EG_PWM_NATIVE_PROVIDER,
+#endif
+#ifdef EG_BUILD_HAS_PULSE_NATIVE
+        EG_PULSE_NATIVE_PROVIDER,
+#endif
+    };
+    return eg_peripherals_init(&peripherals,providers,sizeof(providers)/sizeof(providers[0]),&capabilities,&events);
+#else
     return eg_peripherals_init(&peripherals,NULL,0,&capabilities,&events);
+#endif
 }
 static int32_t peripherals_stop(void)
 {
@@ -333,6 +358,21 @@ static int32_t resources_init(void)
     if (dsi) {
         policy.controllers[EG_RESOURCE_MIPI_DSI - 1] = 1;
         if (dsi->phy_ldo==3) policy.controllers[EG_RESOURCE_LDO - 1] = 1u<<3;
+    }
+#endif
+#ifdef EG_BUILD_HAS_BATTERY_ADC
+    if(eg_board_battery_adc())policy.controllers[EG_RESOURCE_ADC-1]=1;
+#endif
+#if defined(EG_BUILD_HAS_ADC_NATIVE) || defined(EG_BUILD_HAS_PWM_NATIVE)
+    size_t count;const eg_board_device_t *dev=eg_board_devices(&count);
+    for(size_t i=0;i<count;++i)if(dev[i].peripheral && dev[i].kind==EG_BOARD_GPIO){
+#ifdef EG_BUILD_HAS_ADC_NATIVE
+        if(!strcmp(dev[i].driver,"adc-native"))policy.controllers[EG_RESOURCE_ADC-1]=1;
+#endif
+#ifdef EG_BUILD_HAS_PWM_NATIVE
+        if(!strcmp(dev[i].driver,"pwm-native") && dev[i].config.gpio.native_slot>=1 && dev[i].config.gpio.native_slot<=3)
+            policy.controllers[EG_RESOURCE_PWM-1]|=(uint16_t)(1u<<dev[i].config.gpio.native_slot);
+#endif
     }
 #endif
     eg_resources_init(&resources, &policy);

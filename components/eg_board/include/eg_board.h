@@ -55,7 +55,7 @@ typedef struct {
     uint8_t kind, interface_index; /* GPIO uses EG_BOARD_NO_INTERFACE */
     bool peripheral; /* explicit Stage 7 catalog membership; no activation */
     union {
-        struct { uint8_t pin, output, initial, pull, active_low; } gpio;
+        struct { uint8_t pin, output, initial, pull, active_low, native_slot; uint16_t native_setting; } gpio;
         struct { uint8_t address; } i2c;
         struct { uint32_t clock_hz; uint8_t cs, mode, cs_active_high; } spi;
     } config;

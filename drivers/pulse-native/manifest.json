@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "pulse-native",
+  "kind": "driver",
+  "component": "eg_pulse_native",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "peripheral-manager"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "binding_kinds": [
+    "gpio"
+  ],
+  "link_symbols": [
+    "eg_pulse_native_open",
+    "eg_pulse_native_read",
+    "eg_pulse_native_close"
+  ]
+}

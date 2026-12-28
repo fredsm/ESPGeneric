@@ -15,7 +15,7 @@ def parse_size_report(text):
     # Pinned IDF v5.5.2 size output; reject absent or ambiguous measurements.
     text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
     images = re.findall(r"^\s*Total image size:\s*([\d,]+)\s+bytes", text, re.M)
-    diram = re.findall(r"^\s*[â”‚|]\s*DIRAM\s*[â”‚|]\s*([\d,]+)\s*[â”‚|]", text, re.M)
+    diram = re.findall(r"^\s*[│|]\s*DIRAM\s*[│|]\s*([\d,]+)\s*[│|]", text, re.M)
     require(len(images) == len(diram) == 1, "missing or ambiguous native size measurements")
     result = {"image": int(images[0].replace(",", "")), "diram": int(diram[0].replace(",", ""))}
     require(all(value > 0 for value in result.values()), "invalid native size measurements")

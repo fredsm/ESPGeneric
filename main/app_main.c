@@ -14,6 +14,9 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_UI_MANAGER
+#include "eg_ui.h"
+#endif
 #ifdef EG_BUILD_HAS_TOOL_CONSOLE
 #include "eg_tool_console.h"
 #endif
@@ -111,8 +114,8 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER };
-_Static_assert(M_TOOL_BACKGROUND_OWNER < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI };
+_Static_assert(M_UI < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
@@ -630,6 +633,18 @@ static int32_t input_stop(void)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_UI_MANAGER
+static eg_ui_t ui;
+static int32_t ui_init(void)
+{
+    return eg_ui_init(&ui,&tools,&display);
+}
+static int32_t ui_stop(void)
+{
+    return eg_ui_shutdown(&ui);
+}
+#endif
+
 static const eg_manager_t managers[] = {
     {.id=M_PLATFORM, .name="platform", .flags=EG_MANAGER_REQUIRED},
     {.id=M_SYSTEM, .name="system", .flags=EG_MANAGER_REQUIRED,
@@ -709,6 +724,14 @@ static const eg_manager_t managers[] = {
         |EG_MANAGER_BIT(M_STORAGE)
 #endif
         , .init=tools_init, .stop=tools_stop},
+#endif
+#ifdef EG_BUILD_HAS_UI_MANAGER
+    {.id=M_UI, .name="ui", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_TOOLS)|EG_MANAGER_BIT(M_DISPLAY),
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+     .optional_dependencies=EG_MANAGER_BIT(M_PRESENTATION),
+#endif
+     .init=ui_init, .stop=ui_stop},
 #endif
 };
 

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "ui-manager",
+  "kind": "feature",
+  "component": "eg_ui",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "display",
+    "tool-runtime"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_ui_grid_make",
+    "eg_ui_grid_cell",
+    "eg_ui_grid_hit",
+    "eg_ui_init",
+    "eg_ui_shutdown",
+    "eg_ui_status",
+    "eg_ui_set_grid",
+    "eg_ui_set_page",
+    "eg_ui_item",
+    "eg_ui_open",
+    "eg_ui_back",
+    "eg_ui_home",
+    "eg_ui_launch",
+    "eg_ui_current_run"
+  ]
+}

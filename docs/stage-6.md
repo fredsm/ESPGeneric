@@ -134,6 +134,53 @@ measurements and any gate calibration must be tracked from CI, not estimated.
   remain unchanged. Host tests cover overflow, stale tokens, argument validation,
   deadline waits, result errors, reuse and session-scoped cancellation.
 
+## 6J-6L - Optional UI Manager, navigation and layout
+
+- Select `ui-manager` only if needed; it requires `display` and
+  `tool-runtime` and no input, renderer, serial, PSRAM or concrete provider.
+  No preset changes. Headless tool-only builds contain no UI code or context.
+  An explicitly selected UI on a board with no display provider registers
+  inertly without setting EG_CAP_UI; tools and recovery console remain usable.
+- One optional lifecycle manager (ID 18), depending on display and tools and
+  ordered after presentation-power when selected. Safe boot skips it. Its
+  readiness bit means logical UI availability, independent of the display's
+  active bit. No display/touch/backlight startup, pixel writes, timer, queue,
+  task, resource claim or framebuffer. Shutdown clears only UI state.
+- Home is the immutable tool catalog (including unavailable/metadata-only
+  tools); a logical tool view is identified by its stable tool ID. The fixed
+  six-entry back stack retains previous tool views, drops only the oldest on
+  overflow, pops to an existing route instead of duplicating it, and falls
+  back to Home. Home/back/open never launch, cancel or preempt tools. Home
+  preserves the current catalog page; no catalog or descriptor copy.
+- Adaptive row-major grids use provider-reported logical dimensions, not
+  display transport, physical inches, orientation assumptions or PSRAM.
+  Adaptive tiles target 80x64 pixels (up to 4x4, 6 columns on >=640-pixel-wide
+  panels); explicit 1..6 rows/columns include the Callisto-style 2x2, 3x2,
+  3x3, 4x3 and 4x4 choices. A four-pixel margin/gap is used when both axes are
+  at least 24 pixels, otherwise no padding. Invalid/degenerate geometries
+  fail without changing state. Remainders are distributed across cells;
+  bounds and hit tests reject gaps and off-screen coordinates. Pages derive
+  from the catalog count; changing grid preserves the old page's first item.
+  Empty catalogs expose one empty Home page.
+- Explicit UI launch uses the existing typed invocation contract and only
+  targets the selected foreground tool while the display is active. The
+  latest matching foreground result can be queried without copying payloads;
+  background execution and other frontends remain independent. Tool/provider
+  callbacks and event dispatch cannot mutate navigation or launch a tool.
+  Navigation can be prepared while the panel is suspended; launch cannot.
+- The entire UI context has a 32-byte target bound. No copied layout arrays,
+  tool-specific UI state or result buffers. Existing supported coordinated
+  sleep compositions remain eligible: this logical UI owns no active hardware
+  or scheduled work (actual tool and presentation guards remain authoritative).
+  Rendering, physical input routing, refresh scheduling and persisted layout
+  preferences arrive in later groups; no boot-time UI drawing yet.
+- Native S3/P4 CI adds both f4r0 inert UI and f4r0 synthetic QSPI LCD UI
+  compositions. Initial gates use measured Stage 5 display/QSPI reference
+  builds (+12 KiB image/bin, +1 KiB DIRAM); all prior gates stay unchanged.
+  Host tests cover tiny, portrait, landscape, 800x480, and UINT16_MAX geometry,
+  gaps, pagination, history overflow, safe boot, typed launch, reentry,
+  inactive/no-display operation and independent cleanup.
+
 ## Planned groups
 
 | Group | Scope |

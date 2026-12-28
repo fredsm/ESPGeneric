@@ -2252,6 +2252,94 @@
         "bin": 217232,
         "diram": 74622
       }
+    },
+    "esp32s3/ui-manager": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "tool-runtime",
+        "ui-manager"
+      ],
+      "baseline": {
+        "bin": 169984,
+        "diram": 48911,
+        "image": 169871
+      },
+      "limit": {
+        "bin": 182272,
+        "diram": 49935,
+        "image": 182159
+      },
+      "reference_commit": "a851b6de935684a6061f5f0cf3d4f273ffc56342",
+      "reference_run": 52296231033
+    },
+    "esp32s3/ui-manager-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "lcd-spi",
+        "tool-runtime",
+        "ui-manager"
+      ],
+      "baseline": {
+        "bin": 205184,
+        "diram": 51247,
+        "image": 205067
+      },
+      "limit": {
+        "bin": 217472,
+        "diram": 52271,
+        "image": 217355
+      },
+      "reference_commit": "a851b6de935684a6061f5f0cf3d4f273ffc56342",
+      "reference_run": 52296231033,
+      "board": "lcd-fixture-esp32s3"
+    },
+    "esp32p4/ui-manager": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "tool-runtime",
+        "ui-manager"
+      ],
+      "baseline": {
+        "bin": 178096,
+        "diram": 66600,
+        "image": 177776
+      },
+      "limit": {
+        "bin": 190384,
+        "diram": 67624,
+        "image": 190064
+      },
+      "reference_commit": "a851b6de935684a6061f5f0cf3d4f273ffc56342",
+      "reference_run": 52296231033
+    },
+    "esp32p4/ui-manager-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "lcd-spi",
+        "tool-runtime",
+        "ui-manager"
+      ],
+      "baseline": {
+        "bin": 223616,
+        "diram": 71438,
+        "image": 223290
+      },
+      "limit": {
+        "bin": 235904,
+        "diram": 72462,
+        "image": 235578
+      },
+      "reference_commit": "a851b6de935684a6061f5f0cf3d4f273ffc56342",
+      "reference_run": 52296231033,
+      "board": "lcd-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {

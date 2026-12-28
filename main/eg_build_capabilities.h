@@ -71,5 +71,8 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
     compiled |= EG_CAP_TOOLS;
 #endif
+#ifdef EG_BUILD_HAS_UI_MANAGER
+    compiled |= EG_CAP_UI;
+#endif
     return compiled;
 }

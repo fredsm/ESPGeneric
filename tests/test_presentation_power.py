@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 from tools.board_profiles import load_registry, resolve, read_json, validate_board, generate, ProfileError
 from tools.build_selection import load_modules, load_presets, resolve as select, power_sleep_supported
@@ -16,6 +17,9 @@ class PresentationPowerTests(unittest.TestCase):
     def test_selection(self):
         modules=load_modules();presets=load_presets(modules)
         budgets=read_json(ROOT/"profiles/stage-0-budgets.json")["cases"]
+        help_text=subprocess.check_output([sys.executable,"-m","tools.verify_stage0","--help"],cwd=ROOT,text=True)
+        self.assertIn("presentation-coordinated",help_text)
+        self.assertIn("presentation-pwm-fixture",help_text)
         for target in ("esp32s3","esp32p4"):
             b=fixture(target);validate_board(b)
             board=resolve({b["id"]:b},b["id"])

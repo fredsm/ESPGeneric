@@ -118,6 +118,12 @@ int main(void)
     caps.compiled|=EG_CAP_DIAGNOSTICS;
     assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_UNCOORDINATED);
     caps.compiled&=~EG_CAP_DIAGNOSTICS;
+    caps.compiled|=EG_CAP_BATTERY;caps.ready|=EG_CAP_BATTERY;
+    assert(!eg_power_sleep_blockers(&p,q.mode));
+    peer_blocks=EG_POWER_BLOCK_BATTERY;
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_BATTERY);
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    peer_blocks=0;
     assert(!eg_power_sleep_blockers(&p,q.mode));
     const eg_resource_key_t pin={EG_RESOURCE_GPIO,4};
     assert(eg_resources_claim(&r,2,&pin,1));
@@ -160,7 +166,7 @@ int main(void)
     q.mode=EG_POWER_DEEP_SLEEP;
     assert(!eg_power_set_saving(&p,false)); /* deliberate deep sleep also permitted in Normal */
     assert(eg_power_sleep(&p,&q,&out)==ESP_FAIL&&!out.resumed&&deep_calls==1&&!timer&&!ext1&&!r.count);
-    assert(!eg_power_shutdown(&p)&&!caps.ready);
+    assert(!eg_power_shutdown(&p)&&caps.ready==EG_CAP_BATTERY);
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
     return 0;
 #endif

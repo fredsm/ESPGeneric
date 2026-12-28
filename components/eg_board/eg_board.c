@@ -126,6 +126,15 @@ const eg_board_ethernet_t *eg_board_ethernet(void)
 #endif
 }
 
+const eg_board_battery_adc_t *eg_board_battery_adc(void)
+{
+#if defined(EG_BOARD_HAS_BATTERY_ADC) && EG_BOARD_HAS_BATTERY_ADC
+    return &board_battery_adc;
+#else
+    return NULL;
+#endif
+}
+
 uint32_t eg_board_declared_capabilities(void)
 {
     uint32_t declared = 0;

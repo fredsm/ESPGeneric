@@ -201,6 +201,33 @@ def validate_bindings(board, require, exact_keys, slug):
         for signal, gpio in eth["pins"].items():
             pin(gpio, signal in outputs, signal == "reset" and kind == "w5500-spi")
 
+    if "battery_adc" in board:
+        b = board["battery_adc"]
+        exact_keys(b, {"pin", "divider_num", "divider_den", "max_mv", "low_mv", "critical_mv",
+                       "external_pin", "external_active_low", "battery_on_inactive"}, "battery ADC")
+        require(verified, "battery ADC requires verified routing")
+        adc1_pins = range(1, 11) if target == "esp32s3" else range(16, 24)
+        require(type(b["pin"]) is int and b["pin"] in adc1_pins and b["pin"] in input_only,
+                "battery ADC requires dedicated input-only ADC1 GPIO")
+        pin(b["pin"], False)
+        require(all(type(b[k]) is int for k in ("divider_num", "divider_den", "max_mv", "low_mv", "critical_mv")),
+                "battery voltage values must be integers")
+        require(1 <= b["divider_den"] <= b["divider_num"] <= 1000 and
+                1 <= b["critical_mv"] < b["low_mv"] < b["max_mv"] <= 30000,
+                "invalid divider or battery threshold range")
+        require(b["max_mv"] * b["divider_den"] <= 2450 * b["divider_num"] and
+                b["critical_mv"] * b["divider_den"] >= 150 * b["divider_num"],
+                "battery range exceeds conservative calibrated ADC input envelope")
+        require(type(b["external_active_low"]) is bool and type(b["battery_on_inactive"]) is bool,
+                "invalid external-source detection flags")
+        if b["external_pin"] is None:
+            require(not b["external_active_low"] and not b["battery_on_inactive"],
+                    "source flags require an external sense GPIO")
+        else:
+            require(type(b["external_pin"]) is int and b["external_pin"] in input_only,
+                    "external sense must be dedicated input-only GPIO")
+            pin(b["external_pin"], False)
+
     for interface in sdspi_interfaces | sdmmc_interfaces:
         require(sum(d.get("interface") == interface for d in board["devices"]) == 1,
                 "SD storage requires an exclusive interface")
@@ -229,6 +256,12 @@ def generate_bindings(selection):
         fields = ", ".join(f".{k} = {v if v is not None else 'EG_BOARD_NO_PIN'}" for k, v in sorted(eth["pins"].items()))
         extra = f".phy_address = {eth['phy_address']}" if rmii else f".instance = {eth['instance']}, .rate = {eth['rate']}"
         lines.append(f"static const eg_board_ethernet_t board_ethernet = {{.kind = {kind}, {extra}, .pins.{member} = {{{fields}}}}};")
+    battery = selection.get("battery_adc")
+    lines.append(f"#define EG_BOARD_HAS_BATTERY_ADC {int(battery is not None)}")
+    if battery:
+        fields = ", ".join(f".{k} = {int(v) if v is not None else 'EG_BOARD_NO_PIN'}"
+                           for k, v in sorted(battery.items()))
+        lines.append(f"static const eg_board_battery_adc_t board_battery_adc = {{{fields}}};")
     if interfaces:
         lines.append("static const eg_board_interface_t board_interfaces[] = {")
         for entry in interfaces:

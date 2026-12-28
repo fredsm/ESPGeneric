@@ -44,6 +44,9 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_CONNECTIVITY
     compiled |= EG_CAP_CONNECTIVITY;
 #endif
+#ifdef EG_BUILD_HAS_BATTERY
+    compiled |= EG_CAP_BATTERY;
+#endif
 #ifdef EG_BUILD_HAS_POWER
     compiled |= EG_CAP_POWER;
 #endif

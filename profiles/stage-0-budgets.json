@@ -1148,6 +1148,88 @@
         "image": 280640,
         "diram": 84140
       }
+    },
+    "esp32s3/power-battery": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "battery",
+        "battery-adc",
+        "power"
+      ],
+      "baseline": {
+        "bin": 186064,
+        "diram": 56187,
+        "image": 185943
+      },
+      "limit": {
+        "bin": 210640,
+        "diram": 60283,
+        "image": 210519
+      },
+      "reference_commit": "f8aab42ad3ad81b15fa97a3c3948cc0fd9bee15e",
+      "reference_run": 52205281620
+    },
+    "esp32p4/power-battery": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "battery",
+        "battery-adc",
+        "power"
+      ],
+      "baseline": {
+        "bin": 201488,
+        "diram": 77388,
+        "image": 201162
+      },
+      "limit": {
+        "bin": 226064,
+        "diram": 81484,
+        "image": 225738
+      },
+      "reference_commit": "f8aab42ad3ad81b15fa97a3c3948cc0fd9bee15e",
+      "reference_run": 52205281620
+    },
+    "esp32s3/battery-policy": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "battery",
+        "power"
+      ],
+      "baseline": {
+        "bin": 186064,
+        "diram": 56187,
+        "image": 185943
+      },
+      "limit": {
+        "bin": 190160,
+        "diram": 56443,
+        "image": 190039
+      },
+      "reference_commit": "f8aab42ad3ad81b15fa97a3c3948cc0fd9bee15e",
+      "reference_run": 52205281620
+    },
+    "esp32p4/battery-policy": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "battery",
+        "power"
+      ],
+      "baseline": {
+        "bin": 201488,
+        "diram": 77388,
+        "image": 201162
+      },
+      "limit": {
+        "bin": 205584,
+        "diram": 77644,
+        "image": 205258
+      },
+      "reference_commit": "f8aab42ad3ad81b15fa97a3c3948cc0fd9bee15e",
+      "reference_run": 52205281620
     }
   },
   "stage2_storage_reference": {

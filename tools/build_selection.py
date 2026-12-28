@@ -227,7 +227,7 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
 
 # Explicit sleep is opt-in by composition; unknown future modules fail closed.
 POWER_SLEEP_MODULES = frozenset({
-    "power", "connectivity", "network", "storage", "wifi-native", "wifi-hotspot",
+    "power", "battery", "battery-adc", "connectivity", "network", "storage", "wifi-native", "wifi-hotspot",
     "wifi-hosted", "ble-native", "ethernet-native", "ethernet-spi",
     "storage-flash", "storage-sdspi", "storage-sdmmc", "gpio", "i2c", "spi", "uart",
 })

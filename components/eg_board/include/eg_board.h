@@ -72,6 +72,14 @@ typedef struct {
 } eg_board_ethernet_t;
 const eg_board_ethernet_t *eg_board_ethernet(void);
 bool eg_board_has_companion(void);
+/* Verified dedicated analog sense and optional externally biased logic input.
+ * Divider numerator/denominator convert calibrated pin mV to battery mV. */
+typedef struct {
+    uint16_t divider_num, divider_den, max_mv, low_mv, critical_mv;
+    uint8_t pin, external_pin;
+    bool external_active_low, battery_on_inactive;
+} eg_board_battery_adc_t;
+const eg_board_battery_adc_t *eg_board_battery_adc(void);
 
 /* Legacy v1 profiles have no logical bindings or controller permission.
  * Empty tables return NULL and count zero; records remain in flash. */

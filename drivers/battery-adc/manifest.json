@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "battery-adc",
+  "kind": "driver",
+  "component": "eg_battery_adc",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "battery"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_battery_adc_provider"
+  ]
+}

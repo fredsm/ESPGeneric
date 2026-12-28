@@ -251,6 +251,38 @@ jobs:
             expect: power,storage,storage-flash
           - target: esp32s3
             variant: f4r0
+            case: battery-policy
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: battery
+            expect: battery,power
+          - target: esp32p4
+            variant: f4r0
+            case: battery-policy
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: battery
+            expect: battery,power
+          - target: esp32s3
+            variant: f4r0
+            case: power-battery
+            mode: generic-configurable
+            preset: minimal
+            drivers: battery-adc
+            features: power
+            expect: battery,battery-adc,power
+          - target: esp32p4
+            variant: f4r0
+            case: power-battery
+            mode: generic-configurable
+            preset: minimal
+            drivers: battery-adc
+            features: power
+            expect: battery,battery-adc,power
+          - target: esp32s3
+            variant: f4r0
             case: network
             mode: generic-configurable
             preset: minimal

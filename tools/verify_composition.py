@@ -74,6 +74,7 @@ def main():
         sdspi = "storage-sdspi" in expected
         sdmmc = "storage-sdmmc" in expected
         removable = sdspi or sdmmc
+        battery_adc = "battery-adc" in expected
         verify_partitions(table, flash, board["memory"]["flash_mb"])
         declared = {m["component"] for m in modules.values()}
         selected_components = {modules[ident]["component"] for ident in expected}
@@ -111,7 +112,7 @@ def main():
             if sdmmc:
                 require({"sdmmc", "esp_driver_sdmmc"} <= built, "missing native SDMMC dependencies")
         else:
-            require(not (built & (native_storage - ({"sdmmc", "esp_driver_sdmmc", "esp_driver_sdspi"} if hosted else set()))), "unexpected native storage dependency")
+            require(not (built & (native_storage - ({"sdmmc", "esp_driver_sdmmc", "esp_driver_sdspi"} if hosted or battery_adc else set()))), "unexpected native storage dependency")
         require(("esp_psram" in built) == bool(board["memory"]["psram_mb"]),
                 "unexpected PSRAM component inclusion")
         compiler = Path(project["c_compiler"])
@@ -133,6 +134,13 @@ def main():
             else:
                 require("esp_deep_sleep_try_to_start" not in symbols,
                         "unavailable explicit sleep backend retained in mixed composition")
+        adc_symbols={"adc_oneshot_new_unit", "adc_oneshot_get_calibrated_result",
+                     "adc_cali_create_scheme_curve_fitting", "adc_oneshot_del_unit"}
+        if battery_adc:
+            require("esp_adc" in built and adc_symbols <= symbols, "missing calibrated ADC backend")
+        else:
+            require("adc_oneshot_get_calibrated_result" not in symbols, "unexpected battery ADC sampling backend")
+        require("adc_continuous_new_handle" not in symbols, "unexpected continuous ADC backend")
         require({"eg_system_init", "eg_lifecycle_boot", "eg_events_dispatch",
                  "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init",
                  "eg_config_load"} <= symbols,

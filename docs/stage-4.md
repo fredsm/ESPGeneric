@@ -215,7 +215,7 @@ Pinned SDK: [sleep public API](https://github.com/espressif/esp-idf/blob/v5.5.2/
 
 ## 4J-4L: Connectivity, storage and peripheral power coordination
 
-- **4J – connectivity/network:** Raw light and deep sleep are blocked by
+- **4J â€“ connectivity/network:** Raw light and deep sleep are blocked by
   any occupied provider, READY link, active lease, ON mode, transition,
   quarantined cleanup, attached netif, pending interface state or retained
   route. A failed start which completely unwound and has no demand is
@@ -225,11 +225,11 @@ Pinned SDK: [sleep public API](https://github.com/espressif/esp-idf/blob/v5.5.2/
   retained, successfully initialized ESP-NETIF/event-loop infrastructure
   can remain without any interfaces; partial global stack init blocks sleep.
   Neither sleep mode changes radio policy or attempts to resume a connection.
-- **4K – storage:** A mounted volume (even read-only or with no open files),
+- **4K â€“ storage:** A mounted volume (even read-only or with no open files),
   any retained file/directory handle, mount/unmount/format transition, or
   quarantine blocks sleep. Fully unmounted, cleanly released providers
   permit admission. No implicit flush, unmount, format, remount or NVS write.
-- **4L – peripherals:** The existing resource registry is the sole
+- **4L â€“ peripherals:** The existing resource registry is the sole
   controller/pin ownership authority. Any claim blocks raw sleep, including
   idle but open GPIO, I2C, SPI, UART or SD bus devices and retained cleanup.
   Only the existing verified RTC wake-pin transaction may claim a pin after
@@ -262,6 +262,76 @@ Pinned SDK: [sleep public API](https://github.com/espressif/esp-idf/blob/v5.5.2/
   remain to be qualified on boards; host tests and CI are not physical
   sleep validation.
 
+## 4M-4O: Optional battery and power-source monitoring
+
+- **4M:** The optional `battery` feature depends on `power` but does not
+  select a hardware driver. A single boot-local provider is optional.
+  It may report measured millivolts, power source (battery, external,
+  unknown), battery presence (present, absent, unknown) and charge state
+  (idle, charging, full, unknown), independently. An absent provider is a
+  normal supported state; an unsuccessful or entirely unknown sample is not
+  advertised as valid. Status returns a snapshot and age from the existing
+  monotonic clock; clock regression denies validity. Capability bit 19
+  denotes a successful observation, not a live peripheral or a battery
+  hardware declaration. No guessed percentages or inferred charger state.
+- **4N:** The separately selectable `battery-adc` driver uses native ADC1
+  oneshot and eFuse curve-fitting calibration (12 dB, default bit width,
+  four calibrated samples per explicit refresh). No raw fallback. Board
+  schema v2 may declare an optional `battery_adc` object; existing generic
+  and reference profiles intentionally have none. Inputs must be dedicated,
+  assignable input-only GPIOs and must not overlap any interface, device,
+  reserved GPIO or Ethernet/companion signal. ADC1 is GPIO1-10 on S3 and
+  GPIO16-23 on P4 (pinned SDK map; native mapping also checked). Acquisition
+  claims the analog pin and optional externally biased, logic-level source
+  sense pin atomically. ADC unit and calibration handles are acquired only
+  for the synchronous sample, freed after every attempt, and the dedicated
+  pads returned to no-pull, disabled digital inputs. A cleanup failure
+  retains claims and blocks sleep/shutdown/refresh until explicit cleanup
+  succeeds. No ADC DMA, periodic polling, new task, timer, application heap
+  allocation or background activation.
+- **4O:** Board-specific integer critical/low voltage thresholds classify
+  a valid battery-sense voltage (inclusive boundaries), not state of charge
+  or battery chemistry. A provider without thresholds remains unknown.
+  There is no automatic profile change, charger control, cutoff, shutdown
+  or deep sleep. Explicit policy consumers must use snapshot freshness and
+  board electrical qualification; thresholds are advisory, not a battery
+  protection circuit. If the optional source input is present, two consistent
+  samples report external power when active; inactive means battery only
+  when the board explicitly declares that power-path guarantee. Otherwise
+  source remains unknown. ADC voltage alone cannot establish presence or
+  charging. Native ADC/source observations are atomic: a failed conversion
+  invalidates the whole refresh.
+- Board schema requires `pin`, `divider_num`, `divider_den`,
+  `max_mv`, `low_mv`, `critical_mv`, `external_pin` (null when absent),
+  `external_active_low`, and `battery_on_inactive`. The ratio is
+  battery_mV / pin_mV; denominator and numerator must be integers
+  1..1000 with numerator >= denominator. The critical and maximum voltages
+  must map inside the conservative 150..2450 mV calibrated pin envelope.
+  Every sample must also fall within that envelope; overrange or failed
+  calibration is invalid. Verify divider tolerances, transient input limits,
+  filtering/settling, source polarity and thresholds against the actual
+  board circuit. No board is qualified by the synthetic host fixture.
+- A battery observation does not hold a power lock or prevent raw sleep.
+  The composition guard blocks in-flight sampling, pending cleanup and
+  uninitialized/failed lifecycle. The standalone power manager grows by
+  zero bytes; a selected battery manager has <=48 B static context on
+  32-bit targets and the native adapter <=24 B plus its one descriptor.
+  SDK handles can allocate temporarily only on refresh; no native allocation
+  at boot. Non-battery builds retain existing component selection, settings
+  and budget limits.
+- CI adds ADC-free battery-policy and battery-ADC compositions on S3/P4.
+  New provisional size gates use run 46's standalone power measurements:
+  policy +4 KiB image/bin and +256 B DIRAM; native +24 KiB image/bin and
+  +4 KiB DIRAM. The native SDK ADC component brings legacy driver dependencies
+  at build time; ELF checks reject continuous ADC and unintended storage
+  providers. Host tests cover synthetic routing, source transitions,
+  thresholds, unavailable/failed readings, resource conflicts, cleanup
+  stages and sleep admission. Hardware voltage accuracy, charge status,
+  source switch transients and actual sleep remain unqualified.
+
+Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/api-reference/peripherals/adc_oneshot.html),
+[P4 calibration](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32p4/api-reference/peripherals/adc_calibration.html).
+
 ## Remaining implementation plan
 
 | Group | Scope |
@@ -269,11 +339,11 @@ Pinned SDK: [sleep public API](https://github.com/espressif/esp-idf/blob/v5.5.2/
 | 4D-4F | Complete: explicit native ESP-IDF PM, target-specific DFS and native locks |
 | 4G-4I | Complete: explicit guarded light/deep sleep, bounded timer/verified RTC GPIO and resume results |
 | 4J-4L | Complete: connection, storage and resource sleep admission; no forced eviction |
-| 4M-4O | Optional board-declared battery/power-source monitoring, calibrated ADC/provider, unknown states and board-specific thresholds |
+| 4M-4O | Complete: optional board-declared battery/source monitoring, calibrated ADC/provider, unknown states and voltage thresholds |
 | 4P-4R | Event-driven idle policy and Power Saving-enabled automatic light sleep only when eligible; no automatic deep sleep |
 | 4S-4U | Power diagnostics, inhibitors and wake reporting, explicit setting persistence/UI |
 | 4V-4X | Lifecycle, coexistence, measured budgets and physical qualification/closure |
 
-Automatic light sleep and battery monitoring remain outside 4J-4L. Physical validation must prove driver
+Automatic light sleep remains outside 4M-4O. Physical validation must prove driver
 constraints, sleep/wake behavior, heap/stack use and measured current for each
 board/variant, not merely a successful firmware build.

@@ -38,6 +38,9 @@
 #ifdef EG_BUILD_HAS_REFERENCE_TOOLS
 #include "eg_reference_tools.h"
 #endif
+#ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
+#include "eg_peripherals.h"
+#endif
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
 #include "eg_tools.h"
 #endif
@@ -132,14 +135,25 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI };
-_Static_assert(M_UI < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI, M_PERIPHERALS };
+_Static_assert(M_PERIPHERALS < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
+static eg_peripherals_t peripherals;
+static int32_t peripherals_init(void)
+{
+    return eg_peripherals_init(&peripherals,NULL,0,&capabilities,&events);
+}
+static int32_t peripherals_stop(void)
+{
+    return eg_peripherals_shutdown(&peripherals);
+}
+#endif
 #ifdef EG_BUILD_HAS_POWER
 _Static_assert(EG_POWER_OWNER_LIMIT == EG_MANAGER_LIMIT, "power owner capacity mismatch");
 #endif
@@ -551,6 +565,10 @@ static uint16_t power_sleep_guard(void)
     if (lifecycle.states[M_TOOLS]!=EG_MANAGER_ACTIVE ||
         !eg_tools_quiescent(&tools)) blocked|=EG_POWER_BLOCK_TOOLS;
 #endif
+#ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
+    if(lifecycle.states[M_PERIPHERALS]!=EG_MANAGER_ACTIVE ||
+       !eg_peripherals_quiescent(&peripherals))blocked|=EG_POWER_BLOCK_RESOURCES;
+#endif
     return blocked;
 }
 
@@ -778,6 +796,15 @@ static const eg_manager_t managers[] = {
     {.id=M_LOOPBACK, .name="loopback", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_DIAGNOSTICS), .init=loopback_init},
 #endif
+#ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
+    {.id=M_PERIPHERALS, .name="peripherals", .flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES),
+     .optional_dependencies=0
+#ifdef EG_BUILD_HAS_POWER
+        |EG_MANAGER_BIT(M_POWER)
+#endif
+     , .init=peripherals_init, .stop=peripherals_stop},
+#endif
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
     {.id=M_TOOLS, .name="tools", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_CAPABILITIES),
@@ -793,6 +820,9 @@ static const eg_manager_t managers[] = {
 #endif
 #ifdef EG_BUILD_HAS_STORAGE
         |EG_MANAGER_BIT(M_STORAGE)
+#endif
+#ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
+        |EG_MANAGER_BIT(M_PERIPHERALS)
 #endif
         , .init=tools_init, .stop=tools_stop},
 #endif

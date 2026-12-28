@@ -51,3 +51,5 @@ Stage 1S–1U adds two exact revision-specific, schematic-reviewed profiles with
 ### Optional Ethernet binding (Stage 3)
 
 Version 2 profiles may provide a single optional top-level `ethernet` object. P4 native IP101 uses `kind: ip101-rmii`, `phy_address` and explicit `pins` (mdc, mdio, tx_en, txd0, txd1, crs_dv, rxd0, rxd1, clock, reset). W5500 uses `kind: w5500-spi`, native SPI `instance`, `rate` in Hz and explicit `pins` (sclk, mosi, miso, cs, irq, reset; reset may be null). All pins must be verified assignable and distinct from every other declared binding. SPI instance must not be declared for another interface. Missing record means no Ethernet routing is available, even if compiled. Use exact wiring from the actual board/module; no generic expansion routing is implied.
+
+Stage 7: GPIO/I2C/SPI/UART logical devices may optionally declare `"peripheral": true`; absence or false leaves existing bindings unchanged. This marks the immutable catalog only, never enables a driver or probes a device. SDMMC remains owned by the storage subsystem. See [Stage 7](stage-7.md).

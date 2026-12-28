@@ -391,6 +391,9 @@
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]{0,62}$"
               },
+              "peripheral": {
+                "type": "boolean"
+              },
               "pin": {
                 "type": "integer",
                 "minimum": 0,
@@ -448,6 +451,9 @@
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]{0,62}$"
               },
+              "peripheral": {
+                "type": "boolean"
+              },
               "interface": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]{0,62}$"
@@ -483,6 +489,9 @@
               "driver": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "peripheral": {
+                "type": "boolean"
               },
               "interface": {
                 "type": "string",
@@ -528,6 +537,9 @@
               "driver": {
                 "type": "string",
                 "pattern": "^[a-z][a-z0-9-]{0,62}$"
+              },
+              "peripheral": {
+                "type": "boolean"
               },
               "interface": {
                 "type": "string",

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "peripheral-manager",
+  "kind": "feature",
+  "component": "eg_peripherals",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_peripherals_init",
+    "eg_peripherals_count",
+    "eg_peripherals_at",
+    "eg_peripherals_find",
+    "eg_peripherals_availability",
+    "eg_peripheral_open",
+    "eg_peripheral_read",
+    "eg_peripheral_close",
+    "eg_peripherals_quiescent",
+    "eg_peripherals_shutdown"
+  ]
+}

@@ -82,3 +82,5 @@ CI builds both modes and both processors through the frontend with default and r
 The current branch is `main`. No license has been selected yet.
 
 Stage 6 (6A–6X) completes the optional tool/add-on and headless/UI framework. See [Stage 6](docs/stage-6.md) for lifecycle guarantees, measured regression budgets and validation scope.
+
+Stage 7A-7C adds the independent peripheral-manager feature, immutable board catalog membership, explicit session lifecycle and fixed-point measurements with cooperative conversion deadlines. No physical sensor is activated by default. See [Stage 7](docs/stage-7.md).

@@ -4,6 +4,10 @@
 #include "eg_platform.h"
 #include <string.h>
 
+#if UINTPTR_MAX == UINT32_MAX
+_Static_assert(sizeof(eg_board_device_t)==20, "board device record must not grow");
+#endif
+
 static const eg_board_info_t info = {
     .id = EG_BOARD_ID,
     .variant = EG_BOARD_VARIANT,

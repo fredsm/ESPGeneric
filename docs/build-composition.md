@@ -56,3 +56,5 @@ Stage 6G-6I: select `tool-console` explicitly for headless local tool invocation
 Stage 6J-6L: select `ui-manager` explicitly for logical UI navigation and layout. It selects `display` and `tool-runtime` but no concrete display, input, renderer, or PSRAM. No provider means an inert UI; headless tool-only builds exclude the UI completely. See [Stage 6](stage-6.md).
 
 Stage 6M-6O: select `ui-input` to route the existing input queue to the UI Manager. Button, encoder and gesture providers remain independent opt-ins; no display or input hardware starts automatically. Headless tool/input builds do not select the UI router. See [Stage 6](stage-6.md).
+
+Stage 6P-6R: select `ui-render` for bounded responsive rendering. Add `ui-input` and board-verified input/display providers for an interactive session. Existing serial/safe boot and headless compositions retain their behavior. See [Stage 6](stage-6.md).

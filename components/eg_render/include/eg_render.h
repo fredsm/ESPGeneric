@@ -19,6 +19,13 @@ esp_err_t eg_render_outline(eg_display_t *m, const eg_display_region_t *r,
 esp_err_t eg_render_text(eg_display_t *m, uint16_t x, uint16_t y,
                         const char *text, size_t count, uint32_t fg, uint32_t bg,
                         void *scratch, size_t capacity);
+/* Opaque centered label (or solid panel with count=0). Paint exactly one
+ * bounded packet within region at relative cursor x/y; advance on success.
+ * Scale 1..4, clipped to complete characters. Cursor starts at zero and
+ * completes at y==region.height. No retained buffer or display state. */
+esp_err_t eg_render_label_packet(eg_display_t *m,const eg_display_region_t *region,
+    const char *text,size_t count,uint8_t scale,uint32_t fg,uint32_t bg,
+    void *scratch,size_t capacity,uint16_t *x,uint16_t *y);
 #ifdef __cplusplus
 }
 #endif

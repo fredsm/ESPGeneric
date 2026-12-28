@@ -138,3 +138,50 @@ esp_err_t eg_render_text(eg_display_t *m, uint16_t x, uint16_t y,
     }
     return ESP_OK;
 }
+
+esp_err_t eg_render_label_packet(eg_display_t *m,const eg_display_region_t *r,
+    const char *text,size_t count,uint8_t scale,uint32_t fg,uint32_t bg,
+    void *scratch,size_t capacity,uint16_t *x,uint16_t *y)
+{
+    uint8_t f;esp_err_t e=check(m,r,&f);if(e)return e;
+    if(!scratch || !x || !y || x==y || (count && !text) || !scale || scale>4 ||
+       !valid_color(f,fg) || !valid_color(f,bg) || *x>=r->width || *y>=r->height)
+        return ESP_ERR_INVALID_ARG;
+    if(capacity<row_bytes(f,1))return ESP_ERR_INVALID_SIZE;
+    size_t w=r->width,h=1,row=row_bytes(f,w);
+    if(row<=capacity && !*x) {
+        h=capacity/row;
+        if(h>(size_t)(r->height-*y))h=r->height-*y;
+    } else {
+        /* Bound capacity arithmetic even for unusually large caller buffers. */
+        if(capacity>row)capacity=row;
+        w=f==EG_DISPLAY_MONO1?capacity*8:capacity/(f==EG_DISPLAY_RGB565?2:3);
+        if(w>(size_t)(r->width-*x))w=r->width-*x;
+        row=row_bytes(f,w);
+    }
+    size_t cw=6u*scale,ch=8u*scale;
+    if(count>r->width/cw)count=r->width/cw;
+    if(r->height<ch)count=0;
+    size_t left=(r->width-count*cw)/2,top=count?(r->height-ch)/2:0;
+    uint8_t *p=scratch;
+    memset(p,0,row*h);
+    for(size_t j=0;j<h;j++){
+        size_t py=*y+j;
+        for(size_t i=0;i<w;i++){
+            size_t px=*x+i;
+            bool ink=false;
+            if(count && py>=top && py<top+7u*scale && px>=left && px<left+count*cw){
+                size_t dx=px-left,col=(dx%cw)/scale;
+                if(col<5)ink=(glyph((unsigned char)text[dx/cw])[col]&(1u<<((py-top)/scale)))!=0;
+            }
+            pixel(f,p+j*row,i,ink?fg:bg);
+        }
+    }
+    eg_display_region_t packet={(uint16_t)(r->x+*x),(uint16_t)(r->y+*y),(uint16_t)w,(uint16_t)h};
+    e=eg_display_write(m,&packet,p,row*h);
+    if(!e){
+        if(*x+w==r->width){*x=0;*y=(uint16_t)(*y+h);}
+        else *x=(uint16_t)(*x+w);
+    }
+    return e;
+}

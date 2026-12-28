@@ -2450,6 +2450,190 @@
       "reference_commit": "a851b6de935684a6061f5f0cf3d4f273ffc56342",
       "reference_run": 52296231033,
       "board": "ui-input-fixture-esp32p4"
+    },
+    "esp32s3/ui-render": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "render-basic",
+        "tool-runtime",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "bin": 174688,
+        "image": 174571,
+        "diram": 49103
+      },
+      "limit": {
+        "bin": 191072,
+        "image": 190955,
+        "diram": 50127
+      },
+      "reference_commit": "115e09331ee506b603414c83d117fe817627b2ce",
+      "reference_run": 52343966590
+    },
+    "esp32s3/ui-render-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "gpio",
+        "i2c",
+        "input",
+        "input-buttons",
+        "input-gestures",
+        "input-rotary",
+        "lcd-spi",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "image": 239347,
+        "bin": 239456,
+        "diram": 53043
+      },
+      "limit": {
+        "image": 255731,
+        "bin": 255840,
+        "diram": 54067
+      },
+      "reference_commit": "4e7ef140da7b92f4034e7283172fdd16e4c27118",
+      "reference_run": 52347305342,
+      "board": "ui-input-fixture-esp32s3"
+    },
+    "esp32p4/ui-render": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "render-basic",
+        "tool-runtime",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "bin": 183936,
+        "image": 183618,
+        "diram": 66812
+      },
+      "limit": {
+        "bin": 200320,
+        "image": 200002,
+        "diram": 67836
+      },
+      "reference_commit": "115e09331ee506b603414c83d117fe817627b2ce",
+      "reference_run": 52343966590
+    },
+    "esp32p4/ui-render-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "gpio",
+        "i2c",
+        "input",
+        "input-buttons",
+        "input-gestures",
+        "input-rotary",
+        "lcd-spi",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "image": 265534,
+        "bin": 265856,
+        "diram": 73124
+      },
+      "limit": {
+        "image": 281918,
+        "bin": 282240,
+        "diram": 74148
+      },
+      "reference_commit": "4e7ef140da7b92f4034e7283172fdd16e4c27118",
+      "reference_run": 52347305342,
+      "board": "ui-input-fixture-esp32p4"
+    },
+    "esp32s3/ui-render-scanout": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-rgb",
+        "power",
+        "presentation-power",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "bin": 262000,
+        "image": 261883,
+        "diram": 59375
+      },
+      "limit": {
+        "bin": 286576,
+        "image": 286459,
+        "diram": 61423
+      },
+      "reference_commit": "4e7ef140da7b92f4034e7283172fdd16e4c27118",
+      "reference_run": 52347305342,
+      "board": "presentation-full-fixture-esp32s3"
+    },
+    "esp32p4/ui-render-scanout": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-dsi",
+        "power",
+        "presentation-power",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "bin": 290272,
+        "image": 289922,
+        "diram": 84842
+      },
+      "limit": {
+        "bin": 314848,
+        "image": 314498,
+        "diram": 86890
+      },
+      "reference_commit": "4e7ef140da7b92f4034e7283172fdd16e4c27118",
+      "reference_run": 52347305342,
+      "board": "presentation-full-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -2834,6 +3018,32 @@
         "bin": 229456,
         "image": 229132,
         "diram": 71638
+      }
+    }
+  },
+  "stage6_input_reference": {
+    "commit": "4e7ef140da7b92f4034e7283172fdd16e4c27118",
+    "run": 52347305342,
+    "measurements": {
+      "esp32s3/ui-input-fixture": {
+        "image": 239347,
+        "bin": 239456,
+        "diram": 53043
+      },
+      "esp32p4/ui-input-fixture": {
+        "image": 265534,
+        "bin": 265856,
+        "diram": 73124
+      },
+      "esp32s3/presentation-full-fixture": {
+        "bin": 262000,
+        "image": 261883,
+        "diram": 59375
+      },
+      "esp32p4/presentation-full-fixture": {
+        "bin": 290272,
+        "image": 289922,
+        "diram": 84842
       }
     }
   }

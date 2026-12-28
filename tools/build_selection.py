@@ -214,6 +214,18 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
             t = board[binding]["timing"]
             require(board["memory"]["psram_mb"]*1024*1024 >= t["width"]*t["height"]*2+256*1024,
                     "selected PSRAM variant cannot fit scanout memory and reserve")
+    touch = board.get("touch")
+    if touch and done & {"touch-capacitive","touch-xpt2046"}:
+        require(("touch-xpt2046" in done) == (touch["controller"] == "xpt2046"),
+                "selected touch driver does not match board binding")
+        for driver, geometry in (
+            ("lcd-spi", board.get("lcd_spi")),
+            ("lcd-rgb", board.get("lcd_rgb", {}).get("timing")),
+            ("lcd-dsi", board.get("lcd_dsi", {}).get("timing")),
+            ("oled-ssd1306", {"width":128,"height":64} if any(d["driver"]=="oled-ssd1306" for d in board.get("devices",[])) else None)):
+            if driver in done and geometry:
+                require((touch["width"],touch["height"]) == (geometry["width"],geometry["height"]),
+                        "touch logical geometry must match selected display")
     for ident in order:
         overlap = set(modules[ident]["conflicts"]) & done
         require(not overlap, f"{ident} conflicts with {', '.join(sorted(overlap))}")

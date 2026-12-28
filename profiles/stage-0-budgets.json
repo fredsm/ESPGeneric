@@ -1738,6 +1738,144 @@
       "reference_commit": "48188b950d4e5faaf24a833d6869047e305d454f",
       "reference_run": 52236717269,
       "board": "dsi-fixture-esp32p4"
+    },
+    "esp32s3/touch-cap-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "i2c",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 193760,
+        "diram": 50439,
+        "image": 193643
+      },
+      "limit": {
+        "bin": 206048,
+        "diram": 52487,
+        "image": 205931
+      },
+      "reference_commit": "26974625527594a971b0dc7dc171d754ce746ec0",
+      "reference_run": 52243197615,
+      "board": "touch-cap-fixture-esp32s3"
+    },
+    "esp32p4/touch-cap-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "i2c",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 208752,
+        "diram": 68356,
+        "image": 208430
+      },
+      "limit": {
+        "bin": 221040,
+        "diram": 70404,
+        "image": 220718
+      },
+      "reference_commit": "26974625527594a971b0dc7dc171d754ce746ec0",
+      "reference_run": 52243197615,
+      "board": "touch-cap-fixture-esp32p4"
+    },
+    "esp32s3/touch-spi-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "spi",
+        "touch",
+        "touch-xpt2046"
+      ],
+      "baseline": {
+        "bin": 205328,
+        "diram": 51119,
+        "image": 205215
+      },
+      "limit": {
+        "bin": 217616,
+        "diram": 53167,
+        "image": 217503
+      },
+      "reference_commit": "26974625527594a971b0dc7dc171d754ce746ec0",
+      "reference_run": 52243197615,
+      "board": "touch-spi-fixture-esp32s3"
+    },
+    "esp32p4/touch-spi-fixture": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "spi",
+        "touch",
+        "touch-xpt2046"
+      ],
+      "baseline": {
+        "bin": 223744,
+        "diram": 71310,
+        "image": 223426
+      },
+      "limit": {
+        "bin": 236032,
+        "diram": 73358,
+        "image": 235714
+      },
+      "reference_commit": "26974625527594a971b0dc7dc171d754ce746ec0",
+      "reference_run": 52243197615,
+      "board": "touch-spi-fixture-esp32p4"
+    },
+    "esp32s3/touch-display-fixture": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "display-scanout",
+        "i2c",
+        "lcd-rgb",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 203920,
+        "diram": 55731,
+        "image": 203803
+      },
+      "limit": {
+        "bin": 253072,
+        "diram": 59827,
+        "image": 252955
+      },
+      "reference_commit": "26974625527594a971b0dc7dc171d754ce746ec0",
+      "reference_run": 52243197615,
+      "board": "touch-display-fixture-esp32s3"
+    },
+    "esp32p4/touch-display-fixture": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "display",
+        "display-scanout",
+        "i2c",
+        "lcd-dsi",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 225360,
+        "diram": 80226,
+        "image": 225012
+      },
+      "limit": {
+        "bin": 274512,
+        "diram": 84322,
+        "image": 274164
+      },
+      "reference_commit": "26974625527594a971b0dc7dc171d754ce746ec0",
+      "reference_run": 52243197615,
+      "board": "touch-display-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {

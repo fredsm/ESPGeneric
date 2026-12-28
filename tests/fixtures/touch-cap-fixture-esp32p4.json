@@ -1,0 +1,101 @@
+{
+  "schema_version": 2,
+  "id": "touch-cap-fixture-esp32p4",
+  "name": "Synthetic touch CI only - do not flash",
+  "target": "esp32p4",
+  "routing_verified": true,
+  "native_radio": false,
+  "reserved_pins": [
+    24,
+    25,
+    26,
+    27,
+    37,
+    38
+  ],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f4r0",
+  "memory_variants": [
+    {
+      "id": "f4r0",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f16r0",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f16r16-hex",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 16,
+      "psram_mode": "hex"
+    },
+    {
+      "id": "f16r32-hex",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 32,
+      "psram_mode": "hex"
+    }
+  ],
+  "assignable_pins": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "identity": {
+    "manufacturer": "Test only",
+    "model": "gt911",
+    "revision": "1"
+  },
+  "routing_reference": "Synthetic compile fixture, not a physical board",
+  "input_only_pins": [],
+  "interfaces": [
+    {
+      "id": "touch-bus",
+      "kind": "i2c",
+      "instance": 0,
+      "pins": {
+        "sda": 1,
+        "scl": 2
+      },
+      "rate": 400000
+    }
+  ],
+  "devices": [
+    {
+      "id": "digitizer",
+      "kind": "i2c",
+      "driver": "touch-capacitive",
+      "interface": "touch-bus",
+      "address": 93
+    }
+  ],
+  "touch": {
+    "controller": "gt911",
+    "device": "digitizer",
+    "width": 800,
+    "height": 480,
+    "x_min": 100,
+    "x_max": 3900,
+    "y_min": 200,
+    "y_max": 3800,
+    "swap_xy": true,
+    "invert_x": true,
+    "invert_y": false,
+    "pressure_min": 0
+  }
+}

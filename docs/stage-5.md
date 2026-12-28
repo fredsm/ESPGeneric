@@ -242,6 +242,58 @@ conflicts, startup unwind, retained delete failure and retry. Actual
 native runtime allocation, transfer reliability, signal timing and panel
 bring-up must be measured on the intended board.
 
+## 5M-5O: Native touch and coordinate calibration
+
+- **5M:** Optional `touch-capacitive` reuses the native I2C wrapper for
+  FT6x36 (FT6206/FT6236/FT6336-compatible IDs 06/36/64, address 0x38)
+  and GT911 (address 0x14 or 0x5d, read-only identity check).
+  Explicit activation checks controller identity without scanning, reset
+  toggling, writing firmware configuration, or modifying other peripherals.
+  One primary record; FT reports the first point, GT911 consumes the ready
+  frame and acknowledges it, keeping the last sample when no new frame is
+  ready. No additional task, timer, interrupt or multi-contact array.
+  No-ready is not a liveness proof: GT911 may retain a last contact until a
+  new ready report arrives; physical reporting cadence requires qualification.
+- **5N:** Optional `touch-xpt2046` reuses the bounded non-DMA SPI wrapper
+  (full duplex, active-low CS, mode 0, 100 kHz-2 MHz). Checks differential
+  pressure before and after three X/Y readings, median filters each axis,
+  and returns release when pressure falls below board threshold. Each
+  conversion requests power-down afterward. At most ten 3-byte SPI
+  transactions per poll; one 20 ms wait per transaction, with SDK tick
+  granularity; never a strict wall-clock deadline. No separate DMA buffer.
+  An outstanding timeout is drained explicitly before teardown. Uncertain
+  native destruction keeps existing driver quarantine and resource claims.
+- **5O:** Immutable `touch` v2 board record references exactly one typed
+  device. Inclusive 0-4095 raw axis endpoints, logical width/height 1-4096,
+  swap axes then logical X/Y inversion, integer nearest rounding. Cap
+  coordinates outside the verified range are errors; resistive calibration
+  clamps within the 12-bit ADC range. Touch logical geometry must match the
+  selected display when both are bound. No NVS schema or calibration UI,
+  no floating point, no dynamic allocation in the provider logic.
+
+Only one touch provider can be selected. Board-supplied reset/address strap,
+power and polling readiness must be verified externally; no GPIO reset/IRQ
+control, wake-on-touch, CST816-specific support or automatic power policy in
+this group. Each provider owns a dedicated declared interface, preserving
+the current transport lifecycle; shared-bus manager support is deferred.
+Generic unbound builds have no provider or ready bit, and existing presets
+are unchanged. No PSRAM requirement. Provider context ceiling 160 bytes
+(capacitive) or 384 bytes (resistive), including existing transport objects;
+native SDK allocations are separate. GT911 uses 9 stack bytes per report,
+XPT2046 uses six raw 16-bit axis readings and 3-byte transaction buffers.
+Polling remains explicit and owner-task only. Input-event bridging is 5P-5R.
+
+CI adds standalone no-PSRAM touch builds on both targets and mixed S3 RGB /
+P4 DSI + capacitive touch on PSRAM variants. Synthetic bindings are not
+flashable-board qualifications and artifacts are not uploaded. New gates
+reference green run 58: standalone +12 KiB binary/image and +2 KiB DIRAM
+relative to existing I2C/SPI cases; combined +48 KiB binary/image and +4 KiB
+DIRAM relative to the matching scanout fixture. Host mocks exercise transport
+ownership, bad identity, malformed contacts, GT911 acknowledge/no-ready,
+calibration endpoints, SPI pressure release, timeout drain and fault retention.
+Physical touch accuracy, controller power-up, noise, bus speed, and sampling
+latency must be measured on intended boards before deployment.
+
 ## Implementation status
 
 | Group | Scope |
@@ -250,7 +302,7 @@ bring-up must be measured on the intended board.
 | 5D-5F | Complete: dedicated SPI/QSPI DCS transport, ST7789/ST7735/ILI9341 and verified-routing contract; physical qualification pending |
 | 5G-5I | Complete: partial rendering, optional basic primitives/text, SSD1306 I2C OLED; physical qualification pending |
 | 5J-5L | Complete: PSRAM scanout contract, S3/P4 native RGB and P4 native DSI; physical qualification pending |
-| 5M-5O | Capacitive and optional resistive touch, orientation/calibration |
+| 5M-5O | Complete: native FT6x36/GT911, XPT2046, integer orientation/calibration; physical qualification pending |
 | 5P-5R | Physical buttons, rotary/directional inputs, gestures |
 | 5S-5U | Backlight, display sleep, safe power coordination, diagnostics/settings |
 | 5V-5X | Regression, memory budgets and physical qualification checklist |

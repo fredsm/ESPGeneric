@@ -349,6 +349,54 @@ jobs:
             drivers: lcd-dsi
             expect: display,display-scanout,lcd-dsi
           - target: esp32s3
+            board: touch-cap-fixture-esp32s3
+            variant: f4r0
+            case: touch-cap-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: touch-capacitive
+            expect: i2c,touch,touch-capacitive
+          - target: esp32s3
+            board: touch-spi-fixture-esp32s3
+            variant: f4r0
+            case: touch-spi-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: touch-xpt2046
+            expect: spi,touch,touch-xpt2046
+          - target: esp32p4
+            board: touch-cap-fixture-esp32p4
+            variant: f4r0
+            case: touch-cap-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: touch-capacitive
+            expect: i2c,touch,touch-capacitive
+          - target: esp32p4
+            board: touch-spi-fixture-esp32p4
+            variant: f4r0
+            case: touch-spi-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: touch-xpt2046
+            expect: spi,touch,touch-xpt2046
+          - target: esp32s3
+            board: touch-display-fixture-esp32s3
+            variant: f8r8-octal
+            case: touch-display-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-rgb,touch-capacitive
+            expect: display,display-scanout,i2c,lcd-rgb,touch,touch-capacitive
+          - target: esp32p4
+            board: touch-display-fixture-esp32p4
+            variant: f16r16-hex
+            case: touch-display-fixture
+            mode: generic-configurable
+            preset: minimal
+            drivers: lcd-dsi,touch-capacitive
+            expect: display,display-scanout,i2c,lcd-dsi,touch,touch-capacitive
+          - target: esp32s3
             variant: f4r0
             case: power
             mode: generic-configurable
@@ -744,6 +792,9 @@ jobs:
               elif [[ "$CASE" == "rgb-fixture" || "$CASE" == "dsi-fixture" ]]; then
                 mkdir -p boards/ci-scanout-fixture
                 cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-scanout-fixture/board.json
+              elif [[ "$CASE" == "touch-cap-fixture" || "$CASE" == "touch-spi-fixture" || "$CASE" == "touch-display-fixture" ]]; then
+                mkdir -p boards/ci-touch-fixture
+                cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-touch-fixture/board.json
               fi
               args=(--board "${BOARD:-generic-$TARGET}" --memory "$VARIANT" --mode "$MODE" --preset "$PRESET")
               if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
@@ -842,7 +893,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture'
+        if: matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

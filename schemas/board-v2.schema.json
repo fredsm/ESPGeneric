@@ -1215,6 +1215,81 @@
           }
         }
       }
+    },
+    "touch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "controller",
+        "device",
+        "width",
+        "height",
+        "x_min",
+        "x_max",
+        "y_min",
+        "y_max",
+        "pressure_min",
+        "swap_xy",
+        "invert_x",
+        "invert_y"
+      ],
+      "properties": {
+        "controller": {
+          "enum": [
+            "ft6x36",
+            "gt911",
+            "xpt2046"
+          ]
+        },
+        "device": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,62}$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "x_min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "x_max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "y_min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "y_max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "pressure_min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "swap_xy": {
+          "type": "boolean"
+        },
+        "invert_x": {
+          "type": "boolean"
+        },
+        "invert_y": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

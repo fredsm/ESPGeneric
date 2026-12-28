@@ -116,6 +116,17 @@ typedef struct {
 const eg_board_lcd_rgb_t *eg_board_lcd_rgb(void);
 const eg_board_lcd_dsi_t *eg_board_lcd_dsi(void);
 
+/* Explicit touch controller and inclusive raw calibration endpoints.
+ * Axis swap precedes logical-axis inversion. Pressure is XPT2046 only. */
+typedef enum { EG_BOARD_TOUCH_FT6X36, EG_BOARD_TOUCH_GT911, EG_BOARD_TOUCH_XPT2046 } eg_board_touch_kind_t;
+typedef struct {
+    const char *device;
+    uint16_t width, height, x_min, x_max, y_min, y_max, pressure_min;
+    uint8_t controller;
+    bool swap_xy, invert_x, invert_y;
+} eg_board_touch_t;
+const eg_board_touch_t *eg_board_touch(void);
+
 /* Legacy v1 profiles have no logical bindings or controller permission.
  * Empty tables return NULL and count zero; records remain in flash. */
 const eg_board_interface_t *eg_board_interfaces(size_t *count);

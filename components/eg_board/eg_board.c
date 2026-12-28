@@ -162,6 +162,15 @@ const eg_board_lcd_dsi_t *eg_board_lcd_dsi(void)
 #endif
 }
 
+const eg_board_touch_t *eg_board_touch(void)
+{
+#if defined(EG_BOARD_HAS_TOUCH) && EG_BOARD_HAS_TOUCH
+    return &board_touch;
+#else
+    return NULL;
+#endif
+}
+
 uint32_t eg_board_declared_capabilities(void)
 {
     uint32_t declared = 0;

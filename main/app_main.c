@@ -19,6 +19,12 @@
 #endif
 #ifdef EG_BUILD_HAS_TOUCH
 #include "eg_touch.h"
+#ifdef EG_BUILD_HAS_TOUCH_CAPACITIVE
+#include "eg_touch_i2c.h"
+#endif
+#ifdef EG_BUILD_HAS_TOUCH_XPT2046
+#include "eg_touch_spi.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_DISPLAY
 #include "eg_display.h"
@@ -453,7 +459,14 @@ static int32_t display_stop(void)
 #ifdef EG_BUILD_HAS_TOUCH
 static int32_t touch_init(void)
 {
-    return eg_touch_init(&touch,NULL,&capabilities,&events);
+    const eg_touch_provider_t *provider=NULL;
+#ifdef EG_BUILD_HAS_TOUCH_CAPACITIVE
+    provider=eg_touch_i2c_provider(&resources,M_TOUCH);
+#endif
+#ifdef EG_BUILD_HAS_TOUCH_XPT2046
+    provider=eg_touch_spi_provider(&resources,M_TOUCH);
+#endif
+    return eg_touch_init(&touch,provider,&capabilities,&events);
 }
 static int32_t touch_stop(void)
 {

@@ -322,6 +322,33 @@ def validate_bindings(board, require, exact_keys, slug):
                     all(type(v) is int and 0 <= v <= 255 for v in step["data"]) and
                     type(step["delay_ms"]) is int and 0 <= step["delay_ms"] <= 200,
                     "invalid DSI init step")
+    touch_devices = [d for d in board["devices"] if d["driver"] in ("touch-capacitive","touch-xpt2046")]
+    require(len(touch_devices) == int("touch" in board), "one explicit touch binding required")
+    if touch_devices:
+        t = board["touch"]
+        fields = {"controller","device","width","height","x_min","x_max","y_min","y_max",
+                  "swap_xy","invert_x","invert_y","pressure_min"}
+        exact_keys(t, fields, "touch binding")
+        require(verified and t["controller"] in ("ft6x36","gt911","xpt2046"), "invalid touch controller or routing")
+        d = touch_devices[0]
+        resistive = t["controller"] == "xpt2046"
+        require(t["device"] == d["id"] and d["kind"] == ("spi" if resistive else "i2c") and
+                d["driver"] == ("touch-xpt2046" if resistive else "touch-capacitive"), "touch device mismatch")
+        require(all(type(t[k]) is int for k in ("width","height","x_min","x_max","y_min","y_max","pressure_min")) and
+                all(type(t[k]) is bool for k in ("swap_xy","invert_x","invert_y")), "invalid touch calibration types")
+        require(1 <= t["width"] <= 4096 and 1 <= t["height"] <= 4096 and
+                0 <= t["x_min"] < t["x_max"] <= 4095 and 0 <= t["y_min"] < t["y_max"] <= 4095 and
+                (1 <= t["pressure_min"] <= 4095 if resistive else t["pressure_min"] == 0),
+                "invalid touch geometry, endpoints or pressure")
+        require(sum(other.get("interface") == d["interface"] for other in board["devices"]) == 1,
+                "touch requires a dedicated transport interface")
+        if resistive:
+            require(d["mode"] == 0 and not d["cs_active_high"] and 100_000 <= d["clock_hz"] <= 2_000_000 and
+                    all(p is not None for p in interfaces[d["interface"]]["pins"].values()),
+                    "XPT2046 requires full-duplex mode 0, active-low CS, 100kHz-2MHz")
+        else:
+            require(d["address"] in ((0x38,) if t["controller"] == "ft6x36" else (0x14,0x5d)),
+                    "invalid capacitive controller address")
     oleds = [d for d in board["devices"] if d["driver"] == "oled-ssd1306"]
     require(len(oleds) <= 1, "one SSD1306 display binding is supported")
     if oleds:
@@ -404,6 +431,12 @@ def generate_bindings(selection):
         fields = ", ".join(f".{k}={dsi[k]}" for k in ("lanes","lane_mbps","reset","phy_ldo"))
         lines.append(f"static const eg_board_lcd_dsi_t board_lcd_dsi = {{.timing={{{scanout_fields(dsi['timing'])}}}, "
                      f"{fields}, .init=board_dsi_init, .init_count={len(dsi['init'])}}};")
+    touch = selection.get("touch")
+    lines.append(f"#define EG_BOARD_HAS_TOUCH {int(touch is not None)}")
+    if touch:
+        fields = ", ".join(f".{k}={int(v)}" for k,v in sorted(touch.items()) if k not in ("controller","device"))
+        lines.append(f'static const eg_board_touch_t board_touch = {{.device="{touch["device"]}", '
+                     f'.controller=EG_BOARD_TOUCH_{touch["controller"].upper()}, {fields}}};')
     if interfaces:
         lines.append("static const eg_board_interface_t board_interfaces[] = {")
         for entry in interfaces:

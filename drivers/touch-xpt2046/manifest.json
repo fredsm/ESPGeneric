@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "touch-xpt2046",
+  "kind": "driver",
+  "component": "eg_touch_spi",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "touch",
+    "spi"
+  ],
+  "conflicts": [
+    "touch-capacitive"
+  ],
+  "hardware": [],
+  "link_symbols": [
+    "eg_touch_spi_provider"
+  ],
+  "binding_kinds": [
+    "spi"
+  ]
+}

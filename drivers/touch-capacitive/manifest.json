@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "touch-capacitive",
+  "kind": "driver",
+  "component": "eg_touch_i2c",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "touch",
+    "i2c"
+  ],
+  "conflicts": [
+    "touch-xpt2046"
+  ],
+  "hardware": [],
+  "link_symbols": [
+    "eg_touch_i2c_provider"
+  ],
+  "binding_kinds": [
+    "i2c"
+  ]
+}

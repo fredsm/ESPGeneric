@@ -1,0 +1,110 @@
+{
+  "schema_version": 2,
+  "id": "touch-spi-fixture-esp32s3",
+  "name": "Synthetic touch CI only - do not flash",
+  "target": "esp32s3",
+  "routing_verified": true,
+  "native_radio": true,
+  "reserved_pins": [
+    19,
+    20,
+    43,
+    44
+  ],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f4r0",
+  "memory_variants": [
+    {
+      "id": "f4r0",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f8r0",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 0,
+      "psram_mode": "none"
+    },
+    {
+      "id": "f4r2-quad",
+      "flash_mb": 4,
+      "flash_mode": "dio",
+      "psram_mb": 2,
+      "psram_mode": "quad"
+    },
+    {
+      "id": "f8r8-octal",
+      "flash_mb": 8,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    },
+    {
+      "id": "f16r8-octal",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 8,
+      "psram_mode": "octal"
+    }
+  ],
+  "assignable_pins": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "identity": {
+    "manufacturer": "Test only",
+    "model": "xpt2046",
+    "revision": "1"
+  },
+  "routing_reference": "Synthetic compile fixture, not a physical board",
+  "input_only_pins": [],
+  "interfaces": [
+    {
+      "id": "touch-bus",
+      "kind": "spi",
+      "instance": 1,
+      "pins": {
+        "sclk": 1,
+        "mosi": 2,
+        "miso": 3
+      },
+      "rate": 1000000
+    }
+  ],
+  "devices": [
+    {
+      "id": "digitizer",
+      "kind": "spi",
+      "driver": "touch-xpt2046",
+      "interface": "touch-bus",
+      "cs": 4,
+      "clock_hz": 1000000,
+      "mode": 0,
+      "cs_active_high": false
+    }
+  ],
+  "touch": {
+    "controller": "xpt2046",
+    "device": "digitizer",
+    "width": 800,
+    "height": 480,
+    "x_min": 100,
+    "x_max": 3900,
+    "y_min": 200,
+    "y_max": 3800,
+    "swap_xy": true,
+    "invert_x": true,
+    "invert_y": false,
+    "pressure_min": 400
+  }
+}

@@ -153,6 +153,14 @@ def main():
         if scanout:
             require({"esp_lcd_panel_init", "esp_lcd_panel_del", "esp_cache_msync"} <= symbols,
                     "missing scanout lifecycle or cache writeback")
+        if "touch-capacitive" in expected:
+            require({"i2c_new_master_bus", "i2c_master_transmit_receive", "i2c_master_transmit"} <= symbols,
+                    "native capacitive touch transport missing")
+        if "touch-xpt2046" in expected:
+            require({"spi_bus_initialize", "spi_device_queue_trans", "spi_device_get_trans_result"} <= symbols,
+                    "native resistive touch transport missing")
+        require(("eg_touch_transform" in symbols) == bool(expected & {"touch-capacitive","touch-xpt2046"}),
+                "unexpected touch calibration linkage")
         if "lcd-spi" in expected:
             require({"spi_bus_initialize", "spi_bus_add_device", "spi_device_queue_trans",
                      "spi_device_get_trans_result"} <= symbols, "LCD native SPI transport missing")

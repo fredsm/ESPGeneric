@@ -28,12 +28,12 @@ int main(void)
 {
     lifecycle();
     const eg_tool_descriptor_t catalog[] = {
-        {"Info",0,1,EG_TOOL_SYSTEM},
-        {"Radio",EG_CAP_WIFI,2,EG_TOOL_CONNECTIVITY},
-        {"Bus",EG_CAP_SPI,3,EG_TOOL_GENERAL},
-        {"Files",EG_CAP_STORAGE,4,EG_TOOL_STORAGE},
-        {"Network",EG_CAP_CONNECTIVITY,5,EG_TOOL_CONNECTIVITY},
-        {"Display",EG_CAP_DISPLAY,6,EG_TOOL_GENERAL}
+        {.name="Info",.required=0,.id=1,.category=EG_TOOL_SYSTEM},
+        {.name="Radio",.required=EG_CAP_WIFI,.id=2,.category=EG_TOOL_CONNECTIVITY},
+        {.name="Bus",.required=EG_CAP_SPI,.id=3,.category=EG_TOOL_GENERAL},
+        {.name="Files",.required=EG_CAP_STORAGE,.id=4,.category=EG_TOOL_STORAGE},
+        {.name="Network",.required=EG_CAP_CONNECTIVITY,.id=5,.category=EG_TOOL_CONNECTIVITY},
+        {.name="Display",.required=EG_CAP_DISPLAY,.id=6,.category=EG_TOOL_GENERAL}
     };
     eg_tools_t m={0}, duplicate={0};
     assert(eg_capabilities_init(&caps,EG_CAP_SPI,0,EG_CAP_TOOLS|EG_CAP_CONNECTIVITY));

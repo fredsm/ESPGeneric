@@ -32,6 +32,22 @@ jobs:
         include:
           - target: esp32s3
             variant: f4r0
+            case: tool-services
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,power,storage,tool-runtime
+            expect: connectivity,power,storage,tool-runtime
+          - target: esp32p4
+            variant: f4r0
+            case: tool-services
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,power,storage,tool-runtime
+            expect: connectivity,power,storage,tool-runtime
+          - target: esp32s3
+            variant: f4r0
             case: tool-runtime
             mode: generic-configurable
             preset: minimal

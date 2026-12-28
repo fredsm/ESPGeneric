@@ -87,6 +87,9 @@ uint16_t eg_power_sleep_blockers(const eg_power_t *m, eg_power_sleep_mode_t mode
     const uint32_t coordinated=EG_CAP_POWER|EG_CAP_CONNECTIVITY|EG_CAP_NETWORK|
         EG_CAP_WIFI|EG_CAP_BLE|EG_CAP_ETHERNET_MAC|EG_CAP_STORAGE|
         EG_CAP_GPIO|EG_CAP_I2C|EG_CAP_SPI|EG_CAP_UART|EG_CAP_BATTERY
+#ifdef EG_POWER_TOOLS_COORDINATED
+        |EG_CAP_TOOLS
+#endif
 #ifdef EG_POWER_PRESENTATION_COORDINATED
         |EG_CAP_DISPLAY|EG_CAP_TOUCH
 #endif
@@ -96,8 +99,13 @@ uint16_t eg_power_sleep_blockers(const eg_power_t *m, eg_power_sleep_mode_t mode
         blocked|=EG_POWER_BLOCK_UNCOORDINATED;
     /* Battery readiness is a completed observation, not a live resource.
      * Its manager's guard separately checks in-flight/retained operations. */
+    const uint32_t inactive_ready=EG_CAP_POWER|EG_CAP_BATTERY
+#ifdef EG_POWER_TOOLS_COORDINATED
+        |EG_CAP_TOOLS
+#endif
+        ;
     if (!(m->capabilities->ready&EG_CAP_POWER) ||
-        (m->capabilities->ready & ~(EG_CAP_POWER|EG_CAP_BATTERY)))
+        (m->capabilities->ready & ~inactive_ready))
         blocked|=EG_POWER_BLOCK_READY;
     if (m->sleep_guard) blocked|=m->sleep_guard();
     return blocked;

@@ -26,6 +26,9 @@ typedef struct {
     eg_manager_callback_t init, start, stop;
     uint32_t dependencies;
     uint8_t id, flags;
+    /* Optional peers: order and retain on cleanup failure, but a failed
+     * peer does not block initialization of an otherwise independent manager. */
+    uint32_t optional_dependencies;
 } eg_manager_t;
 
 /* Caller-owned, zero allocation; descriptors must outlive the registry.

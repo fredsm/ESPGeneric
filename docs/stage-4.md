@@ -141,18 +141,76 @@ Pinned SDK references: [PM implementation](https://github.com/espressif/esp-idf/
 [P4 supported clock frequencies](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_hw_support/port/esp32p4/rtc_clk.c),
 [SDK lock implementation](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_pm/pm_locks.c).
 
+## 4G-4I: Explicit sleep, wake sources and resume
+
+The same `power` feature provides a synchronous owner-task-only sleep
+transaction. No boot, idle-loop, console, or tool path invokes it implicitly.
+SDK automatic light sleep remains disabled in every power profile. Boot only
+binds the existing resource registry and records the SDK boot wake cause;
+safe boot skips both the governor and binding.
+
+- 4G: `eg_power_sleep` validates mode, timer and policy before touching SDK
+  wake configuration. Light sleep requires Power Saving ON; explicitly
+  requested deep sleep may also be used from Normal. Performance, NO_SLEEP,
+  native lock mismatch, invalid time, unresolved cleanup, event dispatch,
+  unbound manager and any resource claim deny both. Until 4J-4L implements
+  peer coordination, **only a power-only composition with no other compiled
+  or ready capability** (including PSRAM) can enter explicit sleep. Nothing
+  is disconnected, flushed, evicted or shut down by the sleep service.
+  This deliberately denies mixed compositions even when peers appear idle.
+- 4H: every request includes a timer from 100 ms to 24 h (conservative
+  initial limits); optionally one board-declared, externally biased,
+  unused GPIO input with no configured internal pull and board active level.
+  Its ID must resolve to a GPIO input, the board routing must permit it,
+  the SDK must verify RTC wake capability, and the resource registry must
+  grant the pin. No raw arbitrary pin, no unverified generic-board GPIO,
+  no output or bus pin, and no global GPIO/wake reset. Both targets use
+  EXT1; the generic boards support timer-only until routing is verified.
+  A timer always provides fallback. The actual circuit, bias and polarity
+  require hardware validation; a declared input is not physical discovery.
+- 4I: use `esp_light_sleep_start` (returns to same owner task) and
+  `esp_deep_sleep_try_to_start` (success never returns; rejection returns an
+  error). On returning, remove only our timer and EXT1 source, release RTC
+  hold and restore the unused pin's digital mux, then release its claim.
+  The service exclusively owns these SDK wake settings; raw SDK sleep/wake
+  calls or concurrent external configuration are outside the contract.
+  Failed cleanup is retained and explicitly retryable; a pin with unresolved
+  trigger/mux/hold remains claimed and additional sleep/shutdown is blocked.
+  SDK owner callbacks must not reenter the transaction. Entry and cleanup
+  errors are separate; successful light sleep reports SDK primary wake reason,
+  single GPIO if identifiable, elapsed uptime and resumed=true, then resets
+  idle age. Multiple simultaneous sources are not represented as a complete
+  bitmap by the primary-cause API. Deep wake is a fresh boot, with captured
+  boot wake reason/GPIO in power status; no RTC-retained tool state, no
+  persistent setting change and no automatic deep sleep. Successful sleep
+  may interrupt physical debug/serial links; this is not a transparent
+  peripheral-resume guarantee.
+- Memory: one existing resource-registry reference and small transaction/
+  wake fields, <=48-byte total 32-bit manager context. No extra manager,
+  timer object, task, queue, heap allocation or wake-source table. Existing
+  SDK wake machinery and fixed-size resource claims are reused. Retain all
+  4D-4F size limits; add two board-specific power CI cases against measured
+  reference-minimal run 43 with 24 KiB image/bin and 8 KiB DIRAM allowances.
+  Host tests exercise both targets, timer and RTC GPIO paths, invalid
+  profiles/pins/modes, logical/native blockers, entry rejection, failure
+  unwinding and retained cleanup. Actual wake/reset and current must be
+  tested on physical S3/P4 boards before enabling idle sleep.
+
+Pinned SDK: [sleep public API](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_hw_support/include/esp_sleep.h),
+[wake configuration and sleep implementation](https://github.com/espressif/esp-idf/blob/v5.5.2/components/esp_hw_support/sleep_modes.c).
+
 ## Remaining implementation plan
 
 | Group | Scope |
 | --- | --- |
 | 4D-4F | Complete: explicit native ESP-IDF PM, target-specific DFS and native locks |
-| 4G-4I | Explicit guarded light/deep sleep, timer and verified GPIO wake sources, wake reason and resume contracts |
+| 4G-4I | Complete: explicit guarded light/deep sleep, bounded timer/verified RTC GPIO and resume results |
 | 4J-4L | Connection and resource coordination: native S3 Wi-Fi/BLE, Ethernet/P4 Hosted, storage/bus safety; no forced eviction |
 | 4M-4O | Optional board-declared battery/power-source monitoring, calibrated ADC/provider, unknown states and board-specific thresholds |
 | 4P-4R | Event-driven idle policy and Power Saving-enabled automatic light sleep only when eligible; no automatic deep sleep |
 | 4S-4U | Power diagnostics, inhibitors and wake reporting, explicit setting persistence/UI |
 | 4V-4X | Lifecycle, coexistence, measured budgets and physical qualification/closure |
 
-Automatic light sleep and battery monitoring remain outside 4D-4F. Physical validation must prove driver
+Automatic light sleep and battery monitoring remain outside 4G-4I. Physical validation must prove driver
 constraints, sleep/wake behavior, heap/stack use and measured current for each
 board/variant, not merely a successful firmware build.

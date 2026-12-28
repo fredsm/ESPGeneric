@@ -199,6 +199,24 @@ jobs:
             features: power
             expect: power
           - target: esp32s3
+            board: esp32-s3-devkitc-1-v1-1-n16r8
+            variant: f16r0
+            case: reference-power
+            mode: board-specific
+            preset: minimal
+            drivers: ''
+            features: power
+            expect: power
+          - target: esp32p4
+            board: esp32-p4-function-ev-board-v1-5-2
+            variant: f16r0
+            case: reference-power
+            mode: board-specific
+            preset: minimal
+            drivers: ''
+            features: power
+            expect: power
+          - target: esp32s3
             variant: f4r0
             case: power-wifi
             mode: generic-configurable

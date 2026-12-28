@@ -4,6 +4,7 @@
 #include "esp_err.h"
 #include "eg_capabilities.h"
 #include "eg_events.h"
+#include "eg_resources.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -20,12 +21,32 @@ enum {
  * configured Power Saving boolean. A snapshot is always authoritative. */
 enum { EG_POWER_EVENT_SETTING, EG_POWER_EVENT_REQUIREMENTS, EG_POWER_EVENT_STOP };
 
+/* Explicit sleep only. A bounded timer is mandatory even with GPIO wake. */
+#define EG_POWER_SLEEP_MIN_US UINT64_C(100000)
+#define EG_POWER_SLEEP_MAX_US UINT64_C(86400000000)
+#define EG_POWER_WAKE_NO_GPIO UINT8_MAX
+typedef enum { EG_POWER_LIGHT_SLEEP, EG_POWER_DEEP_SLEEP } eg_power_sleep_mode_t;
+typedef enum { EG_POWER_WAKE_NONE, EG_POWER_WAKE_TIMER, EG_POWER_WAKE_GPIO, EG_POWER_WAKE_OTHER } eg_power_wake_t;
+typedef struct {
+    uint64_t timer_us;
+    const char *wake_input; /* NULL or verified, unused board GPIO input ID; externally biased */
+    eg_power_sleep_mode_t mode;
+} eg_power_sleep_request_t;
+typedef struct {
+    uint64_t elapsed_us; /* measured uptime change for successful light sleep */
+    esp_err_t entry_error, cleanup_error;
+    uint8_t wake_reason, wake_gpio;
+    bool resumed;
+} eg_power_sleep_result_t;
+
 typedef struct {
     uint64_t last_activity_us, idle_us;
     uint16_t performance_owners, no_sleep_owners;
     uint16_t min_freq_mhz, max_freq_mhz; /* configured bounds, not instantaneous speed */
     uint8_t profile, native_locks;
     bool native_ready;
+    uint8_t boot_wake_reason, boot_wake_gpio;
+    bool sleep_bound, sleep_cleanup_pending;
     bool power_saving, running, clock_valid, policy_allows_light_sleep;
 } eg_power_status_t;
 
@@ -35,8 +56,10 @@ typedef struct {
     eg_event_bus_t *events;
     uint16_t performance_owners, no_sleep_owners;
     struct esp_pm_lock *cpu_lock, *sleep_lock;
-    uint8_t native_locks;
-    bool initialized, running, power_saving, native_configured;
+    eg_resources_t *sleep_resources;
+    uint8_t native_locks, sleep_owner, sleep_pin, sleep_pending;
+    uint8_t boot_wake_reason, boot_wake_gpio;
+    bool initialized, running, power_saving, native_configured, sleep_busy;
 } eg_power_t;
 
 /* Zero-initialize once. All APIs are owner-task only; no ISR/SDK callback
@@ -59,6 +82,23 @@ esp_err_t eg_power_activity(eg_power_t *manager);
  * a local policy gate: hardware, other managers and wake sources are NOT
  * checked here, and this must never be used alone to enter sleep. */
 esp_err_t eg_power_status(const eg_power_t *manager, eg_power_status_t *out);
+/* Bind the authoritative, boot-local resource registry once, before any sleep.
+ * Capture the boot wake cause before any explicit light sleep changes it.
+ * Safe boot never binds. Owner ID is reserved for this manager. */
+esp_err_t eg_power_sleep_bind(eg_power_t *manager, eg_resources_t *resources, unsigned owner);
+/* Explicit owner-task operation: light requires Power Saving ON, deep requires
+ * deliberate invocation and never returns on success. Both refuse any holds,
+ * uncoordinated compositions, claimed resources or invalid clock. This service
+ * exclusively owns timer/EXT1 wake configuration; never mix raw SDK sleep
+ * calls. The GPIO must be externally biased and unused by any other code.
+ * Return entry error first, otherwise cleanup error; result records both.
+ * Successful light sleep returns to the same task; successful deep sleep boots
+ * anew. No implicit flush, disconnect, shutdown, or automatic sleep. */
+esp_err_t eg_power_sleep(eg_power_t *manager, const eg_power_sleep_request_t *request,
+                         eg_power_sleep_result_t *result);
+/* Retry retained wake configuration/pin cleanup after an unexpected failure.
+ * Further sleep and shutdown are denied while cleanup remains pending. */
+esp_err_t eg_power_sleep_cleanup(eg_power_t *manager);
 /* Refuse shutdown with outstanding holds; never silently revoke them.
  * Successful shutdown is terminal for this boot-local context. */
 esp_err_t eg_power_shutdown(eg_power_t *manager);

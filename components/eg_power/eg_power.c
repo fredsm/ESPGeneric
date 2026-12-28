@@ -20,7 +20,7 @@
 _Static_assert(EG_MAX_MHZ >= EG_MIN_MHZ, "invalid CPU frequency envelope");
 
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_power_t) <= 40, "power policy context must remain compact");
+_Static_assert(sizeof(eg_power_t) <= 48, "power policy context must remain compact");
 #endif
 
 /* SDK locks are refcounted; the manager takes each lock at most once.
@@ -80,7 +80,7 @@ static bool native_ready(const eg_power_t *m)
 static bool mutable(const eg_power_t *m)
 {
     return m && m->initialized && m->running && m->native_configured &&
-        m->cpu_lock && m->sleep_lock && !(m->events && m->events->dispatching);
+        m->cpu_lock && m->sleep_lock && !m->sleep_busy && !(m->events && m->events->dispatching);
 }
 
 static uint8_t profile(const eg_power_t *m)
@@ -199,10 +199,13 @@ esp_err_t eg_power_status(const eg_power_t *m, eg_power_status_t *out)
         .performance_owners=m->performance_owners,.no_sleep_owners=m->no_sleep_owners,
         .profile=effective,.power_saving=m->power_saving,.running=m->running,
         .native_ready=ready,.native_locks=m->native_locks,
+        .sleep_bound=m->sleep_resources!=NULL,.sleep_cleanup_pending=m->sleep_pending!=0,
+        .boot_wake_reason=m->boot_wake_reason,
+        .boot_wake_gpio=m->sleep_resources ? m->boot_wake_gpio : EG_POWER_WAKE_NO_GPIO,
         .min_freq_mhz=m->native_configured ? EG_MIN_MHZ : 0,
         .max_freq_mhz=m->native_configured ? EG_MAX_MHZ : 0,
         .clock_valid=clock_valid,.policy_allows_light_sleep=
-            m->running && ready && clock_valid && effective==EG_POWER_SAVING && !m->no_sleep_owners};
+            m->running && ready && clock_valid && !m->sleep_pending && !m->sleep_busy && effective==EG_POWER_SAVING && !m->no_sleep_owners};
     return ESP_OK;
 }
 
@@ -211,7 +214,7 @@ esp_err_t eg_power_shutdown(eg_power_t *m)
     if (!m || !m->initialized || (m->events && m->events->dispatching))
         return ESP_ERR_INVALID_STATE;
     if (!m->running) return delete_locks(m);
-    if (m->performance_owners || m->no_sleep_owners) return ESP_ERR_INVALID_STATE;
+    if (m->performance_owners || m->no_sleep_owners || m->sleep_pending || m->sleep_busy) return ESP_ERR_INVALID_STATE;
     esp_err_t err=sync_locks(m,0);
     if (err!=ESP_OK) return err;
     if (m->native_configured) {

@@ -316,8 +316,11 @@ static int32_t network_stop(void)
 #ifdef EG_BUILD_HAS_POWER
 static int32_t power_init(void)
 {
-    /* Metadata/policy only. No clock scaling or sleep in Stage 4A-4C. */
-    return eg_power_init(&power,&capabilities,&events);
+    esp_err_t err=eg_power_init(&power,&capabilities,&events);
+    if (err!=ESP_OK) return err;
+    err=eg_power_sleep_bind(&power,&resources,M_POWER);
+    if (err!=ESP_OK) (void)eg_power_shutdown(&power);
+    return err;
 }
 static int32_t power_stop(void)
 {

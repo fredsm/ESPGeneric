@@ -1070,6 +1070,46 @@
       "board": "esp32-p4-function-ev-board-v1-5-2",
       "reference_commit": "fd68a2b224902b2deaeab058dea3d3abcd931113",
       "reference_run": 52193422652
+    },
+    "esp32s3/reference-power": {
+      "board": "esp32-s3-devkitc-1-v1-1-n16r8",
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "power"
+      ],
+      "baseline": {
+        "bin": 169328,
+        "diram": 48879,
+        "image": 169219
+      },
+      "limit": {
+        "bin": 193904,
+        "diram": 57071,
+        "image": 193795
+      },
+      "reference_commit": "32ab938ed863adfd58b0a81cb0a03c62a08e5309",
+      "reference_run": 52196254740
+    },
+    "esp32p4/reference-power": {
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "power"
+      ],
+      "baseline": {
+        "bin": 177472,
+        "diram": 66568,
+        "image": 177150
+      },
+      "limit": {
+        "bin": 202048,
+        "diram": 74760,
+        "image": 201726
+      },
+      "reference_commit": "32ab938ed863adfd58b0a81cb0a03c62a08e5309",
+      "reference_run": 52196254740
     }
   },
   "stage2_storage_reference": {

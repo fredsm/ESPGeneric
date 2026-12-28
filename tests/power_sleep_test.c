@@ -1,0 +1,129 @@
+#include <assert.h>
+#include <string.h>
+#include "eg_power.h"
+#include "eg_board.h"
+#include "esp_sleep.h"
+
+static uint64_t now=1000, timer, ext1, wake_mask;
+static unsigned light_calls, deep_calls, pin_restores, hold_releases;
+static unsigned faults;
+enum { FAIL_TIMER=1, FAIL_EXT1=2, FAIL_ENTRY=4, FAIL_TIMER_CLEANUP=8,
+       FAIL_EXT1_CLEANUP=16, FAIL_HOLD=32, FAIL_MUX=64 };
+static esp_sleep_wakeup_cause_t cause;
+static esp_sleep_ext1_wakeup_mode_t trigger;
+static eg_power_t *in_sleep;
+static eg_board_device_t device={.id="input",.kind=EG_BOARD_GPIO,
+    .config.gpio={.pin=4,.pull=EG_BOARD_PULL_NONE,.active_low=true}};
+static bool assignable=true, rtc_valid=true;
+uint64_t eg_system_uptime_us(void){return now;}
+const eg_board_device_t *eg_board_find_device(const char *id)
+{return id&&!strcmp(id,"input") ? &device : NULL;}
+bool eg_board_gpio_assignable(unsigned pin){return assignable&&pin==device.config.gpio.pin;}
+bool esp_sleep_is_valid_wakeup_gpio(gpio_num_t pin){return rtc_valid&&(unsigned)pin==device.config.gpio.pin;}
+esp_err_t esp_sleep_enable_timer_wakeup(uint64_t time)
+{assert(!timer);if(faults&FAIL_TIMER)return ESP_FAIL;timer=time;return ESP_OK;}
+esp_err_t esp_sleep_disable_wakeup_source(esp_sleep_source_t source)
+{assert(source==ESP_SLEEP_WAKEUP_TIMER&&timer);if(faults&FAIL_TIMER_CLEANUP)return ESP_FAIL;timer=0;return ESP_OK;}
+esp_err_t esp_sleep_enable_ext1_wakeup_io(uint64_t mask,esp_sleep_ext1_wakeup_mode_t mode)
+{assert(!ext1&&timer&&mask==(UINT64_C(1)<<device.config.gpio.pin));if(faults&FAIL_EXT1)return ESP_FAIL;ext1=mask;trigger=mode;return ESP_OK;}
+esp_err_t esp_sleep_disable_ext1_wakeup_io(uint64_t mask)
+{assert(ext1==mask);if(faults&FAIL_EXT1_CLEANUP)return ESP_FAIL;ext1=0;return ESP_OK;}
+esp_err_t rtc_gpio_hold_dis(gpio_num_t pin)
+{assert((unsigned)pin==device.config.gpio.pin);if(faults&FAIL_HOLD)return ESP_FAIL;++hold_releases;return ESP_OK;}
+esp_err_t rtc_gpio_deinit(gpio_num_t pin)
+{assert((unsigned)pin==device.config.gpio.pin);if(faults&FAIL_MUX)return ESP_FAIL;++pin_restores;return ESP_OK;}
+esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause(void){return cause;}
+uint64_t esp_sleep_get_ext1_wakeup_status(void){return wake_mask;}
+esp_err_t esp_light_sleep_start(void)
+{
+    ++light_calls;assert(timer&&in_sleep);
+    /* No reentrant caller can mutate policy or clean up a live transaction. */
+    assert(eg_power_set_saving(in_sleep,false)==ESP_ERR_INVALID_STATE);
+    assert(eg_power_sleep_cleanup(in_sleep)==ESP_ERR_INVALID_STATE);
+    assert(eg_power_shutdown(in_sleep)==ESP_ERR_INVALID_STATE);
+    if(faults&FAIL_ENTRY)return ESP_FAIL;
+    now+=timer;
+    return ESP_OK;
+}
+esp_err_t esp_deep_sleep_try_to_start(void)
+{++deep_calls;assert(timer);return ESP_FAIL;} /* successful deep sleep never returns */
+
+static eg_power_status_t status(eg_power_t *m)
+{eg_power_status_t s;assert(!eg_power_status(m,&s));return s;}
+
+int main(void)
+{
+    eg_power_t p={0};eg_capabilities_t caps;eg_event_bus_t ev;eg_resources_t r;
+    eg_resource_policy_t policy={.gpio=UINT64_C(1)<<4};
+    eg_resources_init(&r,&policy);eg_events_init(&ev);
+    assert(eg_capabilities_init(&caps,0,0,EG_CAP_POWER));
+    eg_power_sleep_request_t q={.timer_us=EG_POWER_SLEEP_MIN_US};
+    eg_power_sleep_result_t out;
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    assert(eg_power_sleep_bind(&p,&r,1)==ESP_ERR_INVALID_STATE);
+    assert(!eg_power_init(&p,&caps,&ev));in_sleep=&p;
+    cause=ESP_SLEEP_WAKEUP_EXT1;wake_mask=UINT64_C(1)<<4;
+    assert(eg_power_sleep_bind(&p,&r,16)==ESP_ERR_INVALID_ARG);
+    assert(!eg_power_sleep_bind(&p,&r,1));
+    assert(eg_power_sleep_bind(&p,&r,1)==ESP_ERR_INVALID_STATE);
+    assert(status(&p).sleep_bound&&status(&p).boot_wake_reason==EG_POWER_WAKE_GPIO&&status(&p).boot_wake_gpio==4);
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE); /* Normal */
+    assert(!eg_power_set_saving(&p,true));
+    q.timer_us=0;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_ARG);
+    q.timer_us=EG_POWER_SLEEP_MAX_US+1;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_ARG);
+    q.timer_us=EG_POWER_SLEEP_MIN_US;q.mode=(eg_power_sleep_mode_t)99;
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_ARG);q.mode=EG_POWER_LIGHT_SLEEP;
+    assert(eg_power_sleep(&p,&q,NULL)==ESP_ERR_INVALID_ARG);
+    ev.dispatching=true;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);ev.dispatching=false;
+    assert(!eg_power_request(&p,0,EG_POWER_REQUIRE_PERFORMANCE));
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    assert(!eg_power_release(&p,0,EG_POWER_REQUIRE_ALL));
+    assert(!eg_power_request(&p,0,EG_POWER_REQUIRE_NO_SLEEP));
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    assert(!eg_power_release(&p,0,EG_POWER_REQUIRE_ALL));
+    caps.compiled|=EG_CAP_STORAGE;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    caps.compiled=EG_CAP_POWER;
+    const eg_resource_key_t pin={EG_RESOURCE_GPIO,4};
+    assert(eg_resources_claim(&r,2,&pin,1));
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    assert(eg_resources_release(&r,2,&pin,1));
+    now=999;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);now=2000;
+    assert(!light_calls&&!deep_calls&&!timer&&!ext1&&!r.count);
+    cause=ESP_SLEEP_WAKEUP_TIMER;
+    assert(!eg_power_sleep(&p,&q,&out)&&out.resumed&&out.elapsed_us==q.timer_us);
+    assert(out.wake_reason==EG_POWER_WAKE_TIMER&&out.wake_gpio==EG_POWER_WAKE_NO_GPIO);
+    assert(status(&p).boot_wake_reason==EG_POWER_WAKE_GPIO&&!status(&p).idle_us);
+    assert(!timer&&!ext1&&light_calls==1);
+    q.wake_input="unknown";assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_NOT_SUPPORTED);
+    q.wake_input="input";
+    device.config.gpio.output=true;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_NOT_SUPPORTED);
+    device.config.gpio.output=false;device.config.gpio.pull=EG_BOARD_PULL_UP;
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_NOT_SUPPORTED);device.config.gpio.pull=EG_BOARD_PULL_NONE;
+    assignable=false;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_NOT_SUPPORTED);assignable=true;
+    rtc_valid=false;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_NOT_SUPPORTED);rtc_valid=true;
+    r.policy.gpio=0;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);r.policy=policy;
+    assert(light_calls==1&&!timer&&!ext1&&!r.count);
+    cause=ESP_SLEEP_WAKEUP_EXT1;
+    assert(!eg_power_sleep(&p,&q,&out)&&out.wake_reason==EG_POWER_WAKE_GPIO&&out.wake_gpio==4);
+    assert(trigger==ESP_EXT1_WAKEUP_ANY_LOW&&!r.count&&!timer&&!ext1&&pin_restores==1&&hold_releases==1);
+    device.config.gpio.active_low=false;wake_mask=3;
+    assert(!eg_power_sleep(&p,&q,&out)&&out.wake_gpio==EG_POWER_WAKE_NO_GPIO&&trigger==ESP_EXT1_WAKEUP_ANY_HIGH);
+    faults=FAIL_TIMER;assert(eg_power_sleep(&p,&q,&out)==ESP_FAIL&&!r.count&&!timer&&!ext1);
+    faults=FAIL_EXT1;assert(eg_power_sleep(&p,&q,&out)==ESP_FAIL&&!r.count&&!timer&&!ext1);
+    faults=FAIL_ENTRY;assert(eg_power_sleep(&p,&q,&out)==ESP_FAIL&&!out.resumed&&!r.count&&!timer&&!ext1);
+    faults=FAIL_EXT1_CLEANUP|FAIL_MUX|FAIL_TIMER_CLEANUP;
+    assert(eg_power_sleep(&p,&q,&out)==ESP_FAIL&&out.resumed&&!out.entry_error&&out.cleanup_error);
+    assert(status(&p).sleep_cleanup_pending&&!status(&p).policy_allows_light_sleep&&r.count==1);
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    assert(eg_power_shutdown(&p)==ESP_ERR_INVALID_STATE);
+    assert(eg_resources_owner(&r,pin)==1);
+    faults=FAIL_HOLD;assert(eg_power_sleep_cleanup(&p)==ESP_FAIL&&!timer&&!ext1&&r.count==1);
+    faults=0;assert(!eg_power_sleep_cleanup(&p)&&!r.count&&!status(&p).sleep_cleanup_pending);
+    assert(!eg_power_sleep_cleanup(&p));
+    q.mode=EG_POWER_DEEP_SLEEP;
+    assert(!eg_power_set_saving(&p,false)); /* deliberate deep sleep also permitted in Normal */
+    assert(eg_power_sleep(&p,&q,&out)==ESP_FAIL&&!out.resumed&&deep_calls==1&&!timer&&!ext1&&!r.count);
+    assert(!eg_power_shutdown(&p)&&!caps.ready);
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    return 0;
+}

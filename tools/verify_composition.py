@@ -123,8 +123,11 @@ def main():
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
         if "power" in expected:
             require({"esp_pm_configure", "esp_pm_lock_create", "esp_pm_lock_acquire",
-                     "esp_pm_lock_release", "esp_pm_lock_delete"} <= symbols,
-                    "native power governor or locks missing")
+                     "esp_pm_lock_release", "esp_pm_lock_delete", "esp_light_sleep_start",
+                     "esp_deep_sleep_try_to_start", "esp_sleep_enable_timer_wakeup",
+                     "esp_sleep_enable_ext1_wakeup_io", "esp_sleep_disable_ext1_wakeup_io",
+                     "rtc_gpio_hold_dis", "rtc_gpio_deinit"} <= symbols,
+                    "native power governor, locks or explicit sleep backend missing")
         require({"eg_system_init", "eg_lifecycle_boot", "eg_events_dispatch",
                  "eg_resources_init", "eg_memory_snapshot", "eg_capabilities_init",
                  "eg_config_load"} <= symbols,

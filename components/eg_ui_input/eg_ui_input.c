@@ -240,7 +240,7 @@ esp_err_t eg_ui_input_pump(eg_ui_input_t *r,uint8_t budget,uint8_t *processed)
         if (r->stale) { --r->stale;continue; }
         err=route(r,&s,&event);
         if (!eg_input_writable(r->input) || !visible(r,&s)) { deactivate(r);if (!err) err=ESP_ERR_INVALID_STATE;break; }
-        if (s.revision!=r->revision) sync(r,&s);
+        if (s.revision!=r->revision) { sync(r,&s);r->stale=r->input->count; }
         if (err) break;
     }
     r->busy=false;

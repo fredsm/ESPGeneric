@@ -32,6 +32,40 @@ jobs:
         include:
           - target: esp32s3
             variant: f4r0
+            case: stage6-headless-complete
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,power,storage,reference-tools,tool-console
+            expect: addon-manager,connectivity,power,reference-tools,serial-console,storage,tool-console,tool-runtime
+          - target: esp32s3
+            board: presentation-full-fixture-esp32s3
+            variant: f8r8-octal
+            case: stage6-ui-complete
+            mode: generic-configurable
+            preset: minimal
+            drivers: backlight-pwm,lcd-rgb,touch-capacitive
+            features: reference-tools,ui-render,ui-input,input-gestures
+            expect: addon-manager,backlight-pwm,display,display-scanout,i2c,input,input-gestures,lcd-rgb,power,presentation-power,reference-tools,render-basic,tool-runtime,touch,touch-capacitive,ui-input,ui-manager,ui-render
+          - target: esp32p4
+            variant: f4r0
+            case: stage6-headless-complete
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,power,storage,reference-tools,tool-console
+            expect: addon-manager,connectivity,power,reference-tools,serial-console,storage,tool-console,tool-runtime
+          - target: esp32p4
+            board: presentation-full-fixture-esp32p4
+            variant: f16r16-hex
+            case: stage6-ui-complete
+            mode: generic-configurable
+            preset: minimal
+            drivers: backlight-pwm,lcd-dsi,touch-capacitive
+            features: reference-tools,ui-render,ui-input,input-gestures
+            expect: addon-manager,backlight-pwm,display,display-scanout,i2c,input,input-gestures,lcd-dsi,power,presentation-power,reference-tools,render-basic,tool-runtime,touch,touch-capacitive,ui-input,ui-manager,ui-render
+          - target: esp32s3
+            variant: f4r0
             case: reference-tools
             mode: generic-configurable
             preset: minimal
@@ -1105,7 +1139,7 @@ jobs:
               elif [[ "$CASE" == "input-gpio-fixture" || "$CASE" == "input-combined-fixture" || "$CASE" == "ui-input-fixture" ]]; then
                 mkdir -p boards/ci-input-fixture
                 cp "tests/fixtures/$CASE-$TARGET.json" boards/ci-input-fixture/board.json
-              elif [[ "$CASE" == "ui-render-scanout" ]]; then
+              elif [[ "$CASE" == "ui-render-scanout" || "$CASE" == "stage6-ui-complete" ]]; then
                 mkdir -p boards/ci-presentation-fixture
                 cp "tests/fixtures/presentation-full-fixture-$TARGET.json" boards/ci-presentation-fixture/board.json
               elif [[ "$CASE" == "presentation-pwm-fixture" || "$CASE" == "presentation-full-fixture" ]]; then
@@ -1209,7 +1243,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
+        if: matrix.case != 'stage6-ui-complete' && matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

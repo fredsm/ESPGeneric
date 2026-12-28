@@ -341,12 +341,46 @@ measurements and any gate calibration must be tracked from CI, not estimated.
   console overflow/trailing input, scalar results, cooperative wait,
   action eligibility and policy redraw.
 
-## Planned groups
+## 6V-6X � Validation and closure
+
+- Revoked mandatory readiness or admission policy makes a waiting run immediately
+  due for error cleanup, even without a scheduled deadline. Other runs remain
+  independent; cleanup faults retain quarantine. Background storage must be
+  logically zeroed before binding.
+- View transitions discard already queued input belonging to the old view
+  across pump budgets. UI-session teardown releases controls it actually
+  started, including providers that became inactive on a sample failure.
+  It cancels only its own still-running reference invocation. Gesture fault
+  cancellation drains pending queue pressure before teardown.
+- Narrow displays preserve the scalar result digits when the completion prefix
+  cannot fit. Disabled action labels follow the same policy as admission.
+- All 26 existing Stage 6 native configurations retain their original budgets
+  and gain a measured regression fence: at most 4096 additional image/bin bytes
+  and 512 static DIRAM bytes versus CI run 52359818365 (commit
+  d11bbb751767f1547f6d15604adde5e399d7eb1f), or the previous limit if tighter.
+  The four new integration builds combine reference tools and headless serial
+  with shared services (f4r0, no PSRAM), or reference tools and touch UI with
+  native scanout/presentation power (S3 RGB, P4 DSI). Their initial ceilings
+  are derived from the closest measured service/scanout compositions, allowing
+  40 KiB flash and 6 KiB static DIRAM or 8 KiB flash and 1 KiB DIRAM respectively.
+  These are static linked measurements, not runtime free-heap measurements.
+- No additional task, periodic background work, framework heap allocation or
+  full UI framebuffer is introduced. Existing bounded context assertions,
+  owner slots, queue sizes and packet scratch remain in force. Native RGB/DSI
+  scanout retains its existing PSRAM policy. Headless builds do not select UI
+  or display drivers. Serial retains explicit precedence when selected.
+- Scope ends at static compiled add-ons and explicit invocation. Remote
+  invocation, automation, dynamic loading and typed UI input remain future
+  work. Physical board tests (including real panel timing, wake behavior and
+  runtime heap high-water marks) are separate from native compilation and
+  host regression tests.
+
+## Completed groups
 
 | Group | Scope |
 | --- | --- |
 | 6A–6C | Tool Manager, immutable catalog, availability |
-| 6D–6F | Implemented: tool execution, cooperative lifecycle, scoped service leases and power coordination |
+| 6D–6F | Tool execution, cooperative lifecycle, scoped service leases and power coordination |
 | 6G–6I | Typed invocation, headless console and result reporting |
 | 6J–6L | Optional UI Manager, navigation and layout |
 | 6M–6O | Unified input, physical controls and gestures |

@@ -58,3 +58,5 @@ Stage 6J-6L: select `ui-manager` explicitly for logical UI navigation and layout
 Stage 6M-6O: select `ui-input` to route the existing input queue to the UI Manager. Button, encoder and gesture providers remain independent opt-ins; no display or input hardware starts automatically. Headless tool/input builds do not select the UI router. See [Stage 6](stage-6.md).
 
 Stage 6P-6R: select `ui-render` for bounded responsive rendering. Add `ui-input` and board-verified input/display providers for an interactive session. Existing serial/safe boot and headless compositions retain their behavior. See [Stage 6](stage-6.md).
+
+Stage 6S-6U: select `addon-manager` for stable bundle enablement and persisted grid preferences, or `reference-tools` for three explicitly invocable tools. Combine with `tool-console` for local settings commands or `ui-render,ui-input` and board-verified providers for explicit Run controls. No hardware, serial, display or PSRAM is required by the reference catalog. See [Stage 6](stage-6.md).

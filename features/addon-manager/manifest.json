@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "addon-manager",
+  "kind": "feature",
+  "component": "eg_addons",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "tool-runtime"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_addons_init",
+    "eg_addons_count",
+    "eg_addons_at",
+    "eg_addons_enabled",
+    "eg_addons_tool_enabled",
+    "eg_addons_set_enabled"
+  ]
+}

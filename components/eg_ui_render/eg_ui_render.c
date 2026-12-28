@@ -17,6 +17,35 @@ void eg_ui_render_invalidate(eg_ui_render_t *r)
 {
     if(r){r->valid=false;r->dirty=0;r->region=FULL;r->x=r->y=0;}
 }
+void eg_ui_render_actions(eg_ui_render_t *r,bool enabled)
+{
+    if(r && r->actions!=enabled){r->actions=enabled;eg_ui_render_invalidate(r);}
+}
+static bool action_layout(const eg_ui_render_t *r,const eg_ui_status_t *s)
+{return r->actions && s->current && s->grid.width>=18 && s->grid.height>=24;}
+static bool eligible(const eg_ui_render_t *r,const eg_ui_status_t *s)
+{
+    if(!action_layout(r,s) || !s->display_active)return false;
+    const eg_tool_descriptor_t *d=eg_tools_find(r->ui->tools,s->current);
+    if(!d || !d->ops || d->ops->argument_types[0] ||
+        eg_tools_availability(r->ui->tools,s->current)!=EG_TOOL_READY)return false;
+    for(unsigned i=0;i<2;i++){
+        eg_tool_status_t status;
+        if(eg_tools_status(r->ui->tools,i!=0,&status) && (!i || status.id==s->current) &&
+            (status.state==EG_TOOL_STARTING || status.state==EG_TOOL_RUNNING ||
+             status.state==EG_TOOL_STOPPING || status.state==EG_TOOL_CLEANUP_FAILED))return false;
+    }
+    return true;
+}
+bool eg_ui_render_run_control(const eg_ui_render_t *r,eg_display_region_t *out)
+{
+    eg_ui_status_t s;
+    if(!out || !r || !r->valid || r->dirty || !r->action_ready ||
+       eg_ui_status(r->ui,&s) || r->revision!=s.revision || !eligible(r,&s))return false;
+    uint16_t y=(uint16_t)((uint32_t)s.grid.height*2u/3u);
+    *out=(eg_display_region_t){0,y,s.grid.width,(uint16_t)(s.grid.height-y)};
+    return true;
+}
 static void mark(eg_ui_render_t *r,uint8_t region)
 {
     r->dirty|=BIT(region);
@@ -38,6 +67,7 @@ static const char *run_label(const eg_tool_descriptor_t *d,eg_tool_availability_
         case EG_TOOL_CLEANUP_FAILED:return "CLEANUP FAILED";
         default:break;
     }
+    if(a==EG_TOOL_DISABLED)return "DISABLED";
     if(!d || !d->ops)return "INFORMATION";
     return a==EG_TOOL_READY?"READY":"UNAVAILABLE";
 }
@@ -66,13 +96,18 @@ static esp_err_t packet(eg_ui_render_t *r,const eg_ui_status_t *s,
     bool selected=false,muted=false,tile=false;
     if(s->current){
         const eg_tool_descriptor_t *d=eg_tools_find(r->ui->tools,s->current);
-        uint16_t cut=box.height/2u;
+        bool actions=action_layout(r,s);
+        uint16_t cut=box.height/(actions?3u:2u);
+        uint16_t end=actions?(uint16_t)((uint32_t)box.height*2u/3u):box.height;
         if(r->region==1 && cut){box.height=cut;label=d?d->name:"";}
         else if(r->region==2){
-            box.y=cut;box.height-=cut;
+            box.y=cut;box.height=(uint16_t)(end-cut);
             label=run_label(d,eg_tools_availability(r->ui->tools,s->current),run);
             if(run->state==EG_TOOL_COMPLETED && run->result.type>=EG_TOOL_VALUE_BOOL &&
                run->result.type<=EG_TOOL_VALUE_U32){result_label(result,&run->result);label=result;}
+        }else if(r->region==3 && actions){
+            box.y=end;box.height-=end;tile=true;selected=r->action_ready;
+            label=selected?"RUN":d && d->ops && d->ops->argument_types[0]?"ARGS REQUIRED":"UNAVAILABLE";
         }
     } else if(r->region){
         const eg_tool_descriptor_t *d=eg_ui_item(r->ui,r->region-1u);
@@ -110,30 +145,34 @@ esp_err_t eg_ui_render_step(eg_ui_render_t *r,uint8_t focus,uint8_t budget,
     eg_tool_status_t run={0};
     (void)eg_ui_current_run(r->ui,&run);
     uint32_t ready=r->ui->tools->capabilities->ready;
+    const uint32_t *policy_revision=r->ui->tools->binding->policy_revision;
+    uint32_t policy=policy_revision?*policy_revision:0;
+    bool action=eligible(r,&s);
     unsigned cells=(unsigned)s.grid.columns*s.grid.rows;
     if(s.current || focus>=cells || !eg_ui_item(r->ui,focus))focus=EG_UI_RENDER_NO_FOCUS;
     if(!r->valid || r->revision!=s.revision){
         eg_ui_render_invalidate(r);
-        if(s.current)r->dirty=BIT(2)|(s.grid.height>=2?BIT(1):0);
+        if(s.current)r->dirty=BIT(2)|(s.grid.height>=2?BIT(1):0)|(action_layout(r,&s)?BIT(3):0);
         else{
             r->dirty=BIT(0);
             for(unsigned i=0;i<cells;i++)if(eg_ui_item(r->ui,(uint8_t)i))r->dirty|=BIT(i+1);
         }
     }else if(s.current){
-        if(r->ready!=ready || r->token!=run.token || r->state!=run.state ||
+        if(r->ready!=ready || r->policy!=policy || r->token!=run.token || r->state!=run.state ||
            r->result!=run.result.value || r->result_type!=run.result.type ||
            r->error!=run.error || r->cleanup!=run.cleanup_error)mark(r,2);
+        if(action_layout(r,&s) && r->action_ready!=action)mark(r,3);
     }else{
-        if(r->ready!=ready)for(unsigned i=0;i<cells;i++){
+        if(r->ready!=ready || r->policy!=policy)for(unsigned i=0;i<cells;i++){
             const eg_tool_descriptor_t *d=eg_ui_item(r->ui,(uint8_t)i);
-            if(d && (d->required&(r->ready^ready)))mark(r,(uint8_t)(i+1));
+            if(d && (r->policy!=policy || (d->required&(r->ready^ready))))mark(r,(uint8_t)(i+1));
         }
         if(r->focus!=focus){
             if(r->focus<cells)mark(r,r->focus+1u);
             if(focus<cells)mark(r,focus+1u);
         }
     }
-    r->revision=s.revision;r->ready=ready;r->focus=focus;r->valid=true;
+    r->revision=s.revision;r->ready=ready;r->focus=focus;r->valid=true;r->policy=policy;r->action_ready=action;
     r->token=run.token;r->state=run.state;r->result=run.result.value;
     r->result_type=run.result.type;r->error=run.error;r->cleanup=run.cleanup_error;
     if(budget>EG_UI_RENDER_PACKET_LIMIT)budget=EG_UI_RENDER_PACKET_LIMIT;

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "reference-tools",
+  "kind": "feature",
+  "component": "eg_reference_tools",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "addon-manager"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_reference_tools",
+    "eg_reference_addons"
+  ]
+}

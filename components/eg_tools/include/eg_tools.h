@@ -70,7 +70,7 @@ typedef struct {
 typedef enum {
     EG_TOOL_UNAVAILABLE, EG_TOOL_NOT_COMPILED, EG_TOOL_UNSUPPORTED,
     EG_TOOL_NOT_CONFIGURED, EG_TOOL_MISSING_PROVIDER, EG_TOOL_INACTIVE,
-    EG_TOOL_READY
+    EG_TOOL_READY, EG_TOOL_DISABLED
 } eg_tool_availability_t;
 
 typedef enum {
@@ -109,6 +109,10 @@ typedef struct {
     const eg_event_bus_t *events;
     eg_tool_slot_t *background;
     uint8_t foreground_owner, background_owner; /* NONE if no background */
+    /* Optional pure admission/availability policy. No tool callbacks or writes.
+     * Revision points to an owner-task policy value used only for UI redraw. */
+    bool (*enabled)(void *context,uint16_t id);
+    const uint32_t *policy_revision;
 } eg_tool_binding_t;
 
 typedef struct {

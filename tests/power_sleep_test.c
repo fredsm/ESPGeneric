@@ -7,6 +7,7 @@
 static uint64_t now=1000, timer, ext1, wake_mask;
 static unsigned light_calls, deep_calls, pin_restores, hold_releases;
 static unsigned faults;
+static uint64_t early_wake_us;
 static uint16_t peer_blocks;
 static uint16_t guard(void){return peer_blocks;}
 enum { FAIL_TIMER=1, FAIL_EXT1=2, FAIL_ENTRY=4, FAIL_TIMER_CLEANUP=8,
@@ -44,7 +45,7 @@ esp_err_t esp_light_sleep_start(void)
     assert(eg_power_sleep_cleanup(in_sleep)==ESP_ERR_INVALID_STATE);
     assert(eg_power_shutdown(in_sleep)==ESP_ERR_INVALID_STATE);
     if(faults&FAIL_ENTRY)return ESP_FAIL;
-    now+=timer;
+    now+=early_wake_us ? early_wake_us : timer;
     return ESP_OK;
 }
 esp_err_t esp_deep_sleep_try_to_start(void)
@@ -61,6 +62,9 @@ int main(void)
     assert(eg_capabilities_init(&caps,0,0,EG_CAP_POWER));
     eg_power_sleep_request_t q={.timer_us=EG_POWER_SLEEP_MIN_US};
     eg_power_sleep_result_t out;
+    eg_power_idle_result_t idle;
+    assert(eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)==ESP_ERR_INVALID_STATE);
+    assert(eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,NULL)==ESP_ERR_INVALID_ARG);
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
     assert(eg_power_sleep_bind(&p,&r,1)==ESP_ERR_INVALID_STATE);
     assert(!eg_power_init(&p,&caps,&ev));in_sleep=&p;
@@ -70,6 +74,9 @@ int main(void)
     assert(eg_power_sleep_bind(&p,&r,1)==ESP_ERR_INVALID_STATE);
     assert(status(&p).sleep_bound&&status(&p).boot_wake_reason==EG_POWER_WAKE_GPIO&&status(&p).boot_wake_gpio==4);
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE); /* Normal */
+    now+=EG_POWER_IDLE_AFTER_US;
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    now=1000;
     assert(!eg_power_set_saving(&p,true));
     caps.compiled|=EG_CAP_STORAGE;
     assert(eg_power_sleep_blockers(&p,q.mode)&EG_POWER_BLOCK_UNCOORDINATED);
@@ -87,6 +94,9 @@ int main(void)
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
     q.mode=EG_POWER_DEEP_SLEEP;
     assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    now+=EG_POWER_IDLE_AFTER_US;
+    (void)eg_events_dispatch(&ev,EG_EVENT_CAPACITY);
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
     assert(!light_calls&&!deep_calls&&!timer&&!ext1&&!r.count);
     assert(!eg_power_sleep_cleanup(&p));
     assert(!eg_power_shutdown(&p)&&!caps.ready);
@@ -163,6 +173,76 @@ int main(void)
     faults=FAIL_HOLD;assert(eg_power_sleep_cleanup(&p)==ESP_FAIL&&!timer&&!ext1&&r.count==1);
     faults=0;assert(!eg_power_sleep_cleanup(&p)&&!r.count&&!status(&p).sleep_cleanup_pending);
     assert(!eg_power_sleep_cleanup(&p));
+    /* Cooperative idle admission: no sleep before inactivity, with queued
+     * work, due deadlines, inhibitors, peer activity, or invalid time. */
+    assert(!eg_power_activity(&p));
+    (void)eg_events_dispatch(&ev,EG_EVENT_CAPACITY);
+    unsigned entries=light_calls;
+    now+=EG_POWER_IDLE_AFTER_US-1;
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    ++now;
+    assert(eg_events_post(&ev,(eg_event_t){EG_EVENT_BOOT_COMPLETE,0,0,0}));
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    (void)eg_events_dispatch(&ev,EG_EVENT_CAPACITY);
+    ev.dispatching=true;
+    assert(eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)==ESP_ERR_INVALID_STATE);
+    ev.dispatching=false;
+    assert(!eg_power_idle_step(&p,now,&idle)&&!idle.timer_us);
+    assert(!eg_power_idle_step(&p,now-1,&idle)&&!idle.timer_us);
+    assert(!eg_power_idle_step(&p,now+EG_POWER_SLEEP_MIN_US+EG_POWER_IDLE_WAKE_MARGIN_US-1,&idle)&&!idle.timer_us);
+    peer_blocks=EG_POWER_BLOCK_NETWORK;
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    peer_blocks=0;
+    assert(eg_resources_claim(&r,2,&pin,1));
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    assert(eg_resources_release(&r,2,&pin,1));
+    assert(!eg_power_request(&p,2,EG_POWER_REQUIRE_PERFORMANCE|EG_POWER_REQUIRE_NO_SLEEP));
+    now+=EG_POWER_IDLE_AFTER_US;
+    (void)eg_events_dispatch(&ev,EG_EVENT_CAPACITY);
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    assert(!eg_power_release(&p,2,EG_POWER_REQUIRE_ALL));
+    (void)eg_events_dispatch(&ev,EG_EVENT_CAPACITY);
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    --now;
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    now+=EG_POWER_IDLE_AFTER_US+1;
+    assert(light_calls==entries&&!deep_calls);
+    cause=ESP_SLEEP_WAKEUP_TIMER;
+    uint64_t deadline=now+EG_POWER_SLEEP_MIN_US+EG_POWER_IDLE_WAKE_MARGIN_US;
+    assert(!eg_power_idle_step(&p,deadline,&idle)&&idle.timer_us==EG_POWER_SLEEP_MIN_US);
+    assert(idle.sleep.resumed&&idle.sleep.wake_reason==EG_POWER_WAKE_TIMER&&now<deadline);
+    assert(!timer&&!r.count&&light_calls==++entries);
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    now+=EG_POWER_IDLE_AFTER_US;
+    early_wake_us=1234;cause=ESP_SLEEP_WAKEUP_UNDEFINED;
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle));
+    assert(idle.timer_us==EG_POWER_IDLE_MAX_SLEEP_US&&idle.sleep.elapsed_us==early_wake_us&&idle.sleep.resumed);
+    assert(light_calls==++entries&&!status(&p).idle_us);
+    early_wake_us=0;
+    now+=EG_POWER_IDLE_AFTER_US;
+    faults=FAIL_TIMER;
+    assert(eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)==ESP_FAIL&&idle.timer_us);
+    assert(!idle.sleep.resumed&&!timer&&light_calls==entries);
+    faults=0;
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    now+=EG_POWER_IDLE_AFTER_US;
+    faults=FAIL_ENTRY;
+    assert(eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)==ESP_FAIL&&idle.timer_us);
+    assert(light_calls==++entries&&!idle.sleep.resumed&&!timer);
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    now+=EG_POWER_IDLE_AFTER_US;
+    faults=FAIL_TIMER_CLEANUP;
+    assert(eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)==ESP_FAIL&&idle.sleep.resumed);
+    assert(light_calls==++entries&&status(&p).sleep_cleanup_pending);
+    now+=EG_POWER_IDLE_AFTER_US;
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    faults=0;
+    assert(!eg_power_sleep_cleanup(&p));
+    /* Near timestamp limit, duration calculation must not wrap. */
+    now=UINT64_MAX-200000;
+    assert(!eg_power_idle_step(&p,UINT64_MAX-1,&idle));
+    assert(idle.timer_us==200000-1-EG_POWER_IDLE_WAKE_MARGIN_US&&light_calls==++entries);
+    assert(now<UINT64_MAX-1&&!deep_calls);
     q.mode=EG_POWER_DEEP_SLEEP;
     assert(!eg_power_set_saving(&p,false)); /* deliberate deep sleep also permitted in Normal */
     assert(eg_power_sleep(&p,&q,&out)==ESP_FAIL&&!out.resumed&&deep_calls==1&&!timer&&!ext1&&!r.count);

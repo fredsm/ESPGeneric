@@ -21,10 +21,15 @@ enum {
  * configured Power Saving boolean. A snapshot is always authoritative. */
 enum { EG_POWER_EVENT_SETTING, EG_POWER_EVENT_REQUIREMENTS, EG_POWER_EVENT_STOP };
 
-/* Explicit sleep only. A bounded timer is mandatory even with GPIO wake. */
+/* A bounded timer is mandatory even with GPIO wake. */
 #define EG_POWER_SLEEP_MIN_US UINT64_C(100000)
 #define EG_POWER_SLEEP_MAX_US UINT64_C(86400000000)
 #define EG_POWER_WAKE_NO_GPIO UINT8_MAX
+/* Internal policy constants, not user configuration or hardware guarantees. */
+#define EG_POWER_IDLE_AFTER_US UINT64_C(5000000)
+#define EG_POWER_IDLE_MAX_SLEEP_US UINT64_C(5000000)
+#define EG_POWER_IDLE_WAKE_MARGIN_US UINT64_C(20000)
+#define EG_POWER_NO_DEADLINE UINT64_MAX
 typedef enum { EG_POWER_LIGHT_SLEEP, EG_POWER_DEEP_SLEEP } eg_power_sleep_mode_t;
 typedef enum { EG_POWER_WAKE_NONE, EG_POWER_WAKE_TIMER, EG_POWER_WAKE_GPIO, EG_POWER_WAKE_OTHER } eg_power_wake_t;
 /* Read-only admission reasons; zero means eligible at this instant, not a
@@ -52,6 +57,11 @@ typedef struct {
 } eg_power_sleep_result_t;
 
 typedef struct {
+    uint64_t timer_us; /* zero = no attempt; otherwise requested timer */
+    eg_power_sleep_result_t sleep;
+} eg_power_idle_result_t;
+
+typedef struct {
     uint64_t last_activity_us, idle_us;
     uint16_t performance_owners, no_sleep_owners;
     uint16_t min_freq_mhz, max_freq_mhz; /* configured bounds, not instantaneous speed */
@@ -77,8 +87,8 @@ typedef struct {
 
 /* Zero-initialize once. All APIs are owner-task only; no ISR/SDK callback
  * use. The existing boot-local monotonic uptime is the only clock.
- * Configure native DFS and two shared SDK locks once. No automatic sleep,
- * timers, app tasks or settings writes. Native PM owns the lock allocations. */
+ * Configure native DFS and two shared SDK locks once. No SDK automatic sleep,
+ * timer objects, app tasks or settings writes. Native PM owns the lock allocations. */
 esp_err_t eg_power_init(eg_power_t *manager, eg_capabilities_t *caps, eg_event_bus_t *events);
 /* The only user preference. Performance is never a configurable setting.
  * OFF = Normal; ON = Power Saving, unless performance is temporarily held. */
@@ -110,9 +120,23 @@ uint16_t eg_power_sleep_blockers(const eg_power_t *manager, eg_power_sleep_mode_
  * calls. The GPIO must be externally biased and unused by any other code.
  * Return entry error first, otherwise cleanup error; result records both.
  * Successful light sleep returns to the same task; successful deep sleep boots
- * anew. No implicit flush, disconnect, shutdown, or automatic sleep. */
+ * anew. No implicit flush, disconnect, or shutdown. */
 esp_err_t eg_power_sleep(eg_power_t *manager, const eg_power_sleep_request_t *request,
                          eg_power_sleep_result_t *result);
+/* Cooperative idle boundary, only after the owner has drained runnable work
+ * and events. earliest_due_us is the earliest absolute monotonic deadline of
+ * ALL deferred work (including SDK users), or EG_POWER_NO_DEADLINE if none.
+ * Power Saving ON, sufficient idle time and every existing sleep guard are
+ * required. Timer-only light sleep, bounded and shortened before a deadline;
+ * margin is best-effort, not a hard real-time guarantee. Never deep sleeps.
+ * A normal no-op returns ESP_OK with timer_us=0. On an attempt the result
+ * records native entry/cleanup and idle age restarts even on failure.
+ * No background loop: caller must yield/wait for work or eligibility change,
+ * not spin on a no-op, and must recheck work/deadlines after any return.
+ * External asynchronous work without a known deadline/wake path must hold
+ * NO_SLEEP or keep its manager nonquiescent; unknown work is not idle. */
+esp_err_t eg_power_idle_step(eg_power_t *manager, uint64_t earliest_due_us,
+                            eg_power_idle_result_t *result);
 /* Retry retained wake configuration/pin cleanup after an unexpected failure.
  * Further sleep and shutdown are denied while cleanup remains pending. */
 esp_err_t eg_power_sleep_cleanup(eg_power_t *manager);

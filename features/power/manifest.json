@@ -26,6 +26,7 @@
     "eg_power_sleep_set_guard",
     "eg_power_sleep_blockers",
     "eg_power_sleep",
-    "eg_power_sleep_cleanup"
+    "eg_power_sleep_cleanup",
+    "eg_power_idle_step"
   ]
 }

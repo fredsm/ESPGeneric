@@ -199,3 +199,40 @@ esp_err_t eg_power_sleep(eg_power_t *m, const eg_power_sleep_request_t *req,
     return out->entry_error=ESP_ERR_INVALID_STATE;
 #endif
 }
+
+/* The owner calls this at a genuine idle boundary. No timer object, extra
+ * context, task, wake-source registration or deadline ownership is required. */
+esp_err_t eg_power_idle_step(eg_power_t *m, uint64_t due, eg_power_idle_result_t *out)
+{
+    if (!out) return ESP_ERR_INVALID_ARG;
+    *out=(eg_power_idle_result_t){.sleep={.wake_gpio=EG_POWER_WAKE_NO_GPIO}};
+    if (!owner_task_ready(m)) return ESP_ERR_INVALID_STATE;
+#if SLEEP_ENTRY_COMPILED
+    eg_power_status_t s;
+    if (eg_power_status(m,&s)!=ESP_OK || !s.policy_allows_light_sleep ||
+        s.idle_us<EG_POWER_IDLE_AFTER_US || (m->events && m->events->count) ||
+        eg_power_sleep_blockers(m,EG_POWER_LIGHT_SLEEP)) return ESP_OK;
+
+    /* Take a fresh timestamp after the guard; subtract before arithmetic
+     * to avoid overflowing even with deadlines near UINT64_MAX. */
+    const uint64_t now=eg_system_uptime_us();
+    if (now<s.last_activity_us+s.idle_us) return ESP_OK;
+    uint64_t duration=EG_POWER_IDLE_MAX_SLEEP_US;
+    if (due!=EG_POWER_NO_DEADLINE) {
+        if (due<=now || due-now<EG_POWER_SLEEP_MIN_US+EG_POWER_IDLE_WAKE_MARGIN_US)
+            return ESP_OK;
+        const uint64_t window=due-now-EG_POWER_IDLE_WAKE_MARGIN_US;
+        if (window<duration) duration=window;
+    }
+    const eg_power_sleep_request_t request={.mode=EG_POWER_LIGHT_SLEEP,.timer_us=duration};
+    out->timer_us=duration;
+    const esp_err_t err=eg_power_sleep(m,&request,&out->sleep);
+    /* Includes failures before native entry, e.g. timer setup rejection.
+     * Prevent immediate retries; retained cleanup still inhibits entry. */
+    (void)eg_power_activity(m);
+    return err;
+#else
+    (void)due;
+    return ESP_OK;
+#endif
+}

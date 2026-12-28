@@ -20,4 +20,5 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u eg_power_sleep_set_guard"
     "-u eg_power_sleep_blockers"
     "-u eg_power_sleep"
-    "-u eg_power_sleep_cleanup")
+    "-u eg_power_sleep_cleanup"
+    "-u eg_power_idle_step")

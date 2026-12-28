@@ -332,6 +332,57 @@ Pinned SDK: [sleep public API](https://github.com/espressif/esp-idf/blob/v5.5.2/
 Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/api-reference/peripherals/adc_oneshot.html),
 [P4 calibration](https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32p4/api-reference/peripherals/adc_calibration.html).
 
+## 4P-4R: Cooperative idle policy and wake scheduling
+
+- **4P - idle detection:** The owner task continues to mark real activity
+  with `eg_power_activity`; a changed preference or requirement also restarts
+  the idle interval. Reads and duplicate requests do not. A single internal
+  five-second threshold uses the existing monotonic activity timestamp.
+  Pending core events, event dispatch, incomplete lifecycle, an invalid
+  clock, active/retained resources and every existing manager inhibitor defer
+  automatic sleep. No new activity history, CPU sampler, event subscription,
+  task, periodic poll or timer allocation. Owners must hold NO_SLEEP for
+  asynchronous work without a known deadline/supported wake path.
+- **4Q - automatic light sleep:** At a genuine idle boundary the owner calls
+  `eg_power_idle_step`, which automatically chooses whether to invoke the
+  existing guarded light-sleep transaction. Normal, Performance, safe boot,
+  unsupported compositions and PSRAM builds cannot enter through this path.
+  The SDK governor's automatic light-sleep flag stays disabled; this policy
+  cannot bypass the existing guards or force any peer teardown. Default
+  Power Saving is still OFF. Explicit light/deep sleep behavior is unchanged;
+  no automatic deep sleep, no forced battery sampling or radio activation.
+- **4R - wake scheduling:** Pass the earliest absolute monotonic deadline
+  across all deferred work (including work scheduled by SDK users), or
+  `EG_POWER_NO_DEADLINE` only when no deadline exists. No separate deadline
+  table or timer service; the owner already knows its work schedule. The
+  automatic timer is capped at five seconds, shortened to leave a 20 ms
+  best-effort wake margin before a deadline. A due or too-close deadline
+  (less than 100 ms sleep plus margin) causes a no-op. Subtraction avoids
+  overflow; a clock regression denies entry. Timer-only automatic wake avoids
+  claiming a GPIO or assuming an input circuit; deliberate GPIO wake remains
+  available via the explicit API. The margin is not a hard real-time bound.
+  On return, the caller rechecks runnable work/deadlines before waiting or
+  invoking the idle policy again. Successful, early and rejected entry all
+  restart idle age, including timer-configuration failure, to prevent
+  immediate retries; retained cleanup still requires explicit recovery.
+- **Integration boundary:** The current firmware does not retain an application
+  dispatcher after boot, and no persisted setting/UI exists yet. The
+  cooperative API is linked and tested on both targets, but **no boot path
+  invokes it today**. Stage 4S-4U can bind the persisted ON/OFF preference;
+  the future owner dispatcher must invoke the idle boundary only after all
+  runnable work/events are drained and arrange a normal blocking wait until
+  work or the next eligibility/deadline changes. It must not spin on a no-op.
+  No artificial main-task loop or new power worker is introduced just to keep
+  an idle-only firmware alive. Actual automatic hardware sleep remains a
+  board/runtime qualification item rather than a claim based on host tests.
+- Memory: zero additional bytes in the power-manager context or peer
+  contexts, no additional SDK lock or dynamic allocation, and only bounded
+  transient stack locals for each idle call. The existing power composition
+  budgets and native sleep backend allowlist remain unchanged. Host tests
+  exercise idle boundary, pending events, deadline margins and overflow,
+  independent holds/peer guards, early wake, rejected entry, retained cleanup,
+  and disabled backend/PSRAM on both targets.
+
 ## Remaining implementation plan
 
 | Group | Scope |
@@ -340,10 +391,10 @@ Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-i
 | 4G-4I | Complete: explicit guarded light/deep sleep, bounded timer/verified RTC GPIO and resume results |
 | 4J-4L | Complete: connection, storage and resource sleep admission; no forced eviction |
 | 4M-4O | Complete: optional board-declared battery/source monitoring, calibrated ADC/provider, unknown states and voltage thresholds |
-| 4P-4R | Event-driven idle policy and Power Saving-enabled automatic light sleep only when eligible; no automatic deep sleep |
+| 4P-4R | Complete: cooperative idle admission, bounded deadline-aware automatic light-sleep service; owner dispatcher binding pending |
 | 4S-4U | Power diagnostics, inhibitors and wake reporting, explicit setting persistence/UI |
 | 4V-4X | Lifecycle, coexistence, measured budgets and physical qualification/closure |
 
-Automatic light sleep remains outside 4M-4O. Physical validation must prove driver
+Physical validation must prove driver
 constraints, sleep/wake behavior, heap/stack use and measured current for each
 board/variant, not merely a successful firmware build.

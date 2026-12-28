@@ -362,18 +362,21 @@ static uint16_t power_sleep_guard(void)
     return blocked;
 }
 
-static int32_t power_init(void)
+static int32_t power_start(void)
 {
     esp_err_t err=eg_power_init(&power,&capabilities,&events);
     if (err!=ESP_OK) return err;
     err=eg_power_sleep_bind(&power,&resources,M_POWER);
     if (err==ESP_OK) err=eg_power_sleep_set_guard(&power,power_sleep_guard);
     if (err==ESP_OK) err=eg_power_set_saving(&power,config.value.power_saving!=0);
-    if (err!=ESP_OK) (void)eg_power_shutdown(&power);
-    return err;
+    return err; /* lifecycle owns failed-start cleanup */
 }
 static int32_t power_stop(void)
 {
+    if (!power.initialized) return ESP_OK; /* fully unwound start failure */
+    /* Native init already tried to unwind. Do not implicitly retry failed
+     * cleanup; let lifecycle retain dependencies for explicit recovery. */
+    if (!power.running && (power.cpu_lock || power.sleep_lock)) return ESP_ERR_INVALID_STATE;
     return eg_power_shutdown(&power);
 }
 #endif
@@ -390,7 +393,7 @@ static const eg_manager_t managers[] = {
      .dependencies=EG_MANAGER_BIT(M_RESOURCES), .init=capabilities_init},
 #ifdef EG_BUILD_HAS_POWER
     {.id=M_POWER, .name="power", .flags=EG_MANAGER_BOOT,
-     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=power_init, .stop=power_stop},
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .start=power_start, .stop=power_stop},
 #endif
 #ifdef EG_BUILD_HAS_BATTERY
     {.id=M_BATTERY, .name="battery", .flags=EG_MANAGER_BOOT,
@@ -502,12 +505,12 @@ static void console_power(void)
            (unsigned)d.status.performance_owners,(unsigned)d.status.no_sleep_owners,
            (unsigned)d.light_blockers,(unsigned)d.deep_blockers,(unsigned)d.idle_blockers);
     printf("boot_wake=%u/%u attempts=%u resumes=%u last_mode=%u auto=%u wake=%u/%u"
-           " elapsed_us=%" PRIu64 " entry=%" PRId32 " cleanup=%" PRId32 "\n",
+           " elapsed_valid=%u elapsed_us=%" PRIu64 " entry=%" PRId32 " cleanup=%" PRId32 "\n",
            (unsigned)d.status.boot_wake_reason,(unsigned)d.status.boot_wake_gpio,
            (unsigned)d.sleep.attempts,(unsigned)d.sleep.resumes,
            (unsigned)d.sleep.last_mode,(unsigned)d.sleep.last_automatic,
            (unsigned)d.sleep.last.wake_reason,(unsigned)d.sleep.last.wake_gpio,
-           d.sleep.last.elapsed_us,(int32_t)d.sleep.last.entry_error,(int32_t)d.sleep.last.cleanup_error);
+           (unsigned)d.sleep.last.elapsed_valid,d.sleep.last.elapsed_us,(int32_t)d.sleep.last.entry_error,(int32_t)d.sleep.last.cleanup_error);
 }
 #endif
 
@@ -635,7 +638,7 @@ static void console_command(eg_console_command_t command, void *context)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 3 complete (3A-3X); target %s (%s)",
+    ESP_LOGI(TAG, "ESPGeneric Stage 4 complete (4A-4X); target %s (%s)",
              platform->target, platform->architecture);
     eg_config_load(&config);
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",

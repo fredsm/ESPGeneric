@@ -27,7 +27,7 @@ esp_err_t eg_battery_init(eg_battery_t *m, const eg_battery_provider_t *p,
     if (!m || !caps || (p && (!p->read || !p->cleanup ||
         ((p->low_mv || p->critical_mv) && (!p->critical_mv || p->critical_mv>=p->low_mv)))))
         return ESP_ERR_INVALID_ARG;
-    if (m->initialized || !(caps->compiled&EG_CAP_BATTERY) || (caps->ready&EG_CAP_BATTERY))
+    if (m->initialized || (events && events->dispatching) || !(caps->compiled&EG_CAP_BATTERY) || (caps->ready&EG_CAP_BATTERY))
         return ESP_ERR_INVALID_STATE;
     *m=(eg_battery_t){.provider=p,.caps=caps,.events=events,.initialized=true,.running=true,
                       .error=p ? ESP_OK : ESP_ERR_NOT_SUPPORTED};

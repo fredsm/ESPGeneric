@@ -199,6 +199,22 @@ jobs:
             features: power
             expect: power
           - target: esp32s3
+            variant: f8r8-octal
+            case: power-psram
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: power
+            expect: power
+          - target: esp32p4
+            variant: f16r16-hex
+            case: power-psram
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: power
+            expect: power
+          - target: esp32s3
             variant: f4r0
             case: power-console
             mode: generic-configurable
@@ -566,6 +582,14 @@ jobs:
               if [[ "$CASE" == "reference-psram" ]]; then
                 grep -Fx "CONFIG_SPIRAM=y" "$out/sdkconfig"
                 grep -Fx "CONFIG_SPIRAM_MODE_OCT=y" "$out/sdkconfig"
+              fi
+              if [[ "$CASE" == "power-psram" ]]; then
+                grep -Fx "CONFIG_SPIRAM=y" "$out/sdkconfig"
+                if [[ "$TARGET" == "esp32s3" ]]; then
+                  grep -Fx "CONFIG_SPIRAM_MODE_OCT=y" "$out/sdkconfig"
+                else
+                  grep -Fx "CONFIG_SPIRAM_MODE_HEX=y" "$out/sdkconfig"
+                fi
               fi
               if [[ "$CASE" == "spi" || "$CASE" == "reference-integrated" || "$CASE" == "storage-sdspi" || "$CASE" == "storage-combined" || "$CASE" == "storage-dual-sd" ]]; then
                 grep -Fx "# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set" "$out/sdkconfig"

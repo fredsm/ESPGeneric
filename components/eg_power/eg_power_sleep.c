@@ -101,9 +101,8 @@ uint16_t eg_power_sleep_blockers(const eg_power_t *m, eg_power_sleep_mode_t mode
 
 /* Cleanup leaves each failed step pending, and keeps the GPIO claimed until
  * its wake trigger and mux/hold are restored. No global wake-source reset. */
-esp_err_t eg_power_sleep_cleanup(eg_power_t *m)
+static esp_err_t cleanup_transaction(eg_power_t *m)
 {
-    if (!owner_task_ready(m) || !m->sleep_resources) return ESP_ERR_INVALID_STATE;
 #if SLEEP_ENTRY_COMPILED
     esp_err_t first=ESP_OK, err;
     if (m->sleep_pending&PENDING_EXT1) {
@@ -136,8 +135,21 @@ esp_err_t eg_power_sleep_cleanup(eg_power_t *m)
 #endif
 }
 
+esp_err_t eg_power_sleep_cleanup(eg_power_t *m)
+{
+    if (!owner_task_ready(m) || !m->sleep_resources) return ESP_ERR_INVALID_STATE;
+    m->sleep_busy=true;
+    esp_err_t err=cleanup_transaction(m);
+    m->sleep_busy=false;
+    return err;
+}
+
+static uint64_t idle_window(const eg_power_t *m, const eg_power_status_t *s,
+                            uint64_t due, uint8_t *blocked);
+
 static esp_err_t sleep_transaction(eg_power_t *m, const eg_power_sleep_request_t *req,
-                                   eg_power_sleep_result_t *out, bool automatic)
+                                   eg_power_sleep_result_t *out, uint64_t *auto_timer,
+                                   uint64_t due)
 {
     if (!out) return ESP_ERR_INVALID_ARG;
     *out=(eg_power_sleep_result_t){.wake_gpio=EG_POWER_WAKE_NO_GPIO};
@@ -145,8 +157,25 @@ static esp_err_t sleep_transaction(eg_power_t *m, const eg_power_sleep_request_t
         req->timer_us<EG_POWER_SLEEP_MIN_US || req->timer_us>EG_POWER_SLEEP_MAX_US)
         return out->entry_error=ESP_ERR_INVALID_ARG;
 #if SLEEP_ENTRY_COMPILED
+    /* One authoritative guard pass, then compute the automatic timer from
+     * the fresh clock. No stale pre-guard deadline calculation or double
+     * peer walk. A refused automatic boundary is a normal no-op. */
+    const uint64_t admitted=eg_system_uptime_us();
     if (eg_power_sleep_blockers(m,req->mode))
-        return out->entry_error=ESP_ERR_INVALID_STATE;
+        return auto_timer ? ESP_OK : (out->entry_error=ESP_ERR_INVALID_STATE);
+    uint64_t duration=req->timer_us;
+    if (auto_timer) {
+        eg_power_status_t s;
+        uint8_t blocked;
+        if (eg_power_status(m,&s)!=ESP_OK ||
+            !s.policy_allows_light_sleep) return ESP_OK;
+        duration=idle_window(m,&s,due,&blocked);
+        if (!duration) return ESP_OK;
+    }
+    if (eg_system_uptime_us()<admitted) {
+        if (admitted>m->last_activity_us) m->last_activity_us=admitted;
+        return auto_timer ? ESP_OK : (out->entry_error=ESP_ERR_INVALID_STATE);
+    }
 
     const eg_board_device_t *dev=NULL;
     if (req->wake_input) {
@@ -164,7 +193,8 @@ static esp_err_t sleep_transaction(eg_power_t *m, const eg_power_sleep_request_t
     }
 
     m->sleep_busy=true;
-    esp_err_t err=esp_sleep_enable_timer_wakeup(req->timer_us);
+    if (auto_timer) *auto_timer=duration;
+    esp_err_t err=esp_sleep_enable_timer_wakeup(duration);
     if (err==ESP_OK) {
         m->sleep_pending|=PENDING_TIMER;
         if (dev) {
@@ -173,17 +203,23 @@ static esp_err_t sleep_transaction(eg_power_t *m, const eg_power_sleep_request_t
             if (err==ESP_OK) m->sleep_pending|=PENDING_EXT1;
         }
     }
+    const uint64_t before=eg_system_uptime_us();
+    if (before<admitted || before<m->last_activity_us) {
+        if (admitted>m->last_activity_us) m->last_activity_us=admitted;
+        if (err==ESP_OK) err=ESP_ERR_INVALID_STATE;
+    }
     bool attempted=err==ESP_OK;
     if (attempted) {
         /* EXT1 changes RTC mux/hold during entry, even if SDK rejects sleep. */
         if (dev) m->sleep_pending|=PENDING_RESTORE;
-        uint64_t before=eg_system_uptime_us();
+        m->last_activity_us=before; /* retain a pre-entry clock floor */
         if (req->mode==EG_POWER_LIGHT_SLEEP) {
             err=esp_light_sleep_start();
             if (err==ESP_OK) {
                 uint64_t after=eg_system_uptime_us();
                 out->resumed=true;
-                out->elapsed_us=after>=before ? after-before : 0;
+                out->elapsed_valid=after>=before;
+                if (out->elapsed_valid) out->elapsed_us=after-before;
                 out->wake_reason=wake_reason(&out->wake_gpio);
             }
         } else {
@@ -192,26 +228,26 @@ static esp_err_t sleep_transaction(eg_power_t *m, const eg_power_sleep_request_t
             if (err==ESP_OK) err=ESP_ERR_INVALID_STATE;
         }
     }
-    m->sleep_busy=false;
     out->entry_error=err;
-    out->cleanup_error=eg_power_sleep_cleanup(m);
-    if (attempted) (void)eg_power_activity(m);
+    out->cleanup_error=cleanup_transaction(m);
+    m->sleep_busy=false;
+    if (attempted || auto_timer) (void)eg_power_activity(m);
     m->stats.last=*out;
     m->stats.last_mode=req->mode;
-    m->stats.last_automatic=automatic;
+    m->stats.last_automatic=auto_timer!=NULL;
     if (m->stats.attempts<UINT16_MAX) ++m->stats.attempts;
     if (out->resumed && m->stats.resumes<UINT16_MAX) ++m->stats.resumes;
     return err!=ESP_OK ? err : out->cleanup_error;
 #else
-    (void)m; (void)automatic;
-    return out->entry_error=ESP_ERR_INVALID_STATE;
+    (void)m; (void)due;
+    return auto_timer ? ESP_OK : (out->entry_error=ESP_ERR_INVALID_STATE);
 #endif
 }
 
 esp_err_t eg_power_sleep(eg_power_t *m, const eg_power_sleep_request_t *req,
                          eg_power_sleep_result_t *out)
 {
-    return sleep_transaction(m,req,out,false);
+    return sleep_transaction(m,req,out,NULL,EG_POWER_NO_DEADLINE);
 }
 
 /* Shared automatic admission calculation, also used by diagnostics. Never
@@ -249,7 +285,7 @@ esp_err_t eg_power_diagnostics(const eg_power_t *m, uint64_t due, eg_power_diag_
     out->sleep=m->stats;
     if (!out->sleep.attempts) out->sleep.last.wake_gpio=EG_POWER_WAKE_NO_GPIO;
     out->light_blockers=eg_power_sleep_blockers(m,EG_POWER_LIGHT_SLEEP);
-    out->deep_blockers=eg_power_sleep_blockers(m,EG_POWER_DEEP_SLEEP);
+    out->deep_blockers=out->light_blockers & ~EG_POWER_BLOCK_POLICY;
     uint64_t window=idle_window(m,&out->status,due,&out->idle_blockers);
     if (!out->light_blockers && out->status.policy_allows_light_sleep)
         out->idle_timer_us=window;
@@ -262,22 +298,8 @@ esp_err_t eg_power_idle_step(eg_power_t *m, uint64_t due, eg_power_idle_result_t
     if (!out) return ESP_ERR_INVALID_ARG;
     *out=(eg_power_idle_result_t){.sleep={.wake_gpio=EG_POWER_WAKE_NO_GPIO}};
     if (!owner_task_ready(m)) return ESP_ERR_INVALID_STATE;
-#if SLEEP_ENTRY_COMPILED
-    eg_power_status_t s;
-    if (eg_power_status(m,&s)!=ESP_OK || !s.policy_allows_light_sleep ||
-        eg_power_sleep_blockers(m,EG_POWER_LIGHT_SLEEP)) return ESP_OK;
-    uint8_t blocked;
-    const uint64_t duration=idle_window(m,&s,due,&blocked);
-    if (!duration) return ESP_OK;
-    const eg_power_sleep_request_t request={.mode=EG_POWER_LIGHT_SLEEP,.timer_us=duration};
-    out->timer_us=duration;
-    const esp_err_t err=sleep_transaction(m,&request,&out->sleep,true);
-    (void)eg_power_activity(m);
-    return err;
-#else
-    (void)due;
-    return ESP_OK;
-#endif
+    const eg_power_sleep_request_t request={.mode=EG_POWER_LIGHT_SLEEP,.timer_us=EG_POWER_IDLE_MAX_SLEEP_US};
+    return sleep_transaction(m,&request,&out->sleep,&out->timer_us,due);
 }
 
 

@@ -1,6 +1,7 @@
 """Optional power policy selection and owner-task contract and native PM."""
 from pathlib import Path
 import os
+import json
 import shutil
 import subprocess
 import tempfile
@@ -33,6 +34,26 @@ class PowerTests(unittest.TestCase):
             self.assertTrue(power_sleep_supported(modules))
         for modules in ([], ["storage"], ["power", "serial-console"], ["power", "future"]):
             self.assertFalse(power_sleep_supported(modules))
+
+    def test_power_size_gates(self):
+        budgets = json.loads((ROOT / "profiles/stage-0-budgets.json").read_text())
+        cases = budgets["cases"]
+        reference = budgets["stage4_power_reference"]["measurements"]
+        power_cases = {k for k, v in cases.items() if "power" in v["selected"]}
+        self.assertEqual(power_cases - set(reference), {"esp32s3/power-psram", "esp32p4/power-psram"})
+        self.assertEqual(len(reference), 14)
+        for key, actual in reference.items():
+            self.assertEqual(set(actual), {"bin", "image", "diram"})
+            for metric, value in actual.items():
+                self.assertLessEqual(value, cases[key]["limit"][metric])
+        for target, variant in (("esp32s3", "f8r8-octal"), ("esp32p4", "f16r16-hex")):
+            entry = cases[target + "/power-psram"]
+            self.assertEqual((entry["variant"], entry["mode"], entry["selected"]),
+                             (variant, "generic-configurable", ["power"]))
+            self.assertEqual(entry["reference_run"], budgets["stage4_power_reference"]["run"])
+            for metric in ("bin", "image", "diram"):
+                self.assertEqual(entry["limit"][metric] - entry["baseline"][metric],
+                                 8192 if metric == "diram" else 24576)
 
     def test_power_runtime(self):
         cc = shutil.which(os.environ.get("CC", "cc"))

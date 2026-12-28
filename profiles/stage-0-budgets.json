@@ -1224,9 +1224,9 @@
         "image": 201162
       },
       "limit": {
-        "bin": 205584,
+        "bin": 206016,
         "diram": 78410,
-        "image": 205258
+        "image": 205674
       },
       "reference_commit": "f8aab42ad3ad81b15fa97a3c3948cc0fd9bee15e",
       "reference_run": 52205281620
@@ -1266,6 +1266,44 @@
         "diram": 85580,
         "image": 226048
       }
+    },
+    "esp32s3/power-psram": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "power"
+      ],
+      "baseline": {
+        "bin": 175888,
+        "diram": 51947,
+        "image": 175771
+      },
+      "limit": {
+        "bin": 200464,
+        "diram": 60139,
+        "image": 200347
+      },
+      "reference_commit": "8e4f3c1409ed0439cef58d70766af62023dcf4ee",
+      "reference_run": 52217259862
+    },
+    "esp32p4/power-psram": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "power"
+      ],
+      "baseline": {
+        "bin": 190064,
+        "diram": 75362,
+        "image": 189728
+      },
+      "limit": {
+        "bin": 214640,
+        "diram": 83554,
+        "image": 214304
+      },
+      "reference_commit": "8e4f3c1409ed0439cef58d70766af62023dcf4ee",
+      "reference_run": 52217259862
     }
   },
   "stage2_storage_reference": {
@@ -1351,6 +1389,82 @@
         "bin": 173456,
         "image": 173335,
         "diram": 48975
+      }
+    }
+  },
+  "stage4_power_reference": {
+    "commit": "8e4f3c1409ed0439cef58d70766af62023dcf4ee",
+    "run": 52217259862,
+    "measurements": {
+      "esp32p4/battery-policy": {
+        "bin": 205504,
+        "diram": 78154,
+        "image": 205162
+      },
+      "esp32p4/power": {
+        "bin": 204480,
+        "diram": 78106,
+        "image": 204132
+      },
+      "esp32p4/power-battery": {
+        "bin": 221712,
+        "diram": 79032,
+        "image": 221358
+      },
+      "esp32p4/power-console": {
+        "bin": 210880,
+        "diram": 73946,
+        "image": 210546
+      },
+      "esp32p4/power-ethernet": {
+        "bin": 395024,
+        "diram": 86598,
+        "image": 394638
+      },
+      "esp32p4/power-storage": {
+        "bin": 273680,
+        "diram": 81162,
+        "image": 273300
+      },
+      "esp32p4/reference-power": {
+        "bin": 205008,
+        "diram": 78106,
+        "image": 204674
+      },
+      "esp32s3/battery-policy": {
+        "bin": 189584,
+        "diram": 56935,
+        "image": 189455
+      },
+      "esp32s3/power": {
+        "bin": 188688,
+        "diram": 56887,
+        "image": 188559
+      },
+      "esp32s3/power-battery": {
+        "bin": 204480,
+        "diram": 57659,
+        "image": 204359
+      },
+      "esp32s3/power-console": {
+        "bin": 195904,
+        "diram": 54631,
+        "image": 195791
+      },
+      "esp32s3/power-storage": {
+        "bin": 249808,
+        "diram": 59307,
+        "image": 249687
+      },
+      "esp32s3/power-wifi": {
+        "bin": 667904,
+        "diram": 91415,
+        "image": 667775
+      },
+      "esp32s3/reference-power": {
+        "bin": 189040,
+        "diram": 56887,
+        "image": 188915
       }
     }
   }

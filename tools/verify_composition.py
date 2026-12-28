@@ -130,7 +130,7 @@ def main():
                 require({"esp_light_sleep_start", "esp_deep_sleep_try_to_start",
                          "esp_sleep_enable_timer_wakeup", "esp_sleep_enable_ext1_wakeup_io",
                          "esp_sleep_disable_ext1_wakeup_io", "rtc_gpio_hold_dis",
-                         "rtc_gpio_deinit"} <= symbols, "explicit sleep backend missing")
+                         "rtc_gpio_deinit", "esp_timer_get_next_alarm"} <= symbols, "explicit sleep backend missing")
             else:
                 require("esp_deep_sleep_try_to_start" not in symbols,
                         "unavailable explicit sleep backend retained in mixed composition")

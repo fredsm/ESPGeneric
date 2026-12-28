@@ -53,7 +53,7 @@ typedef struct {
     uint64_t elapsed_us; /* measured uptime change for successful light sleep */
     esp_err_t entry_error, cleanup_error;
     uint8_t wake_reason, wake_gpio;
-    bool resumed;
+    bool resumed, elapsed_valid; /* elapsed_valid only on a monotonic light-sleep return */
 } eg_power_sleep_result_t;
 
 typedef struct {
@@ -148,6 +148,9 @@ esp_err_t eg_power_diagnostics(const eg_power_t *manager, uint64_t earliest_due_
  * exclusively owns timer/EXT1 wake configuration; never mix raw SDK sleep
  * calls. The GPIO must be externally biased and unused by any other code.
  * Return entry error first, otherwise cleanup error; result records both.
+ * A clock regression on resume keeps the observed pre-entry activity floor;
+ * resumed remains true, elapsed_valid is false and further sleep is inhibited
+ * until the clock catches up.
  * Successful light sleep returns to the same task; successful deep sleep boots
  * anew. No implicit flush, disconnect, or shutdown. */
 esp_err_t eg_power_sleep(eg_power_t *manager, const eg_power_sleep_request_t *request,

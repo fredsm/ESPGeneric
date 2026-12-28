@@ -9,7 +9,8 @@
 static uint64_t now=1000, timer, ext1, wake_mask;
 static unsigned light_calls, deep_calls, pin_restores, hold_releases;
 static unsigned faults;
-static uint64_t early_wake_us;
+static uint64_t early_wake_us, clock_rewind_on_setup, clock_rewind_on_wake, guard_advance;
+static unsigned guard_calls;
 static uint16_t peer_blocks;
 static int64_t next_alarm=INT64_MAX;
 static unsigned delays, stop_after_delays;
@@ -19,7 +20,7 @@ void vTaskDelay(TickType_t ticks)
     assert(ticks>0);++delays;now+=(uint64_t)ticks*1000;
     if (stop_after_delays && delays>=stop_after_delays) peer_blocks=EG_POWER_BLOCK_NETWORK;
 }
-static uint16_t guard(void){return peer_blocks;}
+static uint16_t guard(void){++guard_calls;now+=guard_advance;guard_advance=0;return peer_blocks;}
 enum { FAIL_TIMER=1, FAIL_EXT1=2, FAIL_ENTRY=4, FAIL_TIMER_CLEANUP=8,
        FAIL_EXT1_CLEANUP=16, FAIL_HOLD=32, FAIL_MUX=64 };
 static esp_sleep_wakeup_cause_t cause;
@@ -34,9 +35,14 @@ const eg_board_device_t *eg_board_find_device(const char *id)
 bool eg_board_gpio_assignable(unsigned pin){return assignable&&pin==device.config.gpio.pin;}
 bool esp_sleep_is_valid_wakeup_gpio(gpio_num_t pin){return rtc_valid&&(unsigned)pin==device.config.gpio.pin;}
 esp_err_t esp_sleep_enable_timer_wakeup(uint64_t time)
-{assert(!timer);if(faults&FAIL_TIMER)return ESP_FAIL;timer=time;return ESP_OK;}
+{assert(!timer);if(faults&FAIL_TIMER)return ESP_FAIL;timer=time;now-=clock_rewind_on_setup;return ESP_OK;}
 esp_err_t esp_sleep_disable_wakeup_source(esp_sleep_source_t source)
-{assert(source==ESP_SLEEP_WAKEUP_TIMER&&timer);if(faults&FAIL_TIMER_CLEANUP)return ESP_FAIL;timer=0;return ESP_OK;}
+{assert(source==ESP_SLEEP_WAKEUP_TIMER&&timer);
+ assert(eg_power_sleep_cleanup(in_sleep)==ESP_ERR_INVALID_STATE);
+ assert(eg_power_set_saving(in_sleep,false)==ESP_ERR_INVALID_STATE);
+ assert(eg_power_shutdown(in_sleep)==ESP_ERR_INVALID_STATE);
+ if(faults&FAIL_TIMER_CLEANUP)return ESP_FAIL;
+ timer=0;return ESP_OK;}
 esp_err_t esp_sleep_enable_ext1_wakeup_io(uint64_t mask,esp_sleep_ext1_wakeup_mode_t mode)
 {assert(!ext1&&timer&&mask==(UINT64_C(1)<<device.config.gpio.pin));if(faults&FAIL_EXT1)return ESP_FAIL;ext1=mask;trigger=mode;return ESP_OK;}
 esp_err_t esp_sleep_disable_ext1_wakeup_io(uint64_t mask)
@@ -55,7 +61,8 @@ esp_err_t esp_light_sleep_start(void)
     assert(eg_power_sleep_cleanup(in_sleep)==ESP_ERR_INVALID_STATE);
     assert(eg_power_shutdown(in_sleep)==ESP_ERR_INVALID_STATE);
     if(faults&FAIL_ENTRY)return ESP_FAIL;
-    now+=early_wake_us ? early_wake_us : timer;
+    if (clock_rewind_on_wake) now-=clock_rewind_on_wake;
+    else now+=early_wake_us ? early_wake_us : timer;
     return ESP_OK;
 }
 esp_err_t esp_deep_sleep_try_to_start(void)
@@ -163,7 +170,7 @@ int main(void)
     now=999;assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);now=2000;
     assert(!light_calls&&!deep_calls&&!timer&&!ext1&&!r.count);
     cause=ESP_SLEEP_WAKEUP_TIMER;
-    assert(!eg_power_sleep(&p,&q,&out)&&out.resumed&&out.elapsed_us==q.timer_us);
+    assert(!eg_power_sleep(&p,&q,&out)&&out.resumed&&out.elapsed_valid&&out.elapsed_us==q.timer_us);
     assert(out.wake_reason==EG_POWER_WAKE_TIMER&&out.wake_gpio==EG_POWER_WAKE_NO_GPIO);
     assert(!eg_power_diagnostics(&p,EG_POWER_NO_DEADLINE,&diag));
     assert(diag.sleep.attempts==1&&diag.sleep.resumes==1&&!diag.sleep.last_automatic);
@@ -211,7 +218,9 @@ int main(void)
     ev.dispatching=true;
     assert(eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)==ESP_ERR_INVALID_STATE);
     ev.dispatching=false;
+    unsigned checks=guard_calls;
     assert(!eg_power_diagnostics(&p,now,&diag)&&diag.idle_blockers==EG_POWER_IDLE_BLOCK_DEADLINE&&!diag.idle_timer_us);
+    assert(guard_calls==checks+1&&diag.deep_blockers==(diag.light_blockers&~EG_POWER_BLOCK_POLICY));
     assert(!eg_power_idle_step(&p,now,&idle)&&!idle.timer_us);
     assert(!eg_power_idle_step(&p,now-1,&idle)&&!idle.timer_us);
     assert(!eg_power_idle_step(&p,now+EG_POWER_SLEEP_MIN_US+EG_POWER_IDLE_WAKE_MARGIN_US-1,&idle)&&!idle.timer_us);
@@ -234,8 +243,16 @@ int main(void)
     assert(light_calls==entries&&!deep_calls);
     cause=ESP_SLEEP_WAKEUP_TIMER;
     uint64_t deadline=now+EG_POWER_SLEEP_MIN_US+EG_POWER_IDLE_WAKE_MARGIN_US;
+    /* Time spent in a pure peer check consumes the deadline window. No
+     * stale pre-check timer, double guard walk, or history overwrite. */
+    checks=guard_calls;guard_advance=1;
+    assert(!eg_power_idle_step(&p,deadline,&idle)&&!idle.timer_us&&light_calls==entries);
+    assert(guard_calls==checks+1&&!timer);
+    deadline=now+EG_POWER_SLEEP_MIN_US+EG_POWER_IDLE_WAKE_MARGIN_US;
+    checks=guard_calls;
     assert(!eg_power_idle_step(&p,deadline,&idle)&&idle.timer_us==EG_POWER_SLEEP_MIN_US);
-    assert(idle.sleep.resumed&&idle.sleep.wake_reason==EG_POWER_WAKE_TIMER&&now<deadline);
+    assert(idle.sleep.resumed&&idle.sleep.elapsed_valid&&idle.sleep.wake_reason==EG_POWER_WAKE_TIMER&&now<deadline);
+    assert(guard_calls==checks+1);
     assert(!timer&&!r.count&&light_calls==++entries);
     assert(!eg_power_diagnostics(&p,EG_POWER_NO_DEADLINE,&diag)&&diag.sleep.last_automatic&&diag.sleep.last.resumed);
     assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
@@ -266,6 +283,23 @@ int main(void)
     assert(!eg_power_sleep_cleanup(&p));
     assert(!eg_power_diagnostics(&p,EG_POWER_NO_DEADLINE,&diag));
     assert(diag.sleep.last.cleanup_error==ESP_FAIL&&diag.sleep.last.resumed&&!diag.status.sleep_cleanup_pending);
+    /* Clock regression between admission and entry must unwind timer
+     * without calling SDK sleep. Regression on wake preserves the pre-entry
+     * floor even when the old activity timestamp was much earlier. */
+    now+=EG_POWER_IDLE_AFTER_US;
+    uint64_t floor=now;
+    clock_rewind_on_setup=1;
+    assert(eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)==ESP_ERR_INVALID_STATE);
+    assert(idle.timer_us&&!idle.sleep.resumed&&!timer&&light_calls==entries);
+    assert(!status(&p).clock_valid&&status(&p).last_activity_us==floor);
+    clock_rewind_on_setup=0;now=floor+EG_POWER_IDLE_AFTER_US;
+    floor=now;clock_rewind_on_wake=1;
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle));
+    assert(idle.sleep.resumed&&!idle.sleep.elapsed_valid&&!idle.sleep.elapsed_us&&light_calls==++entries);
+    assert(!status(&p).clock_valid&&status(&p).last_activity_us==floor);
+    assert(!eg_power_idle_step(&p,EG_POWER_NO_DEADLINE,&idle)&&!idle.timer_us);
+    assert(!eg_power_diagnostics(&p,EG_POWER_NO_DEADLINE,&diag)&&!diag.sleep.last.elapsed_valid);
+    clock_rewind_on_wake=0;now=floor+1;
     /* Current boot owner loop: only while ON and guards clear; first wait
      * then one automatic sleep, then new peer inhibition exits without spin. */
     stop_after_delays=2;

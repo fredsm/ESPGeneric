@@ -106,12 +106,18 @@ static eg_power_t lifecycle_power;
 static eg_capabilities_t lifecycle_caps;
 static eg_event_bus_t lifecycle_events;
 static int32_t init(void){return eg_power_init(&lifecycle_power,&lifecycle_caps,&lifecycle_events);}
-static int32_t stop(void){return eg_power_shutdown(&lifecycle_power);}
+static int32_t stop(void)
+{
+    if (!lifecycle_power.initialized) return ESP_OK;
+    if (!lifecycle_power.running && (lifecycle_power.cpu_lock||lifecycle_power.sleep_lock))
+        return ESP_ERR_INVALID_STATE;
+    return eg_power_shutdown(&lifecycle_power);
+}
 static void lifecycle(void)
 {
     const eg_manager_t managers[]={
         {.id=0,.name="core",.flags=EG_MANAGER_REQUIRED},
-        {.id=1,.name="power",.flags=EG_MANAGER_BOOT,.dependencies=EG_MANAGER_BIT(0),.init=init,.stop=stop}
+        {.id=1,.name="power",.flags=EG_MANAGER_BOOT,.dependencies=EG_MANAGER_BIT(0),.start=init,.stop=stop}
     };
     eg_lifecycle_t r;
     eg_events_init(&lifecycle_events);
@@ -128,6 +134,24 @@ static void lifecycle(void)
     /* Explicit API cleanup is possible after holds release; lifecycle itself
      * does not retry a previously failed manager shutdown. */
     assert(!eg_power_shutdown(&lifecycle_power)&&!lifecycle_caps.ready);
+    /* New boot context: a completely unwound init failure is degraded,
+     * while failed native deletion must retain core dependencies. */
+    lifecycle_power=(eg_power_t){0};
+    assert(eg_lifecycle_init(&r,managers,2,&lifecycle_events));
+    pm_fail_create=1;
+    assert(eg_lifecycle_boot(&r,false)==EG_BOOT_DEGRADED);
+    assert(r.states[1]==EG_MANAGER_FAILED&&r.states[0]==EG_MANAGER_ACTIVE&&!pm_created);
+    assert(eg_lifecycle_shutdown(&r));
+    lifecycle_power=(eg_power_t){0};
+    assert(eg_lifecycle_init(&r,managers,2,&lifecycle_events));
+    pm_fail_create=2;pm_fail_delete=1;
+    assert(eg_lifecycle_boot(&r,false)==EG_BOOT_SAFE);
+    assert(r.states[1]==EG_MANAGER_CLEANUP_FAILED&&r.states[0]==EG_MANAGER_RETAINED);
+    assert(pm_created==1&&!lifecycle_caps.ready&&!snapshot(&lifecycle_power).native_ready);
+    lifecycle_events.dispatching=true;
+    assert(eg_power_shutdown(&lifecycle_power)==ESP_ERR_INVALID_STATE&&pm_created==1);
+    lifecycle_events.dispatching=false;
+    assert(!eg_power_shutdown(&lifecycle_power)&&!pm_created);
 }
 
 static void failures(void)

@@ -42,6 +42,8 @@ static void generic(void)
     const eg_battery_provider_t bad={.read=fake_read,.cleanup=fake_cleanup,.low_mv=3200};
     assert(eg_battery_init(&m,&bad,&caps,&events)==ESP_ERR_INVALID_ARG);
     const eg_battery_provider_t p={.read=fake_read,.cleanup=fake_cleanup,.low_mv=3500,.critical_mv=3200};
+    events.dispatching=true;assert(eg_battery_init(&m,&p,&caps,&events)==ESP_ERR_INVALID_STATE);
+    events.dispatching=false;
     assert(!eg_battery_init(&m,&p,&caps,&events));active=&m;
     assert(!reads&&!cleans&&status(&m).available&&!status(&m).valid&&!caps.ready);
     reading=(eg_battery_sample_t){.millivolts=3501,.source=EG_SOURCE_EXTERNAL};

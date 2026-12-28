@@ -449,7 +449,55 @@ Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-i
   malformed flags, safe mode, non-power console isolation, diagnostic
   semantics, saturated counters and boot-only idle gate.
 
-## Remaining implementation plan
+## 4V-4X: Regression, memory gates and software closure
+
+- **4V:** Preserve lifecycle dependencies if native initialization cannot
+  unwind its locks. Optional failures that fully unwind degrade normally;
+  retained state blocks event-dispatch cleanup and requires explicit recovery.
+  Keep sleep transactions busy through restoration, including retry, and reject
+  battery initialization during event dispatch. Existing guard and ownership
+  policies are unchanged; no peer is shut down to make sleep possible.
+- **4W:** Automatic entry samples the clock after its single peer guard pass,
+  checks the deadline again and retains a monotonic pre-entry activity floor.
+  A refused idle boundary does not overwrite sleep history. A clock regression
+  after resume is reported as an invalid elapsed duration, not invented time.
+  Diagnostics use one guard snapshot for both blocker masks. No new fields in
+  the 88-byte manager budget (elapsed validity uses existing result padding),
+  no new task, native lock, timer, persistent record or heap allocation.
+- **4X:** The size catalog records all 14 measured power-enabled compositions
+  from green run 52 (commit 8e4f3c1). Its standalone S3/P4 image sizes are
+  188559/204132 B; DIRAM 56887/78106 B. Keep all non-power budgets unchanged.
+  The P4 ADC-free battery-policy image/bin limits had only 96/80 B remaining;
+  reserve closure headroom of 512 B above their run 52 measurements
+  (205674/206016 B), retaining the DIRAM ceiling. Add real S3 octal and P4 hex
+  PSRAM power builds: measured run 52 PSRAM preset references plus 24 KiB
+  image/bin and 8 KiB DIRAM; these are bounded comparison references, not
+  measurements of the new composition. Both must link the governor and omit
+  the explicit deep-sleep entry backend. The existing console, no-PSRAM,
+  Wi-Fi, Ethernet, storage and battery cases retain their composition checks.
+
+### Hardware qualification checklist (pending)
+
+CI covers policy/fault regression, both target compilations, composition and
+static size limits. It cannot establish board current or electrical behavior.
+Before claiming physical support, verify each real board/memory variant:
+
+- Boot with default OFF, persisted ON and safe mode; verify temporary
+  Performance ownership returns to the selected baseline and normal tools
+  still operate. Confirm no forced disconnect, unmount or pin reassignment.
+- Measure frequency, idle/active/sleep current, minimum free internal heap and
+  main-task stack high-water mark; repeat idle cycles and check for leaks.
+- Confirm safe timer wake, elapsed reporting, near-deadline refusal and
+  independent sleep inhibitors; validate board-declared RTC GPIO electrically.
+  Deep sleep is explicit only; verify reboot/wake cause and retained settings.
+- Check PSRAM and console builds refuse raw sleep while preserving normal
+  operation. Exercise Wi-Fi/BLE/Ethernet/companion, mounted storage and active
+  peripheral claims; confirm sleep is refused rather than disrupting them.
+- On boards with declared battery hardware, compare calibrated ADC observations
+  against known source voltages, verify optional/unknown source state, and
+  confirm low/critical reporting never forces destructive shutdown.
+
+## Implementation status
 
 | Group | Scope |
 | --- | --- |
@@ -459,7 +507,7 @@ Pinned SDK documentation: [S3 oneshot](https://docs.espressif.com/projects/esp-i
 | 4M-4O | Complete: optional board-declared battery/source monitoring, calibrated ADC/provider, unknown states and voltage thresholds |
 | 4P-4R | Complete: cooperative idle admission, bounded deadline-aware automatic light-sleep service |
 | 4S-4U | Complete: compact diagnostics, boot/last wake, persisted ON/OFF preference and boot-only idle runtime |
-| 4V-4X | Lifecycle, coexistence, measured budgets and physical qualification/closure |
+| 4V-4X | Complete: software lifecycle/edge-case hardening, budget and composition regression; physical qualification pending |
 
 Physical validation must prove driver
 constraints, sleep/wake behavior, heap/stack use and measured current for each

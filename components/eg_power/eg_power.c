@@ -119,7 +119,7 @@ esp_err_t eg_power_init(eg_power_t *m, eg_capabilities_t *caps, eg_event_bus_t *
         /* Valid, unheld SDK handles cannot fail deletion. Preserve unexpected
          * cleanup failure for explicit shutdown without advertising readiness. */
         esp_err_t cleanup=delete_locks(m);
-        if (cleanup!=ESP_OK) m->initialized=true;
+        if (cleanup!=ESP_OK) { m->initialized=true; m->events=events; }
         return err;
     }
     *m=(eg_power_t){.last_activity_us=eg_system_uptime_us(),.capabilities=caps,

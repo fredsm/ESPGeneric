@@ -64,6 +64,6 @@ touch, and physical-input drivers are introduced separately.
 
 The optional [Power Manager](stage-4.md) arbitrates a single Power Saving ON/OFF preference, temporary Performance holds and independent no-sleep requirements with the existing owner-task and event contracts. In 4A-4C it is a policy-only service; the Connection, Storage and Resource Managers retain hardware ownership, and native CPU/sleep integration follows in later stages.
 
-The [Stage 6 tool framework](stage-6.md) uses an optional single Tool Manager on both targets, including headless boards. The later optional UI Manager combines layout, navigation, interaction and presentation; the optional Add-on Manager extends compiled functionality. There is no separate application hierarchy or manager per tool.
+The [Stage 6 tool framework](stage-6.md) uses an optional single Tool Manager on both targets, including headless boards. The optional UI Manager combines logical layout and navigation, with interaction and rendering added in later groups; the optional Add-on Manager extends compiled functionality. There is no separate application hierarchy or manager per tool.
 
 Stage 6D–6F adds bounded cooperative tool execution, an optional second slot with its own reserved owner tag, and composition-local scoped cleanup through existing services. Optional lifecycle peers preserve teardown dependencies without gating unrelated tool availability. No new runtime task or implicit activation.

@@ -262,7 +262,7 @@ def power_sleep_supported(selected):
         # or PSRAM scanout backend admitted by this composition policy.
         allowed |= {"presentation-power", "display", "touch", "backlight-pwm",
                     "lcd-spi", "oled-ssd1306", "touch-capacitive", "touch-xpt2046",
-                    "render-basic"}
+                    "render-basic", "ui-manager"}
     return "power" in selected and set(selected) <= allowed
 
 

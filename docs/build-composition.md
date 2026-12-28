@@ -52,3 +52,5 @@ Stage 3G–3I adds `wifi-native` (S3 native-radio prerequisite), which requires 
 Stage 6A-6C adds opt-in `tool-runtime` for both targets and build modes. It requires only core capabilities; no display, input, console, networking or PSRAM is selected. No preset or board enables it implicitly. The catalog is empty until explicit tool descriptors are linked in later groups.
 
 Stage 6G-6I: select `tool-console` explicitly for headless local tool invocation over the existing serial console. It pulls in `serial-console` and `tool-runtime`; standalone tool-runtime has no serial dependency. No presets change. See [Stage 6](stage-6.md) for commands and result semantics.
+
+Stage 6J-6L: select `ui-manager` explicitly for logical UI navigation and layout. It selects `display` and `tool-runtime` but no concrete display, input, renderer, or PSRAM. No provider means an inert UI; headless tool-only builds exclude the UI completely. See [Stage 6](stage-6.md).

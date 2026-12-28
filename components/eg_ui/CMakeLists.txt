@@ -1,0 +1,2 @@
+idf_component_register(SRCS "eg_ui.c" INCLUDE_DIRS "include" REQUIRES eg_tools eg_display)
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u eg_ui_grid_make" "-u eg_ui_grid_cell" "-u eg_ui_grid_hit" "-u eg_ui_init" "-u eg_ui_shutdown" "-u eg_ui_status" "-u eg_ui_set_grid" "-u eg_ui_set_page" "-u eg_ui_item" "-u eg_ui_open" "-u eg_ui_back" "-u eg_ui_home" "-u eg_ui_launch" "-u eg_ui_current_run")

@@ -1,4 +1,5 @@
 #include "eg_battery.h"
+#include <stddef.h>
 #include "eg_system.h"
 
 #if UINTPTR_MAX == UINT32_MAX

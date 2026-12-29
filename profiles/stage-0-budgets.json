@@ -3550,6 +3550,94 @@
       },
       "reference_commit": "d6ce9507002b4d5dcfc97235ddf956cdfd012222",
       "reference_run": 52413787664
+    },
+    "esp32s3/management": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management"
+      ],
+      "baseline": {
+        "bin": 169264,
+        "diram": 48935,
+        "image": 169155
+      },
+      "limit": {
+        "bin": 177456,
+        "diram": 49447,
+        "image": 177347
+      },
+      "reference_commit": "7ec46107bb1054f67182678cfd4d2d23e1fe85a7",
+      "reference_run": 52417863306
+    },
+    "esp32s3/management-services": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "peripheral-manager",
+        "power",
+        "storage",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 201440,
+        "diram": 57335,
+        "image": 201311
+      },
+      "limit": {
+        "bin": 209632,
+        "diram": 57847,
+        "image": 209503
+      },
+      "reference_commit": "7ec46107bb1054f67182678cfd4d2d23e1fe85a7",
+      "reference_run": 52417863306,
+      "board": "peripheral-services-esp32s3"
+    },
+    "esp32p4/management": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management"
+      ],
+      "baseline": {
+        "bin": 177280,
+        "diram": 66624,
+        "image": 176970
+      },
+      "limit": {
+        "bin": 185472,
+        "diram": 67136,
+        "image": 185162
+      },
+      "reference_commit": "7ec46107bb1054f67182678cfd4d2d23e1fe85a7",
+      "reference_run": 52417863306
+    },
+    "esp32p4/management-services": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "peripheral-manager",
+        "power",
+        "storage",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 219264,
+        "diram": 78554,
+        "image": 218930
+      },
+      "limit": {
+        "bin": 227456,
+        "diram": 79066,
+        "image": 227122
+      },
+      "reference_commit": "7ec46107bb1054f67182678cfd4d2d23e1fe85a7",
+      "reference_run": 52417863306,
+      "board": "peripheral-services-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -4410,6 +4498,32 @@
         "bin": 232704,
         "diram": 51047,
         "image": 232591
+      }
+    }
+  },
+  "stage8_foundation_reference": {
+    "commit": "7ec46107bb1054f67182678cfd4d2d23e1fe85a7",
+    "run": 52417863306,
+    "measurements": {
+      "esp32s3/minimal": {
+        "bin": 169264,
+        "diram": 48935,
+        "image": 169155
+      },
+      "esp32s3/peripheral-services": {
+        "bin": 201440,
+        "diram": 57335,
+        "image": 201311
+      },
+      "esp32p4/peripheral-services": {
+        "bin": 219264,
+        "diram": 78554,
+        "image": 218930
+      },
+      "esp32p4/minimal": {
+        "bin": 177280,
+        "diram": 66624,
+        "image": 176970
       }
     }
   }

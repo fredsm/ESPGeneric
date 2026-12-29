@@ -32,6 +32,40 @@ jobs:
         include:
           - target: esp32s3
             variant: f4r0
+            case: management
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: management
+            expect: management
+          - target: esp32s3
+            board: peripheral-services-esp32s3
+            variant: f4r0
+            case: management-services
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,peripheral-manager,power,storage,tool-runtime
+            expect: connectivity,management,peripheral-manager,power,storage,tool-runtime
+          - target: esp32p4
+            variant: f4r0
+            case: management
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: management
+            expect: management
+          - target: esp32p4
+            board: peripheral-services-esp32p4
+            variant: f4r0
+            case: management-services
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,peripheral-manager,power,storage,tool-runtime
+            expect: connectivity,management,peripheral-manager,power,storage,tool-runtime
+          - target: esp32s3
+            variant: f4r0
             case: peripheral-status-only
             mode: generic-configurable
             preset: minimal
@@ -1313,7 +1347,10 @@ jobs:
           docker run --rm -v "$PWD:/project" -w /project \
             -e TARGET -e BOARD -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e FEATURES -e EXPECT espressif/idf:v5.5.2 bash -c '
               set -euo pipefail
-              if [[ "$CASE" == "peripheral-tools-coexist" ]]; then
+              if [[ "$CASE" == "management-services" ]]; then
+                  mkdir -p boards/ci-peripheral-fixture
+                  cp "tests/fixtures/peripheral-services-$TARGET.json" boards/ci-peripheral-fixture/board.json
+                elif [[ "$CASE" == "peripheral-tools-coexist" ]]; then
                   mkdir -p boards/ci-peripheral-fixture
                   cp "tests/fixtures/native-peripheral-coexist-$TARGET.json" boards/ci-peripheral-fixture/board.json
                 elif [[ "$CASE" == "peripheral-tools" || "$CASE" == "rtc-gnss" || "$CASE" == "electrical-peripherals" || "$CASE" == "motion-sensors" || "$CASE" == "environmental-sensors" || "$CASE" == "native-peripheral-coexist" || "$CASE" == "peripheral-services" ]]; then
@@ -1441,7 +1478,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'peripheral-tools-coexist' && matrix.case != 'peripheral-tools' && matrix.case != 'rtc-gnss' && matrix.case != 'electrical-peripherals' && matrix.case != 'motion-sensors' && matrix.case != 'environmental-sensors' && matrix.case != 'native-peripheral-coexist' && matrix.case != 'peripheral-services' && matrix.case != 'stage6-ui-complete' && matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
+        if: matrix.case != 'management-services' && matrix.case != 'peripheral-tools-coexist' && matrix.case != 'peripheral-tools' && matrix.case != 'rtc-gnss' && matrix.case != 'electrical-peripherals' && matrix.case != 'motion-sensors' && matrix.case != 'environmental-sensors' && matrix.case != 'native-peripheral-coexist' && matrix.case != 'peripheral-services' && matrix.case != 'stage6-ui-complete' && matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

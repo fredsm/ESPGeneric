@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "id": "management",
+  "kind": "feature",
+  "component": "eg_management",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_management_init",
+    "eg_management_shutdown",
+    "eg_management_count",
+    "eg_management_at",
+    "eg_management_find",
+    "eg_management_availability",
+    "eg_management_set_policy",
+    "eg_management_submit",
+    "eg_management_pump",
+    "eg_management_query",
+    "eg_management_cancel",
+    "eg_management_quiescent",
+    "eg_management_capabilities"
+  ]
+}

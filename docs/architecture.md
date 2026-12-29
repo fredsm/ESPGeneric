@@ -67,3 +67,10 @@ The optional [Power Manager](stage-4.md) arbitrates a single Power Saving ON/OFF
 The [Stage 6 tool framework](stage-6.md) uses an optional single Tool Manager on both targets, including headless boards. The optional UI Manager combines logical layout and navigation, with an opt-in unified input adapter and rendering added in later groups; the optional Add-on Manager extends compiled functionality. There is no separate application hierarchy or manager per tool.
 
 Stage 6D–6F adds bounded cooperative tool execution, an optional second slot with its own reserved owner tag, and composition-local scoped cleanup through existing services. Optional lifecycle peers preserve teardown dependencies without gating unrelated tool availability. No new runtime task or implicit activation.
+
+The optional [Stage 8 management interface](stage-8.md) reuses existing
+capabilities and functional managers through an immutable catalog and one
+bounded cooperative owner-task request slot. Its local policy defaults to
+system read-only; remote admission is denied until a later authenticated
+transport is implemented. No manager task, hardware owner, remote server,
+persistent management setting or new default dependency is introduced.

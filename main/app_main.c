@@ -15,6 +15,9 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_MANAGEMENT
+#include "eg_management.h"
+#endif
 #ifdef EG_BUILD_HAS_UI_RENDER
 #include "eg_ui_render.h"
 #include "freertos/FreeRTOS.h"
@@ -184,14 +187,30 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI, M_PERIPHERALS };
-_Static_assert(M_PERIPHERALS < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI, M_PERIPHERALS, M_MANAGEMENT };
+_Static_assert(M_MANAGEMENT < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_MANAGEMENT
+static eg_management_t management;
+static const eg_management_operation_t management_ops[]={
+    {.id=EG_MGMT_OP_CAPABILITIES,.name="capabilities",.group=EG_MGMT_SYSTEM,
+     .access=EG_MGMT_READ,.response_max=16,.handle=eg_management_capabilities,.context=&capabilities}
+};
+static int32_t management_init(void)
+{
+    return eg_management_init(&management,management_ops,sizeof(management_ops)/sizeof(management_ops[0]),
+        &capabilities,&events)==EG_MGMT_OK?ESP_OK:ESP_ERR_INVALID_STATE;
+}
+static int32_t management_stop(void)
+{
+    return eg_management_shutdown(&management)==EG_MGMT_OK?ESP_OK:ESP_ERR_INVALID_STATE;
+}
+#endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
 static eg_peripherals_t peripherals;
 static int32_t peripherals_init(void)
@@ -696,6 +715,10 @@ static uint16_t power_sleep_guard(void)
     if(!eg_peripherals_quiescent(&peripherals))blocked|=EG_POWER_BLOCK_RESOURCES;
 #endif
 #endif
+#ifdef EG_BUILD_HAS_MANAGEMENT
+    if(lifecycle.states[M_MANAGEMENT]!=EG_MANAGER_ACTIVE || !eg_management_quiescent(&management))
+        blocked|=EG_POWER_BLOCK_LIFECYCLE;
+#endif
     return blocked;
 }
 
@@ -871,6 +894,10 @@ static const eg_manager_t managers[] = {
      .dependencies=EG_MANAGER_BIT(M_BOARD), .init=resources_init},
     {.id=M_CAPABILITIES, .name="capabilities", .flags=EG_MANAGER_REQUIRED,
      .dependencies=EG_MANAGER_BIT(M_RESOURCES), .init=capabilities_init},
+#ifdef EG_BUILD_HAS_MANAGEMENT
+    {.id=M_MANAGEMENT,.name="management",.flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES),.init=management_init,.stop=management_stop},
+#endif
 #ifdef EG_BUILD_HAS_DISPLAY
     {.id=M_DISPLAY, .name="display", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_CAPABILITIES), .init=display_init, .stop=display_stop},
@@ -1335,6 +1362,10 @@ static bool ui_run(void)
         if(ui_input.active){e=ui_poll_controls(&focus,&polling);if(e)break;}
 #endif
         (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
+#ifdef EG_BUILD_HAS_MANAGEMENT
+        if(lifecycle.states[M_MANAGEMENT]==EG_MANAGER_ACTIVE && management.result.state==EG_MGMT_PENDING)
+            (void)eg_management_pump(&management);
+#endif
         uint64_t now=eg_system_uptime_us();
         if(eg_tools_next_due(&tools)<=now){
             esp_err_t tool_error=eg_tools_pump(&tools,now);

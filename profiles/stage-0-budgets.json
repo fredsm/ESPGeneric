@@ -4176,6 +4176,178 @@
       "reference_commit": "6879022327fb6cfff5d2b377e84ae239f578b6a3",
       "reference_run": 52440357403,
       "board": "peripheral-services-esp32p4"
+    },
+    "esp32s3/management-http": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-http",
+        "network"
+      ],
+      "baseline": {
+        "bin": 274368,
+        "diram": 54031,
+        "image": 274255
+      },
+      "limit": {
+        "bin": 323520,
+        "diram": 56079,
+        "image": 323407
+      },
+      "reference_commit": "a344a7c04b5476ad15bdb84ca835c38e3b779a38",
+      "reference_run": 52442189951
+    },
+    "esp32s3/management-https": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "management-http",
+        "management-https",
+        "network",
+        "system-diagnostics",
+        "system-info",
+        "system-time"
+      ],
+      "baseline": {
+        "bin": 274368,
+        "diram": 54031,
+        "image": 274255
+      },
+      "limit": {
+        "bin": 667584,
+        "diram": 62223,
+        "image": 667471
+      },
+      "reference_commit": "a344a7c04b5476ad15bdb84ca835c38e3b779a38",
+      "reference_run": 52442189951
+    },
+    "esp32s3/management-https-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "management-http",
+        "management-https",
+        "network",
+        "peripheral-manager",
+        "power",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 274368,
+        "diram": 54031,
+        "image": 274255
+      },
+      "limit": {
+        "bin": 733120,
+        "diram": 70415,
+        "image": 733007
+      },
+      "reference_commit": "a344a7c04b5476ad15bdb84ca835c38e3b779a38",
+      "reference_run": 52442189951,
+      "board": "peripheral-services-esp32s3"
+    },
+    "esp32p4/management-http": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-http",
+        "network"
+      ],
+      "baseline": {
+        "bin": 301040,
+        "diram": 72478,
+        "image": 300676
+      },
+      "limit": {
+        "bin": 350192,
+        "diram": 74526,
+        "image": 349828
+      },
+      "reference_commit": "a344a7c04b5476ad15bdb84ca835c38e3b779a38",
+      "reference_run": 52442189951
+    },
+    "esp32p4/management-https": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "management-http",
+        "management-https",
+        "network",
+        "system-diagnostics",
+        "system-info",
+        "system-time"
+      ],
+      "baseline": {
+        "bin": 301040,
+        "diram": 72478,
+        "image": 300676
+      },
+      "limit": {
+        "bin": 694256,
+        "diram": 80670,
+        "image": 693892
+      },
+      "reference_commit": "a344a7c04b5476ad15bdb84ca835c38e3b779a38",
+      "reference_run": 52442189951
+    },
+    "esp32p4/management-https-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "management-http",
+        "management-https",
+        "network",
+        "peripheral-manager",
+        "power",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 301040,
+        "diram": 72478,
+        "image": 300676
+      },
+      "limit": {
+        "bin": 759792,
+        "diram": 88862,
+        "image": 759428
+      },
+      "reference_commit": "a344a7c04b5476ad15bdb84ca835c38e3b779a38",
+      "reference_run": 52442189951,
+      "board": "peripheral-services-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -5160,6 +5332,22 @@
         "image": 224196,
         "bin": 224544,
         "diram": 78746
+      }
+    }
+  },
+  "stage8_server_reference": {
+    "commit": "a344a7c04b5476ad15bdb84ca835c38e3b779a38",
+    "run": 52442189951,
+    "measurements": {
+      "esp32s3/network": {
+        "bin": 274368,
+        "diram": 54031,
+        "image": 274255
+      },
+      "esp32p4/network": {
+        "bin": 301040,
+        "diram": 72478,
+        "image": 300676
       }
     }
   }

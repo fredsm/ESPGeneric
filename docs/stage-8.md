@@ -273,6 +273,82 @@ create another resource ownership hierarchy. No default network service.
   CI verifies linked SDK crypto; physical crypto/transport validation
   is separate.
 
+## 8M-8O - Optional native HTTP/HTTPS server and coordination
+
+- 8M `management-http` selects existing network and versioned management
+  API, native ESP-IDF HTTPD only. No radio/provider, IP stack activation,
+  task, socket, port or certificate at boot. Explicit trusted owner start
+  on already READY STA/AP/Ethernet with current IPv4 address and dedicated
+  lease; plain HTTP registers only GET /healthz (fixed "ok", never device
+  details, credentials, management operations or redirects). One listener
+  per context, one native client socket, one queued connection, bounded
+  512-byte headers/64-byte URI, 2-second receive/send timeouts and one
+  response per connection, no keepalive, websocket, file or CORS handling.
+  Native HTTPD binds wildcard in pinned SDK; URI handlers check the
+  accepted socket's local IPv4 (including IPv4-mapped IPv6) against
+  selected interface, reject all others before returning data. This is
+  destination-address filtering, not a socket-interface bind; a TCP/TLS
+  handshake can still reach wildcard listener on other addresses. Use
+  only trusted local networks, not exposed to public internet.
+- 8N independent `management-https` requires HTTP lifecycle and existing
+  auth. Native ESP HTTPS server, explicit caller-owned certificate/private
+  key (max 4096 bytes each, immutable until confirmed stop; PEM lengths
+  include terminator), no generated/default key, no HTTP downgrade. Start
+  requires loaded non-revoked auth and ready manager. TLS 3-second handshake
+  timeout, one client, native 10 KiB server stack while active, no session
+  tickets. SDK dynamic TLS TX/RX buffer option and no client-side CA bundle
+  in this opt-in composition; leave other builds unchanged. Native
+  TLS record/handshake/HTTP parser heap is not a static memory guarantee.
+  No actual certificate acquisition/storage or user-facing enablement
+  in this group; clients must validate supplied device identity.
+  POST /api/v1, exact application/octet-stream, 4-68 byte v1 body,
+  Authorization Bearer followed by exactly 64 hexadecimal characters
+  (raw 32-byte token). Reject chunked or oversized input, missing/invalid
+  credentials and wrong local destination. Authenticated operation result
+  is binary response (max 73 bytes); unauthenticated requests receive
+  empty 401, unavailable/timeout 503, malformed input 400/415. No token
+  in URI or application logs, no remote provisioning. SDK header buffers
+  exist only for active session.
+- Native HTTPD task never invokes owner managers. One bounded exchange
+  (32-byte token, 68-byte request, 73-byte response) protected by SDK
+  critical section; one binary semaphore allocated on explicit HTTPS
+  start. Request body and owner wait each bounded to two seconds (native
+  per-read timeout may extend body deadline by one call); no automatic
+  retry. Owner claims pending exchange, authenticates and dispatches
+  synchronously through existing management slot, then signals result;
+  timeout before claim cancels and wipes input, in-flight timeout marks
+  abandoned without touching owner buffers, completion wipes credential
+  and drops abandoned response. A running operation cannot be preempted
+  or rolled back by client timeout. Client must not blindly retry writes.
+  Late semaphore wake is rechecked; stopping first closes admission and
+  wakes pending handler before SDK stop. No extra application task.
+- 8O manager uses one existing lifecycle/lease owner ID, depends on
+  network and management, optional power dependency orders shutdown.
+  Explicit start requires existing READY generation/IP, takes only
+  dedicated lease (never sets mode or starts radio), then shared NO_SLEEP
+  power hold if available. No performance boost. Owner pumps existing
+  network events and rechecks lease/generation/IPv4 before dispatch;
+  link/address change or network error stops service. Stop confirms
+  native task/socket cleanup before releasing lease, then power hold.
+  Failed native cleanup retains dependencies and quarantines service,
+  blocks restart and sleep; no auto retry. Other owners are preserved.
+  Idle registered service does not hold power or poll. UI owner pumps
+  when active; headless owner may explicitly start/pump the same service;
+  do not start from a blocking serial loop. No producer starts it yet;
+  panel onboarding/enable/disable and certificates follow in 8P-8R.
+- Six f4r0 native cases: HTTP-only +48 KiB image/bin and +2 KiB linked
+  DIRAM; HTTPS system-services +384 KiB/+8 KiB; HTTPS coexistence
+  with network, power, storage, tools and peripherals +448 KiB/+16 KiB
+  relative to the measured network baseline in green run 52442189951.
+  These initial gates include SDK HTTP/TLS and selected service code,
+  not measured runtime heap; tighten after native measurements in
+  closure. Coordinator <=64 bytes and caller-owned HTTPS bridge <=240
+  bytes on 32-bit, no permanent HTTPS bridge allocation in boot app.
+  Host tests cover lease and stale generation/address, failed startup,
+  failed cleanup, shared owners, optional power, and handoff cancellation
+  before/after claim. Physical HTTP/TLS/connectivity and runtime heap
+  high-water measurements remain separate qualification.
+
 ## Remaining groups
 
 | Group | Scope |
@@ -281,7 +357,7 @@ create another resource ownership hierarchy. No default network service.
 | 8D-8F | Implemented: system information, time, health and diagnostics |
 | 8G-8I | Implemented: configuration, persistence and local management interfaces |
 | 8J-8L | Implemented: versioned API, access policy, authentication and provisioning |
-| 8M-8O | Optional native HTTP/HTTPS server, connection and power coordination |
+| 8M-8O | Implemented: optional native HTTP/HTTPS server, connection and power coordination |
 | 8P-8R | Optional lightweight Web Panel |
 | 8S-8U | Controlled remote tools, storage integration and reference tools |
 | 8V-8X | Edge cases, measured memory budgets and closure |

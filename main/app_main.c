@@ -168,6 +168,9 @@
 #endif
 #ifdef EG_BUILD_HAS_NETWORK
 #include "eg_network.h"
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+#include "eg_server.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
 #include "eg_connectivity.h"
@@ -205,8 +208,8 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI, M_PERIPHERALS, M_MANAGEMENT };
-_Static_assert(M_MANAGEMENT < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI, M_PERIPHERALS, M_MANAGEMENT, M_MANAGEMENT_SERVER };
+_Static_assert(M_MANAGEMENT_SERVER < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
@@ -396,6 +399,9 @@ static eg_ble_t ble;
 #endif
 #ifdef EG_BUILD_HAS_NETWORK
 static eg_network_t network;
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+static eg_server_t management_server;
+#endif
 #endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
 static eg_connectivity_t connectivity;
@@ -747,6 +753,28 @@ static int32_t network_stop(void)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+#ifdef EG_BUILD_HAS_POWER
+static esp_err_t management_server_hold(void *ctx,bool acquire)
+{
+    return acquire?eg_power_request(ctx,M_MANAGEMENT_SERVER,EG_POWER_REQUIRE_NO_SLEEP):
+        eg_power_release(ctx,M_MANAGEMENT_SERVER,EG_POWER_REQUIRE_NO_SLEEP);
+}
+#endif
+static int32_t management_server_init(void)
+{
+    return eg_server_init(&management_server,&network,&connectivity,M_MANAGEMENT_SERVER,
+#ifdef EG_BUILD_HAS_POWER
+        management_server_hold,&power
+#else
+        NULL,NULL
+#endif
+    );
+}
+static int32_t management_server_stop(void)
+{return eg_server_stop(&management_server);}
+#endif
+
 #ifdef EG_BUILD_HAS_BATTERY
 static int32_t battery_init(void)
 {
@@ -775,6 +803,10 @@ static uint16_t power_sleep_guard(void)
 #ifdef EG_BUILD_HAS_NETWORK
     if (lifecycle.states[M_NETWORK]!=EG_MANAGER_ACTIVE ||
         !eg_net_sleep_quiescent(&network)) blocked|=EG_POWER_BLOCK_NETWORK;
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+    if(lifecycle.states[M_MANAGEMENT_SERVER]!=EG_MANAGER_ACTIVE||
+       !eg_server_sleep_quiescent(&management_server))blocked|=EG_POWER_BLOCK_NETWORK;
 #endif
 #ifdef EG_BUILD_HAS_STORAGE
     if (lifecycle.states[M_STORAGE]!=EG_MANAGER_ACTIVE ||
@@ -1018,6 +1050,14 @@ static const eg_manager_t managers[] = {
 #ifdef EG_BUILD_HAS_NETWORK
     {.id=M_NETWORK, .name="network", .flags=EG_MANAGER_BOOT,
      .dependencies=EG_MANAGER_BIT(M_CONNECTIVITY), .init=network_init, .stop=network_stop},
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+    {.id=M_MANAGEMENT_SERVER,.name="management-server",.flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_MANAGEMENT)|EG_MANAGER_BIT(M_NETWORK),
+#ifdef EG_BUILD_HAS_POWER
+     .optional_dependencies=EG_MANAGER_BIT(M_POWER),
+#endif
+     .init=management_server_init,.stop=management_server_stop},
 #endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
     {.id=M_CONNECTIVITY, .name="connectivity", .flags=EG_MANAGER_BOOT,
@@ -1488,6 +1528,9 @@ static bool ui_run(void)
         if(lifecycle.states[M_MANAGEMENT]==EG_MANAGER_ACTIVE && management.result.state==EG_MGMT_PENDING)
             (void)eg_management_pump(&management);
 #endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+        if(management_server.active)(void)eg_server_pump(&management_server);
+#endif
         uint64_t now=eg_system_uptime_us();
         if(eg_tools_next_due(&tools)<=now){
             esp_err_t tool_error=eg_tools_pump(&tools,now);
@@ -1514,7 +1557,11 @@ static bool ui_run(void)
          * Owner notification is reserved for future external frontends. */
         uint64_t due=eg_tools_next_due(&tools);
         now=eg_system_uptime_us();
-        if(pending || polling || events.count || due<=now)vTaskDelay(1);
+        if(pending || polling || events.count || due<=now
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+           || management_server.active
+#endif
+        )vTaskDelay(1);
         else if(due!=EG_TOOL_NO_DEADLINE){
             uint64_t delta=due-now;
             uint64_t tick_us=UINT64_C(1000000)/configTICK_RATE_HZ;
@@ -1524,6 +1571,9 @@ static bool ui_run(void)
         }else (void)ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
     }while(true);
     ESP_LOGW(TAG,"UI session stopped: %" PRId32,(int32_t)e);
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+    if(management_server.active)(void)eg_server_stop(&management_server);
+#endif
 #ifdef EG_BUILD_HAS_UI_INPUT
     if(controls_owned)ui_stop_controls(started);
 #ifdef EG_BUILD_HAS_REFERENCE_TOOLS
@@ -1596,6 +1646,12 @@ void app_main(void)
 #else
 #ifdef EG_BUILD_HAS_UI_RENDER
     if(mode!=EG_BOOT_SAFE && lifecycle.states[M_UI]==EG_MANAGER_ACTIVE && ui_run())return;
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+    while(management_server.active){
+        (void)eg_server_pump(&management_server);
+        if(management_server.active)vTaskDelay(1);
+    }
 #endif
 #ifdef EG_BUILD_HAS_POWER
     if (mode == EG_BOOT_NORMAL && config.value.power_saving &&

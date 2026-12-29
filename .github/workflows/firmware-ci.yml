@@ -32,6 +32,56 @@ jobs:
         include:
           - target: esp32s3
             variant: f4r0
+            case: management-http
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-http,network
+            expect: connectivity,management,management-api,management-http,network
+          - target: esp32s3
+            variant: f4r0
+            case: management-https
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,system-diagnostics,system-info,system-time
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,system-diagnostics,system-info,system-time
+          - target: esp32s3
+            board: peripheral-services-esp32s3
+            variant: f4r0
+            case: management-https-coexist
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime
+          - target: esp32p4
+            variant: f4r0
+            case: management-http
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-http,network
+            expect: connectivity,management,management-api,management-http,network
+          - target: esp32p4
+            variant: f4r0
+            case: management-https
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,system-diagnostics,system-info,system-time
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,system-diagnostics,system-info,system-time
+          - target: esp32p4
+            board: peripheral-services-esp32p4
+            variant: f4r0
+            case: management-https-coexist
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime
+          - target: esp32s3
+            variant: f4r0
             case: management-api
             mode: generic-configurable
             preset: minimal
@@ -1525,7 +1575,7 @@ jobs:
               if [[ "$CASE" == "system-time-sources" ]]; then
                   mkdir -p boards/ci-peripheral-fixture
                   cp "tests/fixtures/rtc-gnss-$TARGET.json" boards/ci-peripheral-fixture/board.json
-                elif [[ "$CASE" == "system-services-coexist" || "$CASE" == "management-config-coexist" || "$CASE" == "management-auth-coexist" || "$CASE" == "management-services" ]]; then
+                elif [[ "$CASE" == "system-services-coexist" || "$CASE" == "management-config-coexist" || "$CASE" == "management-auth-coexist" || "$CASE" == "management-https-coexist" || "$CASE" == "management-services" ]]; then
                   mkdir -p boards/ci-peripheral-fixture
                   cp "tests/fixtures/peripheral-services-$TARGET.json" boards/ci-peripheral-fixture/board.json
                 elif [[ "$CASE" == "peripheral-tools-coexist" ]]; then
@@ -1656,7 +1706,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'management-auth-coexist' && matrix.case != 'management-config-coexist' && matrix.case != 'system-services-coexist' && matrix.case != 'system-time-sources' && matrix.case != 'management-services' && matrix.case != 'peripheral-tools-coexist' && matrix.case != 'peripheral-tools' && matrix.case != 'rtc-gnss' && matrix.case != 'electrical-peripherals' && matrix.case != 'motion-sensors' && matrix.case != 'environmental-sensors' && matrix.case != 'native-peripheral-coexist' && matrix.case != 'peripheral-services' && matrix.case != 'stage6-ui-complete' && matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
+        if: matrix.case != 'management-https-coexist' && matrix.case != 'management-auth-coexist' && matrix.case != 'management-config-coexist' && matrix.case != 'system-services-coexist' && matrix.case != 'system-time-sources' && matrix.case != 'management-services' && matrix.case != 'peripheral-tools-coexist' && matrix.case != 'peripheral-tools' && matrix.case != 'rtc-gnss' && matrix.case != 'electrical-peripherals' && matrix.case != 'motion-sensors' && matrix.case != 'environmental-sensors' && matrix.case != 'native-peripheral-coexist' && matrix.case != 'peripheral-services' && matrix.case != 'stage6-ui-complete' && matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

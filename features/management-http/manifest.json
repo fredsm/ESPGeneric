@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "management-http",
+  "kind": "feature",
+  "component": "eg_management_http",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "management-api",
+    "network"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_server_init",
+    "eg_server_http_start",
+    "eg_server_start",
+    "eg_server_pump",
+    "eg_server_stop",
+    "eg_server_sleep_quiescent"
+  ]
+}

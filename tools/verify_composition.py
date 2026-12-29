@@ -90,6 +90,10 @@ def main():
         net_components = {"esp_netif", "lwip", "esp_event"}
         require((net_components <= built) if network or ble else not (net_components & built),
                 "unexpected native IP stack component membership")
+        require(("esp_http_server" in built)==("management-http" in expected),
+                "unexpected native HTTP server dependency")
+        require(("esp_https_server" in built)==("management-https" in expected),
+                "unexpected native HTTPS server dependency")
         wifi = "wifi-native" in expected
         hosted = "wifi-hosted" in expected
         require(("esp_wifi" in built) == (wifi or hosted or ble), "unexpected Wi-Fi component")

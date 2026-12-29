@@ -8,10 +8,10 @@ from pathlib import Path
 from tools.board_profiles import ROOT, ProfileError, load_registry
 from tools.build_selection import load_modules, load_presets, resolve
 from tools.board_profiles import resolve as resolve_board
-from tools.ota_manifest import prefix
+from tools.ota_manifest import prefix, key_hex, openssl, sign_manifest
 from tools.ota_profile import compatibility_id, SINGLE_SLOT_BYTES
 from tools.verify_composition import verify_partitions
-from tools.single_recovery import generate
+from tools.single_recovery import generate, recovery_size_metrics, stage_sd, verify_release
 
 
 class SingleRecoveryTests(unittest.TestCase):
@@ -73,3 +73,65 @@ class SingleRecoveryTests(unittest.TestCase):
             a=generate(Path(tmp),ident)
             self.assertEqual(a,generate(Path(tmp),ident))
             self.assertNotEqual(a,generate(Path(tmp),dict(ident,minimum=(1,2,4))))
+
+    def test_split_native_size_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "size.txt"
+            output = "Executing ninja size...\nTotal image size: 219587 bytes (.bin may be padded larger)\n"
+            with self.assertRaises(ProfileError):
+                recovery_size_metrics(output, report)
+            report.write_text("| DIRAM | 45,678 | 99 |\n", encoding="utf-8")
+            self.assertEqual(recovery_size_metrics(output, report), {"image":219587,"diram":45678})
+            with self.assertRaises(ProfileError):
+                recovery_size_metrics("no summary", report)
+            report.write_text("| DIRAM | 1 |\n| DIRAM | 2 |\n", encoding="utf-8")
+            with self.assertRaises(ProfileError):
+                recovery_size_metrics(output, report)
+
+    def test_sd_staging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            key = root / "sign.pem"
+            openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key)
+            for target, chip in (("esp32s3",9),("esp32p4",18)):
+                selection = {"target": target, "board_fingerprint": "board", "variant": "f4r0",
+                             "selected": ["ota-single"]}
+                identity = {"target": target, "compatibility": compatibility_id(selection),
+                            "key": key_hex(key), "minimum": [1,0,0]}
+                release = root / target
+                release.mkdir()
+                card = release / "card"
+                card.mkdir()
+                image = bytearray(128)
+                image[0],image[1],image[23] = 0xe9,1,1
+                struct.pack_into("<H",image,12,chip)
+                struct.pack_into("<I",image,32,0xabcd5432)
+                image[48:54] = b"1.2.3\0"
+                manifest = sign_manifest(selection,image,key)
+                (release/"firmware.bin").write_bytes(image)
+                (release/"firmware.manifest").write_bytes(manifest)
+                for invalid in (dict(identity, minimum=[2,0,0]),dict(identity,key=""),
+                                dict(identity,compatibility="00"*32),
+                                dict(identity,target="other")):
+                    with self.assertRaises(ProfileError):
+                        stage_sd(invalid,release,card)
+                    self.assertFalse((card/"EGUPDATE").exists())
+                with self.assertRaises(subprocess.CalledProcessError):
+                    verify_release(identity,manifest[:84]+bytes([manifest[84]^1])+manifest[85:],release/"firmware.bin")
+                (release/"firmware.bin").write_bytes(image+b"extra")
+                with self.assertRaises(ProfileError):
+                    stage_sd(identity,release,card)
+                image[-1]^=1
+                (release/"firmware.bin").write_bytes(image)
+                with self.assertRaises(ProfileError):
+                    stage_sd(identity,release,card)
+                image[-1]^=1
+                (release/"firmware.bin").write_bytes(image)
+                dest=stage_sd(identity,release,card)
+                self.assertEqual((dest/"firmware.mft").read_bytes(),manifest)
+                self.assertEqual((dest/"firmware.bin").read_bytes(),image)
+                with self.assertRaises(FileExistsError):
+                    stage_sd(identity,release,card)
+                archive=stage_sd(identity,release,card,backup=True)
+                self.assertEqual(archive.name,"EGBACKUP")
+                self.assertEqual((archive/"firmware.mft").read_bytes(),manifest)

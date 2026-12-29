@@ -114,3 +114,22 @@ class OtaTests(unittest.TestCase):
                     includes=[out,ROOT/"tests/ota_stubs",ROOT/"tests/stubs"]+[comp/c/"include" for c in ("eg_ota","eg_board","eg_capabilities","eg_platform")]
                     subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic",'-DTARGET_NAME="'+target+'"','-DCONFIG_IDF_TARGET_'+target.upper()+'=1',*["-I"+str(x) for x in includes],str(ROOT/"tests/ota_runtime_test.c"),str(comp/"eg_ota/eg_ota.c"),str(comp/"eg_ota/eg_ota_manifest.c"),str(comp/"eg_capabilities/eg_capabilities.c"),"-o",str(exe),"-lcrypto"],check=True)
                     subprocess.run([str(exe)],check=True)
+
+    def test_activation(self):
+        cc=shutil.which(os.environ.get("CC","cc"));self.assertIsNotNone(cc)
+        modules=load_modules();presets=load_presets(modules);comp=ROOT/"components"
+        for target in ("esp32s3","esp32p4"):
+            with self.subTest(target=target),tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp);board=resolve(load_registry(),target=target)
+                chosen=select(modules,presets,board,"board-specific",features=["ota-activation"])
+                generate(chosen,out)
+                exe=out/("ota.exe" if os.name=="nt" else "ota")
+                includes=[out,ROOT/"tests/ota_stubs",ROOT/"tests/stubs"]+[comp/c/"include" for c in
+                    ("eg_ota","eg_ota_activation","eg_board","eg_capabilities","eg_platform")]
+                subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic",
+                    '-DTARGET_NAME="'+target+'"','-DCONFIG_IDF_TARGET_'+target.upper()+'=1',
+                    *["-I"+str(x) for x in includes],str(ROOT/"tests/ota_runtime_test.c"),
+                    str(comp/"eg_ota/eg_ota.c"),str(comp/"eg_ota/eg_ota_manifest.c"),
+                    str(comp/"eg_ota_activation/eg_ota_activation.c"),
+                    str(comp/"eg_capabilities/eg_capabilities.c"),"-o",str(exe),"-lcrypto"],check=True)
+                subprocess.run([str(exe)],check=True)

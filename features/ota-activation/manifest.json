@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "ota-activation",
+  "kind": "feature",
+  "component": "eg_ota_activation",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "ota"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_ota_activate",
+    "eg_ota_trial_accept",
+    "eg_ota_trial_reject",
+    "eg_ota_trial_status",
+    "eg_ota_power_bind",
+    "eg_ota_sleep_quiescent"
+  ]
+}

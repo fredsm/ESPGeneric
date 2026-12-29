@@ -140,3 +140,5 @@ Stage 10G-10I adds mandatory signed 148-byte OTA metadata within the optional OT
 Stage 10J-10L adds optional ota-https: explicit HTTPS release download over an already-ready Connection Manager uplink, caller-provisioned CA, fixed signed manifest, 1 KiB borrowed streaming buffer and fail-closed lease/OTA cleanup. No radio auto-start, background download, route change or activation. See [Stage 10](docs/stage-10.md).
 
 Stage 10M-10O adds optional ota-stream and ota-local for trusted local source callbacks and signed offline firmware installation through the existing Storage Manager. Read-only mounted FAT/SD files, a 1 KiB caller-owned buffer, exact size/EOF checks and fail-closed token/handle cleanup; no automatic mount, file mutation, network, or activation. See [Stage 10](docs/stage-10.md).
+
+Stage 10P-10R adds optional ota-activation: rehash staged flash before native boot selection, explicit healthy trial acceptance or rejection, native unconfirmed-reset rollback, and optional Power Manager NO_SLEEP ownership. No automatic confirmation or abrupt restart. See [Stage 10](docs/stage-10.md).

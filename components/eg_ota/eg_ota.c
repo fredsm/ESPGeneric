@@ -2,6 +2,9 @@
 #include "eg_ota_crypto.h"
 #include "eg_board.h"
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+#include "eg_ota_activation_internal.h"
+#endif
 #include "esp_app_desc.h"
 #include "esp_flash.h"
 #include "esp_image_format.h"
@@ -60,8 +63,53 @@ esp_err_t eg_ota_init(eg_ota_t *ota,eg_capabilities_t *caps)
     if(running<0||boot<0)return ESP_ERR_INVALID_STATE;
     if(!eg_capabilities_set_ready(caps,EG_CAP_OTA,true))return ESP_ERR_INVALID_STATE;
     *ota=(eg_ota_t){.caps=caps,.sequence=ota->sequence,.status={flash,EG_OTA_SLOT_BYTES,(uint8_t)running,(uint8_t)boot,(uint8_t)(1-running)}};
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    esp_ota_img_states_t state;
+    if(running==boot&&!esp_ota_get_state_partition(running?b:a,&state)){
+        if(state==ESP_OTA_IMG_VALID)ota->trial=EG_OTA_TRIAL_VALID;
+        else if(state==ESP_OTA_IMG_PENDING_VERIFY)ota->trial=EG_OTA_TRIAL_PENDING;
+    }
+#endif
     return ESP_OK;
 }
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+/* An uncertain native metadata/hold operation cannot be retried blindly. */
+esp_err_t eg_ota_activation_quarantine(eg_ota_t *ota,esp_err_t e)
+{
+    ota->progress.state=EG_OTA_QUARANTINED;
+    if(!ota->progress.error)ota->progress.error=e;
+    ota->progress.cleanup_error=e;
+    (void)eg_capabilities_set_ready(ota->caps,EG_CAP_OTA,false);
+    return e;
+}
+esp_err_t eg_ota_activation_release(eg_ota_t *ota)
+{
+    if(!ota->held)return ESP_OK;
+    esp_err_t e=ota->hold(false);
+    if(e)return eg_ota_activation_quarantine(ota,e);
+    ota->held=false;return ESP_OK;
+}
+static esp_err_t acquire_hold(eg_ota_t *ota)
+{
+    if(!ota->hold||ota->held)return ESP_OK;
+    ota->held=true;
+    esp_err_t e=ota->hold(true);
+    if(e){
+        esp_err_t cleanup=eg_ota_activation_release(ota);
+        if(cleanup)ota->progress.error=e;
+    }
+    return e;
+}
+esp_err_t eg_ota_power_bind(eg_ota_t *ota,eg_ota_hold_t hold)
+{
+    if(!ota||!hold)return ESP_ERR_INVALID_ARG;
+    if(!ota->caps||!(ota->caps->ready&EG_CAP_OTA)||ota->hold||
+       ota->progress.state!=EG_OTA_IDLE)return ESP_ERR_INVALID_STATE;
+    ota->hold=hold;
+    return ota->trial!=EG_OTA_TRIAL_VALID?acquire_hold(ota):ESP_OK;
+}
+#endif
+
 /* Pinned SDK abort returns NOT_FOUND if no operation owns the handle. Any
  * unexpected cleanup failure retains the handle and quarantines this owner. */
 static esp_err_t close_session(eg_ota_t *ota,eg_ota_state_t state,esp_err_t error)
@@ -81,8 +129,16 @@ static esp_err_t close_session(eg_ota_t *ota,eg_ota_state_t state,esp_err_t erro
         }
         ota->native_handle=0;
     }
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    esp_err_t hold_error=eg_ota_activation_release(ota);
+    if(hold_error)return error?error:hold_error;
+#endif
     return error;
 }
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+esp_err_t eg_ota_activation_fail(eg_ota_t *ota,esp_err_t error)
+{return close_session(ota,EG_OTA_FAILED,error);}
+#endif
 esp_err_t eg_ota_shutdown(eg_ota_t *ota)
 {
     if(!ota||!ota->caps)return ESP_ERR_INVALID_STATE;
@@ -91,6 +147,10 @@ esp_err_t eg_ota_shutdown(eg_ota_t *ota)
         esp_err_t err=close_session(ota,EG_OTA_CANCELLED,ESP_OK);
         if(err)return err;
     }
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    esp_err_t hold_error=eg_ota_activation_release(ota);
+    if(hold_error)return hold_error;
+#endif
     (void)eg_capabilities_set_ready(ota->caps,EG_CAP_OTA,false);
     *ota=(eg_ota_t){.sequence=ota->sequence};return ESP_OK;
 }
@@ -127,6 +187,10 @@ static const esp_partition_t *inactive(const eg_ota_t *ota)
     if(slot(next,a,b)!=ota->status.inactive_slot)return NULL;
     return ota->status.inactive_slot?b:a;
 }
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+const esp_partition_t *eg_ota_activation_inactive(const eg_ota_t *ota)
+{return inactive(ota);}
+#endif
 static bool owns(const eg_ota_t *ota,uint32_t token)
 {return ota&&ota->caps&&token&&ota->progress.token==token&&ota->progress.state==EG_OTA_WRITING;}
 static bool ready(const eg_ota_t *ota)
@@ -145,12 +209,29 @@ esp_err_t eg_ota_begin(eg_ota_t *ota,const uint8_t *manifest,size_t length,uint3
     if(!ota||!ota->caps||!ready(ota)||ota->progress.state==EG_OTA_WRITING||
        ota->progress.state==EG_OTA_QUARANTINED||ota->native_handle||ota->hash_active||
        ota->sequence==UINT32_MAX||!inactive(ota))return ESP_ERR_INVALID_STATE;
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    if(ota->trial!=EG_OTA_TRIAL_VALID)return ESP_ERR_INVALID_STATE;
+    esp_ota_img_states_t state;
+    if(esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)||state!=ESP_OTA_IMG_VALID){
+        ota->trial=EG_OTA_TRIAL_UNKNOWN;
+        (void)acquire_hold(ota);
+        return ESP_ERR_INVALID_STATE;
+    }
+#endif
     eg_ota_manifest_info_t verified;
     esp_err_t err=eg_ota_manifest_check(ota,manifest,length,&verified);
     if(err)return err;
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    bool already_held=ota->held;
+    err=acquire_hold(ota);if(err)return err;
+#endif
     mbedtls_sha256_init(&ota->hash);
     if(mbedtls_sha256_starts(&ota->hash,0)){
-        mbedtls_sha256_free(&ota->hash);return ESP_FAIL;
+        mbedtls_sha256_free(&ota->hash);
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+        if(!already_held)(void)eg_ota_activation_release(ota);
+#endif
+        return ESP_FAIL;
     }
     ota->hash_active=true;
     memcpy(ota->expected_hash,verified.sha256,sizeof(ota->expected_hash));

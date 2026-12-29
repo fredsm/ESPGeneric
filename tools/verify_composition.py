@@ -153,7 +153,7 @@ def main():
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
         verify_server_isolation(built, symbols, expected)
-        if "ota" in expected:
+        if "ota" in expected and "ota-activation" not in expected:
             require({"esp_ota_begin", "esp_ota_write", "esp_ota_end", "esp_ota_abort",
                      "esp_ota_get_running_partition", "esp_ota_get_boot_partition",
                      "esp_ota_get_next_update_partition", "esp_image_get_metadata"} <= symbols,
@@ -162,6 +162,20 @@ def main():
                           "esp_ota_mark_app_valid_cancel_rollback", "esp_ota_mark_app_invalid_rollback_and_reboot"} & symbols),
                     "OTA staging must not link activation, resume or rollback operations")
         panel_console = {"web-panel", "serial-console"} <= expected
+        if "ota-activation" in expected:
+            require({"esp_ota_begin", "esp_ota_write", "esp_ota_end", "esp_ota_abort",
+                     "esp_ota_get_running_partition", "esp_ota_get_boot_partition",
+                     "esp_ota_get_next_update_partition", "esp_image_get_metadata",
+                     "esp_ota_set_boot_partition", "esp_ota_get_state_partition",
+                     "esp_ota_mark_app_valid_cancel_rollback", "esp_ota_mark_app_invalid_rollback",
+                     "esp_ota_check_rollback_is_possible", "esp_partition_read"} <= symbols,
+                    "missing native OTA activation or trial operations")
+            require(not ({"esp_ota_resume", "esp_ota_write_with_offset",
+                          "esp_ota_mark_app_invalid_rollback_and_reboot"} & symbols),
+                    "activation must not add resume or immediate rollback reboot")
+        elif "ota" in expected:
+            require("esp_ota_mark_app_invalid_rollback" not in symbols,
+                    "staging-only build must not link trial rejection")
         if "ota" in expected:
             require({"mbedtls_ecdsa_verify", "mbedtls_sha256_update", "esp_ota_get_partition_description"} <= symbols,
                     "missing native OTA authentication linkage")

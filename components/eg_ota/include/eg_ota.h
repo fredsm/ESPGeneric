@@ -37,13 +37,17 @@ typedef struct {
 } eg_ota_status_t;
 typedef enum {
     EG_OTA_IDLE, EG_OTA_WRITING, EG_OTA_STAGED, EG_OTA_CANCELLED,
-    EG_OTA_FAILED, EG_OTA_QUARANTINED
+    EG_OTA_FAILED, EG_OTA_QUARANTINED, EG_OTA_ACTIVATED, EG_OTA_ROLLBACK_SELECTED
 } eg_ota_state_t;
 typedef struct {
     uint32_t token, image_bytes, written_bytes;
     esp_err_t error, cleanup_error;
     uint8_t state;
 } eg_ota_progress_t;
+/* Cached native boot state (only populated by ota-activation selection). */
+typedef enum { EG_OTA_TRIAL_UNKNOWN, EG_OTA_TRIAL_VALID,
+               EG_OTA_TRIAL_PENDING, EG_OTA_TRIAL_REJECTED } eg_ota_trial_t;
+typedef esp_err_t (*eg_ota_hold_t)(bool acquire);
 /* Private caller-owned bookkeeping. Initially zero; never copy or modify.
  * The boot-local sequence is retained on shutdown/reinit to reject stale tokens. */
 typedef struct {
@@ -54,7 +58,9 @@ typedef struct {
     mbedtls_sha256_context hash;
     uint8_t expected_hash[32];
     uint16_t expected_version[3];
-    bool hash_active;
+    eg_ota_hold_t hold; /* optional, owner-task power coordination */
+    uint8_t trial;
+    bool hash_active,held;
 } eg_ota_t;
 
 /* Normal-boot discovery is read-only. All APIs are single owner task;
@@ -79,7 +85,7 @@ esp_err_t eg_ota_begin(eg_ota_t *ota,const uint8_t *manifest,size_t length,uint3
 esp_err_t eg_ota_write(eg_ota_t *ota, uint32_t token, uint32_t offset, const void *data, size_t length);
 /* Finish requires the exact advertised byte count and native image validation;
  * incomplete finish aborts. STAGED means authenticated and native-validated,
- * but never selected for boot in this increment. */
+ * but never selected for boot by the staging API. */
 esp_err_t eg_ota_finish(eg_ota_t *ota, uint32_t token);
 esp_err_t eg_ota_cancel(eg_ota_t *ota, uint32_t token);
 /* Readable even after readiness is lost/cleanup quarantined. */

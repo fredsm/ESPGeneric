@@ -30,9 +30,11 @@ class PowerTests(unittest.TestCase):
     def test_sleep_composition(self):
         for modules in (["power"], ["power", "network", "connectivity", "wifi-native"],
                         ["power", "storage", "storage-flash", "spi"],
-                        ["power", "connectivity", "network", "wifi-hosted", "ble-native"]):
+                        ["power", "connectivity", "network", "wifi-hosted", "ble-native"],
+                        ["power", "ota", "ota-activation"],
+                        ["power", "ota", "ota-activation", "ota-stream", "ota-local", "storage"]):
             self.assertTrue(power_sleep_supported(modules))
-        for modules in ([], ["storage"], ["power", "serial-console"], ["power", "future"]):
+        for modules in ([], ["storage"], ["power", "serial-console"], ["power", "future"], ["power", "ota"], ["power", "ota", "ota-https", "network", "connectivity"]):
             self.assertFalse(power_sleep_supported(modules))
 
     def test_power_size_gates(self):
@@ -42,7 +44,8 @@ class PowerTests(unittest.TestCase):
         # Stage 4 reference excludes later independently gated compositions.
         power_cases = {k for k, v in cases.items() if "power" in v["selected"]
                        and not {"display", "touch", "input", "tool-runtime"} & set(v["selected"])}
-        self.assertEqual(power_cases - set(reference), {"esp32s3/power-psram", "esp32p4/power-psram"})
+        self.assertEqual(power_cases - set(reference), {"esp32s3/power-psram", "esp32p4/power-psram",
+                    "esp32s3/ota-activation-power", "esp32p4/ota-activation-power"})
         self.assertEqual(len(reference), 14)
         for key, actual in reference.items():
             self.assertEqual(set(actual), {"bin", "image", "diram"})

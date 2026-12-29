@@ -17,7 +17,7 @@ class OtaLocalTests(unittest.TestCase):
         presets = load_presets(modules)
         rows, mode, _ = choose(cases, modules, "fast", paths=["features/ota-local/manifest.json"])
         self.assertEqual(mode, "fast")
-        self.assertEqual(len(rows), 20)
+        self.assertEqual(len(rows), 10 + sum(r['group'] == 'ota' for r in cases))
         for target in ("esp32s3", "esp32p4"):
             self.assertTrue({target + "/" + c for c in ("ota", "ota-storage-flash", "ota-https", "ota-local", "ota-stream")}
                             <= set(map(key, rows)))

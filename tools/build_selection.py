@@ -275,6 +275,8 @@ def power_sleep_supported(selected):
         allowed |= {"presentation-power", "display", "touch", "backlight-pwm",
                     "lcd-spi", "oled-ssd1306", "touch-capacitive", "touch-xpt2046",
                     "render-basic", "ui-manager"}
+    if "automation-dispatch" in selected:
+        allowed |= {"automation", "automation-persistence", "automation-dispatch"}
     return "power" in selected and set(selected) <= allowed
 
 

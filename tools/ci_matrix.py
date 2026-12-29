@@ -221,6 +221,21 @@ def comparison(base, head, cases):
                     paths.remove(verifier)
             except (OSError, UnicodeError):
                 pass
+    selector = "tools/build_selection.py"
+    if selector in paths:
+        old_selector = subprocess.run(["git", "show", base + ":" + selector], cwd=ROOT, capture_output=True)
+        if old_selector.returncode == 0:
+            try:
+                old_text = old_selector.stdout.decode("utf-8").splitlines()
+                new_text = (ROOT / selector).read_text(encoding="utf-8").splitlines()
+                anchor = '    return "power" in selected and set(selected) <= allowed'
+                insertion = ['    if "automation-dispatch" in selected:',
+                             '        allowed |= {"automation", "automation-persistence", "automation-dispatch"}']
+                if old_text.count(anchor) == 1 and new_text == old_text[:old_text.index(anchor)] + insertion + old_text[old_text.index(anchor):]:
+                    paths.remove(selector)
+                    paths.append("features/automation-dispatch/manifest.json")
+            except (OSError, UnicodeError):
+                pass
     if CATALOG in paths:
         old = subprocess.run(["git", "show", base + ":" + CATALOG], cwd=ROOT, capture_output=True)
         if old.returncode == 0:

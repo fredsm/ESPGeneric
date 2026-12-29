@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "automation-dispatch",
+  "kind": "feature",
+  "component": "eg_automation_dispatch",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "automation"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_automation_dispatch_step",
+    "eg_automation_dispatch_due",
+    "eg_automation_dispatch_sleep_ready"
+  ]
+}

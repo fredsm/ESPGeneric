@@ -1,4 +1,5 @@
 #include "eg_automation.h"
+#include "eg_automation_dispatch.h"
 #include <assert.h>
 #include <string.h>
 
@@ -178,6 +179,47 @@ static esp_err_t bridge_retire(void *ctx,uint8_t owner)
 }
 static bool bridge_enabled(void *ctx,uint16_t id)
 {return id!=1||!((bridge_leases_t *)ctx)->disabled;}
+static void dispatch(void)
+{
+    eg_automation_t m={0};eg_tools_t tools={0};eg_capabilities_t caps={0};
+    eg_event_bus_t events={0};eg_tool_slot_t bg={0};
+    bridge_tool_t a={0};bridge_leases_t leases={0};
+    const eg_tool_ops_t ops={.start=bridge_start,.step=bridge_step,.stop=bridge_stop};
+    const eg_tool_descriptor_t cat[]={{.id=1,.name="work",.ops=&ops,.context=&a,.flags=EG_TOOL_BACKGROUND}};
+    const eg_tool_binding_t b={.admit=bridge_admit,.retire=bridge_retire,.context=&leases,
+        .events=&events,.background=&bg,.foreground_owner=1,.background_owner=2};
+    assert(eg_capabilities_init(&caps,0,0,EG_CAP_TOOLS|EG_CAP_AUTOMATION));
+    assert(eg_tools_init(&tools,cat,1,&caps)&&eg_tools_bind(&tools,&b)==ESP_OK);
+    assert(eg_automation_init(&m,&tools,&caps,&events)==ESP_OK);
+    eg_automation_rule_t r=rule(1);r.trigger=EG_AUTOMATION_BOOT;r.timeout_s=1;
+    assert(eg_automation_put(&m,&r)==ESP_OK);
+    r.id=2;r.timeout_s=2;assert(eg_automation_put(&m,&r)==ESP_OK);
+    assert(eg_automation_set_enabled(&m,true)==ESP_OK);
+    assert(eg_automation_dispatch_step(&m,0,0)==ESP_ERR_INVALID_STATE);
+    assert(!eg_automation_dispatch_sleep_ready(&m,0));
+    assert(eg_automation_start(&m,0)==ESP_OK);
+    (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
+    assert(eg_automation_dispatch_due(&m)==2*SEC);
+    assert(eg_automation_dispatch_sleep_ready(&m,SEC));
+    assert(!eg_automation_dispatch_sleep_ready(&m,2*SEC));
+    assert(eg_automation_dispatch_step(&m,2*SEC,0)==ESP_OK&&a.starts==1&&a.steps==0);
+    assert(!eg_automation_dispatch_sleep_ready(&m,2*SEC));
+    (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
+    assert(eg_automation_dispatch_due(&m)==3*SEC);
+    assert(eg_automation_dispatch_step(&m,3*SEC,0)==ESP_OK&&a.steps==0&&a.starts==1&&a.stops==1);
+    eg_automation_status_t st;assert(eg_automation_status(&m,1,&st)&&st.last.outcome==EG_AUTO_OUTCOME_TIMEOUT);
+    assert(eg_automation_dispatch_step(&m,3*SEC,0)==ESP_OK&&a.starts==2);
+    assert(eg_automation_dispatch_step(&m,4*SEC,0)==ESP_OK&&a.steps==1&&a.stops==2);
+    assert(eg_automation_status(&m,2,&st)&&st.last.outcome==EG_AUTO_OUTCOME_SUCCESS);
+    (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
+    assert(eg_automation_dispatch_due(&m)==UINT64_MAX&&eg_automation_dispatch_sleep_ready(&m,4*SEC));
+    events.dispatching=true;assert(!eg_automation_dispatch_sleep_ready(&m,4*SEC));
+    assert(eg_automation_dispatch_step(&m,4*SEC,0)==ESP_ERR_INVALID_STATE);events.dispatching=false;
+    assert(eg_automation_dispatch_step(&m,3*SEC,0)==ESP_ERR_INVALID_ARG);
+    m.quarantined=true;assert(!eg_automation_dispatch_sleep_ready(&m,4*SEC));m.quarantined=false;
+    assert(eg_automation_shutdown(&m)==ESP_OK&&eg_tools_shutdown(&tools));
+}
+
 static void bridge(void)
 {
     eg_automation_t m={0};eg_tools_t tools={0};eg_capabilities_t caps={0};
@@ -514,5 +556,6 @@ int main(void)
     triggers();
     bridge();
     event_triggers();
+    dispatch();
     return 0;
 }

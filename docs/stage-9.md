@@ -227,6 +227,48 @@ local-management coexistence on both targets; measured 9J-9L CI reference
 52566408194 anchors independent +4 KiB firmware/image and +64 bytes linked
 DIRAM ceilings. The original automation-only ceilings remain unchanged.
 
+## 9P-9R — power coordination, cooperative dispatch, wake scheduling
+
+Select `automation-dispatch` explicitly to run schedules in the existing
+application owner task. It depends on automation only; persistence, power,
+clock, display and console are independently optional. Start once after
+normal boot, following inert restoration; safe/degraded boot never starts
+unattended work. The existing two-second grace and per-rule initial delay
+remain in effect. The owner drains bounded event batches, services automation
+before pumping due tools (timeout/cancellation wins), reconciles a completed
+owned token after pumping, and admits at most one occurrence per cycle.
+No additional task, native timer, heap allocation, queue, power lock, or
+resident dispatcher context. Foreground and other background tools remain
+under the existing Tool Manager rules.
+
+Headless operation blocks on the earliest monotonic tool/automation deadline
+or owner notification, indefinitely when there is no work. UI rendering
+retains its own redraw/input pacing; serial and panel paths use existing
+cooperative wait hooks. Calendar time is sampled from the optional trusted
+Time Service during owner cycles; invalid/unavailable UTC does not arm
+calendar triggers. Console or UI faults disable unattended dispatch and
+settle only its owned run. Serial exit can continue headless execution.
+
+Power Saving remains the single user switch. Only an explicitly coordinated
+headless composition may enter automatic light sleep, at the existing idle
+threshold and with the earliest scheduler/tool/SDK timer deadline passed to
+Power Manager. Existing wake margin, minimum duration, maximum sleep window,
+resource/peer guards and error cleanup remain authoritative. Active claims,
+tool runs, pending events, quarantine, readiness loss and due work inhibit
+sleep. A future armed deadline is allowed only inside the synchronous
+automatic idle boundary; explicit light/deep sleep cannot bypass an enabled
+automation catalog. No automatic deep sleep. Serial, active UI and other
+uncoordinated compositions remain excluded. No sleep retries after a native
+error. Physical wake latency and consumption are not proven by linked-size CI.
+
+Eight added native cases exercise dispatch with persisted headless rules,
+local management/tool console, power, and fixture UI on S3 and P4. Previous
+cases and budgets are unchanged. Independent prior CI measurements bound
+dispatcher-only linked growth to +6 KiB flash/image and +128 bytes DIRAM;
+combined power and UI cases allow the additional selected modules, anchored
+to measured power or UI baselines. These limits do not measure stack high-water
+or actual sleep current. Full regression retains every historical case.
+
 ## Validation and budgets
 
 Host tests exercise configuration/schema rejection, full catalog and sparse

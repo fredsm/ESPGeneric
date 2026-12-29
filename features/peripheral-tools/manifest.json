@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "peripheral-tools",
+  "kind": "feature",
+  "component": "eg_peripheral_tools",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "reference-tools",
+    "peripheral-diagnostics"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_peripheral_tools_bind",
+    "eg_peripheral_tools_catalog",
+    "eg_peripheral_tools_addons"
+  ]
+}

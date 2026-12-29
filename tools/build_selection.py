@@ -257,6 +257,14 @@ POWER_SLEEP_MODULES = frozenset({
 
 def power_sleep_supported(selected):
     allowed = POWER_SLEEP_MODULES
+    if "peripheral-power" in selected:
+        # Only reviewed providers whose close releases or quarantines every
+        # hardware claim. Active sessions always block the runtime guard.
+        allowed |= {"peripheral-power", "peripheral-diagnostics", "peripheral-tools",
+                    "reference-tools", "addon-manager", "adc-native", "pwm-native", "pulse-native",
+                    "sensor-sht31", "sensor-bme280", "sensor-bh1750", "sensor-lis3dh", "sensor-mpu6050",
+                    "sensor-ina219", "gpio-mcp23017", "onewire-native", "sensor-ds18b20",
+                    "rtc-ds3231", "gnss-nmea"}
     if "presentation-power" in selected:
         # Only stopped, explicitly coordinated providers. No input polling
         # or PSRAM scanout backend admitted by this composition policy.

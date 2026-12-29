@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "peripheral-diagnostics",
+  "kind": "feature",
+  "component": "eg_peripheral_diagnostics",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "peripheral-manager"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_peripheral_diagnostics",
+    "eg_peripheral_device_diagnostics"
+  ]
+}

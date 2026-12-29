@@ -30,14 +30,10 @@ static esp_err_t complete(void *ctx,uint8_t owner,uint64_t now,eg_tool_next_t *n
 }
 static esp_err_t stop(void *ctx,uint8_t owner,eg_tool_exit_t reason)
 {(void)ctx;(void)owner;(void)reason;return ESP_OK;}
-static const eg_tool_ops_t uptime_ops={.start=uptime,.step=complete,.stop=stop};
-static const eg_tool_ops_t heap_ops={.start=heap,.step=complete,.stop=stop};
-static const eg_tool_ops_t wait_ops={.start=wait,.step=complete,.stop=stop,.argument_types={EG_TOOL_VALUE_U32}};
-static const eg_tool_descriptor_t catalog[]={
-    {.id=EG_REF_UPTIME,.name="Uptime seconds",.category=EG_TOOL_SYSTEM,.ops=&uptime_ops},
-    {.id=EG_REF_FREE_HEAP,.name="Free heap bytes",.category=EG_TOOL_SYSTEM,.ops=&heap_ops},
-    {.id=EG_REF_WAIT,.name="Wait milliseconds",.category=EG_TOOL_UTILITIES,.flags=EG_TOOL_BACKGROUND,.ops=&wait_ops},
-};
+const eg_tool_ops_t eg_ref_uptime_ops={.start=uptime,.step=complete,.stop=stop};
+const eg_tool_ops_t eg_ref_heap_ops={.start=heap,.step=complete,.stop=stop};
+const eg_tool_ops_t eg_ref_wait_ops={.start=wait,.step=complete,.stop=stop,.argument_types={EG_TOOL_VALUE_U32}};
+static const eg_tool_descriptor_t catalog[]={EG_REFERENCE_CATALOG_ENTRIES};
 static const uint16_t diagnostics[]={EG_REF_UPTIME,EG_REF_FREE_HEAP},utilities[]={EG_REF_WAIT};
 static const eg_addon_descriptor_t addons[]={
     {.id=0,.name="Diagnostics",.tools=diagnostics,.count=2},

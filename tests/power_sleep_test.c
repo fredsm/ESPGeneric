@@ -184,6 +184,19 @@ int main(void)
     assert(eg_power_sleep_blockers(&p,q.mode)==(EG_POWER_BLOCK_UNCOORDINATED|EG_POWER_BLOCK_READY));
 #endif
     caps.compiled&=~EG_CAP_TOOLS;caps.ready&=~EG_CAP_TOOLS;
+    caps.compiled|=EG_CAP_PERIPHERALS;caps.ready|=EG_CAP_PERIPHERALS;
+#ifdef EG_POWER_PERIPHERALS_COORDINATED
+    assert(!eg_power_sleep_blockers(&p,q.mode));
+    peer_blocks=EG_POWER_BLOCK_RESOURCES; /* live conversion or quarantined peer */
+    assert(eg_power_sleep_blockers(&p,q.mode)==EG_POWER_BLOCK_RESOURCES);
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    q.mode=EG_POWER_DEEP_SLEEP;
+    assert(eg_power_sleep(&p,&q,&out)==ESP_ERR_INVALID_STATE);
+    q.mode=EG_POWER_LIGHT_SLEEP;peer_blocks=0;
+#else
+    assert(eg_power_sleep_blockers(&p,q.mode)==(EG_POWER_BLOCK_UNCOORDINATED|EG_POWER_BLOCK_READY));
+#endif
+    caps.compiled&=~EG_CAP_PERIPHERALS;caps.ready&=~EG_CAP_PERIPHERALS;
     caps.compiled|=EG_CAP_BATTERY;caps.ready|=EG_CAP_BATTERY;
     assert(!eg_power_sleep_blockers(&p,q.mode));
     peer_blocks=EG_POWER_BLOCK_BATTERY;

@@ -3342,6 +3342,88 @@
       "reference_commit": "59a817ffa386a48a6c9a8079cd936bc1dc8994e0",
       "reference_run": 52400584558,
       "board": "rtc-gnss-esp32p4"
+    },
+    "esp32s3/peripheral-tools": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "gnss-nmea",
+        "gpio",
+        "gpio-mcp23017",
+        "i2c",
+        "onewire-native",
+        "peripheral-diagnostics",
+        "peripheral-manager",
+        "peripheral-power",
+        "peripheral-tools",
+        "power",
+        "reference-tools",
+        "rtc-ds3231",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-ds18b20",
+        "sensor-ina219",
+        "sensor-lis3dh",
+        "sensor-mpu6050",
+        "sensor-sht31",
+        "tool-runtime",
+        "uart"
+      ],
+      "baseline": {
+        "bin": 232704,
+        "diram": 51047,
+        "image": 232591
+      },
+      "limit": {
+        "bin": 273664,
+        "diram": 61287,
+        "image": 273551
+      },
+      "reference_commit": "edecdcf0c1f5d4e7cab45e867607c928cbefb2be",
+      "reference_run": 52403526831,
+      "board": "peripheral-tools-esp32s3"
+    },
+    "esp32p4/peripheral-tools": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "gnss-nmea",
+        "gpio",
+        "gpio-mcp23017",
+        "i2c",
+        "onewire-native",
+        "peripheral-diagnostics",
+        "peripheral-manager",
+        "peripheral-power",
+        "peripheral-tools",
+        "power",
+        "reference-tools",
+        "rtc-ds3231",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-ds18b20",
+        "sensor-ina219",
+        "sensor-lis3dh",
+        "sensor-mpu6050",
+        "sensor-sht31",
+        "tool-runtime",
+        "uart"
+      ],
+      "baseline": {
+        "bin": 256704,
+        "diram": 69314,
+        "image": 256378
+      },
+      "limit": {
+        "bin": 297664,
+        "diram": 79554,
+        "image": 297338
+      },
+      "reference_commit": "edecdcf0c1f5d4e7cab45e867607c928cbefb2be",
+      "reference_run": 52403526831,
+      "board": "peripheral-tools-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -4085,6 +4167,22 @@
         "bin": 208288,
         "diram": 50551,
         "image": 208167
+      }
+    }
+  },
+  "stage7_tools_reference": {
+    "commit": "edecdcf0c1f5d4e7cab45e867607c928cbefb2be",
+    "run": 52403526831,
+    "measurements": {
+      "esp32s3/rtc-gnss": {
+        "bin": 232704,
+        "diram": 51047,
+        "image": 232591
+      },
+      "esp32p4/rtc-gnss": {
+        "bin": 256704,
+        "diram": 69314,
+        "image": 256378
       }
     }
   }

@@ -1,7 +1,13 @@
 #include "eg_web_panel.h"
+#ifdef EG_PANEL_OTA
+extern const uint8_t page_start[] asm("_binary_panel_ota_html_start");
+extern const uint8_t page_end[] asm("_binary_panel_ota_html_end");
+static const char csp[]="default-src 'none'; script-src 'sha256-kVITDWFAXmAeHY3UYgGcuYvM4hi03mbp7E0dzkbvHqA='; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+#else
 extern const uint8_t page_start[] asm("_binary_panel_html_start");
 extern const uint8_t page_end[] asm("_binary_panel_html_end");
 static const char csp[]="default-src 'none'; script-src 'sha256-bIvuKRn8SNAeiu0hrTjr/onnjxUpz2dEMVdoZgUpM4U='; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+#endif
 static esp_err_t page(httpd_req_t *r)
 {
     if(!eg_http_local_address(r->user_ctx,r))return ESP_FAIL;

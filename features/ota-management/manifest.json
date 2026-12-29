@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "ota-management",
+  "kind": "feature",
+  "component": "eg_ota_management",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "ota-activation",
+    "management"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_ota_manage_status",
+    "eg_ota_manage_command",
+    "eg_ota_manage_restart_ready"
+  ]
+}

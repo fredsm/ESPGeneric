@@ -19,6 +19,20 @@ class WebPanelTests(unittest.TestCase):
         subprocess.run([node,str(ROOT/"tests/web_panel_browser_test.js"),
             str(ROOT/"components/eg_web_panel/panel.html")],check=True)
 
+    def test_ota_page(self):
+        p=ROOT/"components/eg_web_panel"
+        html=(p/"panel_ota.html").read_text(encoding="utf-8")
+        orig=(p/"panel.html").read_text(encoding="utf-8")
+        script=html.split("<script>",1)[1].split("</script>",1)[0]
+        fingerprint=base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        self.assertIn("sha256-"+fingerprint,(p/"eg_web_panel.c").read_text())
+        self.assertEqual(set(re.findall(r'data-op="(\d+)"',html)),{"1","2","3","4","6","8","10","11","12","22"})
+        self.assertLessEqual(len(html.encode())-len(orig.encode()),1024)
+        self.assertEqual(script.count('fetch("/api/v1"'),1)
+        self.assertNotRegex(html,r"localStorage|sessionStorage|document\.cookie|innerHTML|setInterval|https?://")
+        node=shutil.which("node")
+        if node:subprocess.run([node,str(ROOT/"tests/web_panel_browser_test.js"),str(p/"panel_ota.html")],check=True)
+
     def test_flash_page(self):
         p=ROOT/"components/eg_web_panel"
         html=(p/"panel.html").read_text(encoding="utf-8")

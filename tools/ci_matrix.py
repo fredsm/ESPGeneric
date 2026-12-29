@@ -210,7 +210,7 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
             selected.update(key(r) for r in cases if r["case"]=="automation-dispatch-ui")
         # OTA layout, authenticated streaming and HTTPS isolation are independent
         # regression gates; retain all OTA cases when the transport is changed.
-        if affected & {"ota", "ota-https", "ota-stream", "ota-local", "ota-activation"}:
+        if affected & {"ota", "ota-https", "ota-stream", "ota-local", "ota-activation", "ota-management", "ota-console"}:
             selected.update(key(r) for r in cases if r["group"]=="ota")
         require(selected <= {key(r) for r in cases}, "unknown changed CI case")
         # At most two representatives per affected module per applicable
@@ -241,6 +241,17 @@ def comparison(base, head, cases):
     except (subprocess.CalledProcessError, UnicodeError):
         return [], [], True
     changed = []
+    if "features/ota-management/manifest.json" in paths:
+        # Exact optional management/console composition gates.
+        transitions = {'tools/build_selection.py': ('af6de54f9e1023a3240a4b186ecdbade24ee1053c40ad893dd266c726e88e8cd', '1d976ccbeb3573ddc5c74dbf9ae21f5b1e3df11bdb2cd42d7193d3a93624ccb9'), 'tools/verify_composition.py': ('e58febaf091359724936527d4f9321e29bcedef7ec60a9df33bd010da8aff6ac', '74758934552e798bc899952a9dc800c6d2d4e5537891f39b8565e81ee9eddaec')}
+        for path,(before,after) in transitions.items():
+            if path not in paths:
+                continue
+            prior = subprocess.run(["git", "show", base + ":" + path], cwd=ROOT, capture_output=True)
+            current = (ROOT / path).read_text(encoding="utf-8").encode()
+            if (prior.returncode == 0 and hashlib.sha256(prior.stdout).hexdigest() == before and
+                    hashlib.sha256(current).hexdigest() == after):
+                paths.remove(path)
     if "features/ota-activation/manifest.json" in paths:
         # Exact isolated activation gates only; arbitrary shared edits remain full.
         activation_transitions = {'tools/build_selection.py': ('0759899c679bcad304b8207dbe74dcbddd8bfdbac3bfd17b1b22036812db6d68', 'af6de54f9e1023a3240a4b186ecdbade24ee1053c40ad893dd266c726e88e8cd'), 'tools/verify_composition.py': ('41370a2b2a84fe0f3a3bdda393ea685c05f2dbfe21ef1998b047a9556143e63c', 'e58febaf091359724936527d4f9321e29bcedef7ec60a9df33bd010da8aff6ac')}

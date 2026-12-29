@@ -491,3 +491,55 @@ and quarantine. Existing tests cover native PM behavior. Native CI
 requires selected activation functions and forbids immediate-reboot
 rollback/resume linkage. Physical reset, brownout/boot failure and
 rollback qualification on S3/P4 remain pending.
+
+## 10S-10U: OTA management, read-only panel and release distribution
+
+- Explicit ota-management selects OTA activation and the existing Management
+  Manager, not a separate manager/task. A 32-byte versioned LE status
+  snapshot reports ready, progress, trial, running/boot/inactive slots,
+  restart readiness, live token, image/written bytes, error/cleanup and slot
+  size. Local operation IDs 20 (status) and 21 (five-byte command) are in a
+  new local-only group. The persisted remote authorization mask remains
+  unchanged; it cannot grant the OTA group. No writes authorized at boot.
+- Local trusted commands: cancel or activate with the exact nonzero staged
+  token; accept only with an explicit healthy decision AND normal lifecycle
+  boot; reject with explicit confirmation. The native manager rechecks state
+  and signature/hash policy. The activation handler borrows 1 KiB stack
+  scratch only during the operation. No automatic trial acceptance.
+- Separately select ota-console for physical headless console commands:
+  `ota status`, `ota activate TOKEN`, `ota cancel TOKEN`,
+  `ota accept healthy`, `ota reject confirm`, `ota restart confirm`.
+  Each mutation temporarily grants only the local OTA group and restores
+  policy. Restart is armed only after verified activation/rejection; type
+  `exit` to cleanly close console ownership, recheck OTA state and shut down
+  the existing lifecycle. A console/manager cleanup failure refuses restart.
+  No new console task, endpoint, remote firmware write or reboot authority.
+- With ota-console plus ota-local, copy firmware.bin and firmware.manifest
+  to the root of an already mounted logical volume and use
+  `ota install VOLUME`. This explicitly invokes the existing read-only
+  storage/stream installer with a 1 KiB temporary buffer and reserved OTA
+  owner; it returns the staged token, never automatically activates or
+  mounts/formats the volume. HTTPS installs remain explicit owner-task calls
+  with caller-provisioned URL/CA and existing connection lease policy.
+- When ota-management and web-panel are both selected, the existing HTTPS
+  panel has one additional read-only Firmware update status view using
+  authenticated system-read operation 22. The local approval token is zeroed.
+  No new URL, server, upload, remote activation, remote approval or restart.
+  The ordinary panel is unchanged; only one CSP-protected flash page is linked.
+- Offline distribution: `python -m tools.ota_manifest release --build BUILD
+  --key PRIVATE.pem --output NEW_DIRECTORY` verifies the build artifacts,
+  compares the private key's public point to the build's provisioned trust
+  anchor, and creates only firmware.bin and its signed firmware.manifest.
+  Output must not exist; the manifest is written last. No key, bootloader,
+  partition table, settings, automatic publishing or unsigned fallback.
+  Host the exact files over HTTPS or copy them to local storage. Device-side
+  signature, compatibility, version and image verification remain authoritative.
+
+Four new native composition cases per target cover management-only,
+console-only, console + local flash storage and management + web panel.
+All 241 prior IDs and regression limits are retained (249 total).
+Provisional new linked-size gates use previous case ceilings plus explicit
+feature headroom; actual measurements and target peak stack/heap are to be
+reviewed in closure. Existing no-OTA compositions do not gain resident state,
+OTA commands, remote operations or panel content. Hardware qualification
+of power-loss recovery, trial self-tests and orderly restart is still pending.

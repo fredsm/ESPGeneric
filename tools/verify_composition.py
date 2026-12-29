@@ -162,6 +162,8 @@ def main():
                           "esp_ota_mark_app_valid_cancel_rollback", "esp_ota_mark_app_invalid_rollback_and_reboot"} & symbols),
                     "OTA staging must not link activation, resume or rollback operations")
         panel_console = {"web-panel", "serial-console"} <= expected
+        require(("eg_ota_manage_public_status" in symbols) == ({"ota-management", "web-panel"} <= expected),
+                "unexpected OTA web status linkage")
         if "ota-activation" in expected:
             require({"esp_ota_begin", "esp_ota_write", "esp_ota_end", "esp_ota_abort",
                      "esp_ota_get_running_partition", "esp_ota_get_boot_partition",
@@ -307,6 +309,7 @@ def main():
         for ident, module in modules.items():
             for symbol in module["link_symbols"]:
                 enabled = (ident in expected or (hosted and ident == "wifi-native" and symbol != "eg_wifi_provider")
+                           or ("ota-console" in expected and symbol == "eg_console_run_cooperative")
                            or ((panel_console or {"automation-dispatch", "serial-console"} <= expected) and symbol == "eg_console_run_cooperative"))
                 require((symbol in symbols) == enabled,
                         f"unexpected ELF symbol state: {symbol}")

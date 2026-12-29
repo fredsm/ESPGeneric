@@ -75,6 +75,29 @@ def sign_manifest(selection, image, key):
     return message + raw_signature(openssl("dgst", "-sha256", "-sign", key, data=message))
 
 
+def release_pair(selection, image, key, output, trust_key):
+    """Publish a signed, immutable-name pair in a new directory.
+    The manifest is written last; never overwrite a previous release.
+    The selected build must contain the exact signing public key.
+    """
+    require(key_hex(key) == trust_key.lower(), "signing key does not match firmware trust anchor")
+    manifest = sign_manifest(selection, image, key)
+    output.mkdir()
+    written = []
+    try:
+        for name, data in (("firmware.bin", image), ("firmware.manifest", manifest)):
+            path = output / name
+            with path.open("xb") as out:
+                written.append(path)
+                out.write(data)
+    except OSError:
+        for path in reversed(written):
+            path.unlink()
+        output.rmdir()
+        raise
+    return manifest
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -84,6 +107,10 @@ def main():
     package.add_argument("--key", type=Path, required=True)
     package.add_argument("--build", type=Path, required=True)
     package.add_argument("--output", type=Path, required=True)
+    release = sub.add_parser("release")
+    release.add_argument("--key", type=Path, required=True)
+    release.add_argument("--build", type=Path, required=True)
+    release.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.command == "key-hex":
@@ -93,10 +120,18 @@ def main():
             board = read_json(build / "generated/board/selection.json")
             selection = read_json(build / "generated/composition/selection.json")
             verify_artifacts(build, board, selection)
-            manifest = sign_manifest(selection, (build / "espgeneric.bin").read_bytes(), args.key)
-            with args.output.open("xb") as out:
-                out.write(manifest)
-            print(f"Signed {len(manifest)}-byte manifest: {args.output}")
+            image = (build / "espgeneric.bin").read_bytes()
+            if args.command == "release":
+                config = (build / "sdkconfig").read_text(encoding="utf-8")
+                anchor = re.findall(r'^CONFIG_EG_OTA_TRUST_KEY_HEX="([0-9a-fA-F]{130})"$', config, re.M)
+                require(len(anchor) == 1, "build has no provisioned OTA trust anchor")
+                release_pair(selection, image, args.key, args.output, anchor[0])
+                print(f"Signed release pair: {args.output}")
+            else:
+                manifest = sign_manifest(selection, image, args.key)
+                with args.output.open("xb") as out:
+                    out.write(manifest)
+                print(f"Signed {len(manifest)}-byte manifest: {args.output}")
     except (ProfileError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"OTA signing failed: {exc}\n")
 

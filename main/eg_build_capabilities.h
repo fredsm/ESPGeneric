@@ -80,5 +80,8 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_MANAGEMENT
     compiled |= EG_CAP_MANAGEMENT;
 #endif
+#ifdef EG_BUILD_HAS_AUTOMATION
+    compiled |= EG_CAP_AUTOMATION;
+#endif
     return compiled;
 }

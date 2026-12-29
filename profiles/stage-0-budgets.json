@@ -4861,6 +4861,112 @@
       "reference_commit": "37da6d6c2ff4173f1962809d718bf0a4a75a3904",
       "reference_run": 52466861542,
       "board": "esp32-p4-function-ev-board-v1-5-2"
+    },
+    "esp32s3/automation": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "automation",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 172304,
+        "image": 172191,
+        "diram": 49055
+      },
+      "limit": {
+        "bin": 180496,
+        "image": 180383,
+        "diram": 50591
+      },
+      "reference_commit": "df3e5b82d75e9ac7abf0b8e60a418a3e93fe95a2",
+      "reference_run": 52475809614
+    },
+    "esp32s3/automation-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 206464,
+        "image": 206351,
+        "diram": 54023
+      },
+      "limit": {
+        "bin": 214656,
+        "image": 214543,
+        "diram": 55559
+      },
+      "reference_commit": "df3e5b82d75e9ac7abf0b8e60a418a3e93fe95a2",
+      "reference_run": 52475809614
+    },
+    "esp32p4/automation": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "automation",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 181104,
+        "image": 180788,
+        "diram": 66764
+      },
+      "limit": {
+        "bin": 189296,
+        "image": 188980,
+        "diram": 68300
+      },
+      "reference_commit": "df3e5b82d75e9ac7abf0b8e60a418a3e93fe95a2",
+      "reference_run": 52475809614
+    },
+    "esp32p4/automation-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 222512,
+        "image": 222182,
+        "diram": 73098
+      },
+      "limit": {
+        "bin": 230704,
+        "image": 230374,
+        "diram": 74634
+      },
+      "reference_commit": "df3e5b82d75e9ac7abf0b8e60a418a3e93fe95a2",
+      "reference_run": 52475809614
     }
   },
   "stage2_storage_reference": {
@@ -6170,6 +6276,32 @@
         "bin": 650688,
         "image": 650567,
         "diram": 84159
+      }
+    }
+  },
+  "stage9_foundation_reference": {
+    "commit": "df3e5b82d75e9ac7abf0b8e60a418a3e93fe95a2",
+    "run": 52475809614,
+    "measurements": {
+      "esp32s3/stage8-local-complete": {
+        "bin": 206464,
+        "image": 206351,
+        "diram": 54023
+      },
+      "esp32p4/stage8-local-complete": {
+        "bin": 222512,
+        "image": 222182,
+        "diram": 73098
+      },
+      "esp32s3/tool-runtime": {
+        "bin": 172304,
+        "image": 172191,
+        "diram": 49055
+      },
+      "esp32p4/tool-runtime": {
+        "bin": 181104,
+        "image": 180788,
+        "diram": 66764
       }
     }
   }

@@ -114,3 +114,5 @@ Stage 8P-8R adds optional `web-panel`: one embedded HTTPS read-only browser page
 Stage 8S-8U adds independent `management-tools` and `management-storage` adapters: explicitly authorized synchronous uptime/free-heap reference tools and read-only volume health, exposed through the same optional HTTPS Web Panel. No arbitrary remote execution, file access, new task or default write grant.
 
 Stage 8V-8X closes management failure paths, pins 42 measured S3/P4 native size regression fences, and adds four local-only/native-network panel compositions. The minimal/default firmware is unchanged; physical TLS, network and runtime heap qualification remain separate. See [Stage 8 closure](docs/stage-8.md).
+
+Stage 9A-9C adds an opt-in headless automation catalog, eight fixed rule slots, typed configuration and a cooperative explicit-deadline scheduler. Global automation defaults OFF; the foundation does not invoke tools or create tasks, timers or queues. See [Stage 9](docs/stage-9.md).

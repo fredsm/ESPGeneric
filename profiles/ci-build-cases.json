@@ -3045,6 +3045,66 @@
       "fast": false,
       "fixture": "",
       "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "automation",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "tool-runtime,automation",
+      "expect": "automation,tool-runtime",
+      "board": "",
+      "group": "automation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "automation-coexist",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "management-tools,management-storage,system-info,system-diagnostics,system-time,management-local,tool-console,automation",
+      "expect": "addon-manager,automation,management,management-config,management-local,management-storage,management-tools,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime",
+      "board": "",
+      "group": "automation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "automation",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "tool-runtime,automation",
+      "expect": "automation,tool-runtime",
+      "board": "",
+      "group": "automation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "automation-coexist",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "management-tools,management-storage,system-info,system-diagnostics,system-time,management-local,tool-console,automation",
+      "expect": "addon-manager,automation,management,management-config,management-local,management-storage,management-tools,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime",
+      "board": "",
+      "group": "automation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

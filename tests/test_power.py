@@ -45,7 +45,8 @@ class PowerTests(unittest.TestCase):
         power_cases = {k for k, v in cases.items() if "power" in v["selected"]
                        and not {"display", "touch", "input", "tool-runtime"} & set(v["selected"])}
         self.assertEqual(power_cases - set(reference), {"esp32s3/power-psram", "esp32p4/power-psram",
-                    "esp32s3/ota-activation-power", "esp32p4/ota-activation-power"})
+                    "esp32s3/ota-activation-power", "esp32p4/ota-activation-power",
+                    "esp32s3/ota-complete", "esp32p4/ota-complete"})
         self.assertEqual(len(reference), 14)
         for key, actual in reference.items():
             self.assertEqual(set(actual), {"bin", "image", "diram"})

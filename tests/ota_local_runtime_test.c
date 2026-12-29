@@ -10,7 +10,7 @@
 enum {GOOD, MF_SIZE, MF_TRUNC, MF_TRAIL, MF_CLOSE, MF_OPEN_PARTIAL,
       BAD_SIG, IMAGE_DIR, IMAGE_SIZE, IMAGE_SEEK, IMAGE_OPEN_PARTIAL,
       IMAGE_TRUNC, IMAGE_TRAIL, IMAGE_READ_ERR, IMAGE_CLOSE,
-      IMAGE_BAD_COUNT, WRITE_FAIL, FINISH_FAIL, OTA_QUARANTINE};
+      IMAGE_BAD_COUNT, WRITE_FAIL, FINISH_FAIL, OTA_QUARANTINE, BEGIN_QUARANTINE};
 static unsigned fault,begins,writes,finishes,cancels,manifest_opens,image_opens,closes;
 static uint32_t held;
 static unsigned positions[4];
@@ -29,6 +29,7 @@ bool eg_ota_progress(const eg_ota_t *o,eg_ota_progress_t *out)
 esp_err_t eg_ota_begin(eg_ota_t *o,const uint8_t *manifest,size_t n,uint32_t *token)
 {
     assert(o==&ota&&!(held&2u)&&!(held&4u));++begins;*token=0;
+    if(fault==BEGIN_QUARANTINE){progress.state=EG_OTA_QUARANTINED;progress.cleanup_error=ESP_FAIL;return ESP_ERR_INVALID_STATE;}
     if(fault==BAD_SIG||n!=EG_OTA_MANIFEST_BYTES||manifest[0]!=7)return ESP_ERR_INVALID_CRC;
     *token=42;progress=(eg_ota_progress_t){.token=42,.image_bytes=IMAGE,.state=EG_OTA_WRITING};return ESP_OK;
 }
@@ -134,7 +135,7 @@ static esp_err_t generic_close(void *ctx){(void)ctx;++generic_closes;return faul
 int main(void)
 {
     for(unsigned kind=EG_STORAGE_FLASH;kind<=EG_STORAGE_SDMMC;++kind){
-        for(unsigned f=GOOD;f<=OTA_QUARANTINE;++f){
+        for(unsigned f=GOOD;f<=BEGIN_QUARANTINE;++f){
             reset(f,kind,true);eg_ota_stream_result_t r;eg_fs_handle_t other;
             assert(!eg_fs_open(&storage,OTHER,VOL,"other",EG_FS_OPEN_READ,&other));
             esp_err_t e=install(&r);assert(e==r.error&&(held&8u)&&eg_fs_owner_has_handles(&storage,OTHER));
@@ -143,9 +144,9 @@ int main(void)
                     manifest_opens==1&&image_opens==1&&!cancels&&!eg_fs_owner_has_handles(&storage,OWNER));
             }else{
                 assert(e&&progress.state!=EG_OTA_STAGED);
-                if(f<=BAD_SIG)assert(!image_opens&&!writes);
+                if(f<=BAD_SIG||f==BEGIN_QUARANTINE)assert(!image_opens&&!writes);
                 if(f>=IMAGE_DIR&&f<=IMAGE_OPEN_PARTIAL)assert(!writes);
-                if(f==IMAGE_CLOSE||f==MF_CLOSE||f==MF_OPEN_PARTIAL||f==IMAGE_OPEN_PARTIAL||f==OTA_QUARANTINE)
+                if(f==IMAGE_CLOSE||f==MF_CLOSE||f==MF_OPEN_PARTIAL||f==IMAGE_OPEN_PARTIAL||f==OTA_QUARANTINE||f==BEGIN_QUARANTINE)
                     assert(r.cleanup_error==ESP_FAIL);
                 if(f==IMAGE_CLOSE)assert(cancels==1&&!finishes);
                 if(f==IMAGE_OPEN_PARTIAL)assert(r.error==ESP_ERR_NOT_FOUND);
@@ -170,7 +171,7 @@ int main(void)
         reset(GOOD,kind,true);assert(eg_ota_local_install(&ota,&storage,OWNER,VOL,"release.manifest","firmware.bin",scratch,10,&r)&&!manifest_opens);
     }
     const eg_ota_stream_source_t source={generic_open,generic_read,generic_close,NULL};
-    const unsigned faults[]={GOOD,BAD_SIG,IMAGE_OPEN_PARTIAL,IMAGE_BAD_COUNT,IMAGE_CLOSE,WRITE_FAIL};
+    const unsigned faults[]={GOOD,BAD_SIG,IMAGE_OPEN_PARTIAL,IMAGE_BAD_COUNT,IMAGE_CLOSE,WRITE_FAIL,BEGIN_QUARANTINE};
     uint8_t manifest[EG_OTA_MANIFEST_BYTES]={7};
     for(unsigned i=0;i<sizeof(faults)/sizeof(faults[0]);++i){
         reset(faults[i],EG_STORAGE_FLASH,false);generic_pos=generic_opens=generic_closes=0;
@@ -178,7 +179,7 @@ int main(void)
         esp_err_t e=eg_ota_stream_install(&ota,manifest,sizeof(manifest),&source,scratch,sizeof(scratch),&r);
         assert(e==r.error&&generic_opens==generic_closes);
         if(!fault)assert(!e&&progress.state==EG_OTA_STAGED);
-        else {assert(e);if(fault==BAD_SIG)assert(!generic_opens);else assert(generic_opens==1);}
+        else {assert(e);if(fault==BAD_SIG||fault==BEGIN_QUARANTINE)assert(!generic_opens);else assert(generic_opens==1);}
     }
     puts("Local OTA and source lifecycle passed");return 0;
 }

@@ -299,7 +299,14 @@ def comparison(base, head, cases):
                 prior = [line for line in old_text.splitlines() if line.startswith(prefix)]
                 fence_line = '    for name in ("stage6_final_reference", "stage7_final_reference", "stage8_final_reference"):'
                 fence_new = fence_line.replace('"stage8_final_reference")', '"stage8_final_reference", "stage9_final_reference")')
-                if (len(prior) == 1 and new_text.splitlines() == [replacement if line == prior[0] else line for line in old_text.splitlines()]) or (
+                # Only append the Stage 10 measured fence; preserve historical exact migrations.
+                fence10 = fence_new.replace('):', ') + ("stage10_final_reference",):')
+                stage10_exact = old_text.splitlines().count(fence_new) == 1 and new_text.splitlines() == [
+                    fence10 if line == fence_new else line for line in old_text.splitlines()]
+                stage9_with10 = fence_line.replace('):', ') + ("stage10_final_reference",):')
+                stage9_exact = old_text.splitlines().count(stage9_with10) == 1 and new_text.splitlines() == [
+                    fence10 if line == stage9_with10 else line for line in old_text.splitlines()]
+                if stage10_exact or stage9_exact or (len(prior) == 1 and new_text.splitlines() == [replacement if line == prior[0] else line for line in old_text.splitlines()]) or (
                         old_text.splitlines().count(fence_line) == 1 and new_text.splitlines() == [fence_new if line == fence_line else line for line in old_text.splitlines()]):
                     paths.remove(verifier)
             except (OSError, UnicodeError):

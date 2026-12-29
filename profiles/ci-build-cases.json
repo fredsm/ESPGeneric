@@ -3735,6 +3735,36 @@
       "fast": false,
       "fixture": "",
       "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "ota-complete",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "wifi-native,storage-flash",
+      "expect": "connectivity,management,network,ota,ota-activation,ota-https,ota-local,ota-management,ota-stream,power,storage,storage-flash,wifi-native",
+      "board": "",
+      "features": "ota-https,ota-local,ota-management,power",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "variant": "f16r0",
+      "case": "ota-complete",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "ethernet-native,storage-flash",
+      "expect": "connectivity,ethernet-native,management,network,ota,ota-activation,ota-https,ota-local,ota-management,ota-stream,power,storage,storage-flash",
+      "features": "ota-https,ota-local,ota-management,power",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

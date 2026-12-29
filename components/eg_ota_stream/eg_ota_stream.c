@@ -26,8 +26,11 @@ esp_err_t eg_ota_stream_install(eg_ota_t *ota,const uint8_t *manifest,size_t man
     if(!ota||!manifest||!s||!s->open||!s->read||!s->close||!scratch||
        capacity<EG_OTA_STREAM_BUFFER_BYTES)return r->error=ESP_ERR_INVALID_ARG;
     esp_err_t e=eg_ota_begin(ota,manifest,manifest_bytes,&r->token);
-    if(e)return r->error=e;
     eg_ota_progress_t p;
+    if(e){
+        if(eg_ota_progress(ota,&p)&&p.state==EG_OTA_QUARANTINED)cleanup(r,p.cleanup_error);
+        return r->error=e;
+    }
     if(!eg_ota_progress(ota,&p)||p.token!=r->token||p.state!=EG_OTA_WRITING)
         e=ESP_ERR_INVALID_STATE;
     else{

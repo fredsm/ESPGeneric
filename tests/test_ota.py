@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from tools.board_profiles import ROOT, ProfileError, load_registry, resolve
 from tools.build_selection import load_modules, load_presets, resolve as select, generate
-from tools.ota_profile import compatibility_id, OTA_INITIAL_ARTIFACT, artifact_paths
+from tools.ota_profile import compatibility_id, OTA_INITIAL_ARTIFACT, OTA_SLOT_BYTES, artifact_paths
 from tools.build import REQUIRED_ARTIFACTS
 from tools.verify_composition import verify_partitions
 from tools.verify_stage0 import verify_flash_args
@@ -99,6 +99,45 @@ class OtaTests(unittest.TestCase):
         for key,actual in reference["measurements"].items():
             for metric,value in actual.items():
                 self.assertLessEqual(value,budgets["cases"][key]["limit"][metric])
+
+    def test_closure_fence(self):
+        from tools.verify_stage0 import evaluate_budget
+        from tools.ci_matrix import load_cases,key,choose
+        from tools.build_selection import power_sleep_supported
+        budgets=json.loads((ROOT/"profiles/stage-0-budgets.json").read_text())
+        ref=budgets["stage10_final_reference"]
+        cases,mods=load_cases()
+        ota_cases={key(r):r for r in cases if r["group"]=="ota"}
+        fresh={t+"/ota-complete" for t in ("esp32s3","esp32p4")}
+        self.assertEqual(set(ref["measurements"]),set(ota_cases)-fresh)
+        self.assertEqual(len(ref["measurements"]),22)
+        self.assertEqual(ref["run"],52625831438)
+        self.assertEqual(ref["growth"],{"bin":4096,"image":4096,"diram":512})
+        for name,actual in ref["measurements"].items():
+            row=ota_cases[name];entry=budgets["cases"][name]
+            board={"id":row["board"] or "generic-"+row["target"],"target":row["target"],
+                   "memory":{"id":row["variant"]}}
+            sel={"mode":row["mode"],"selected":entry["selected"]}
+            report=evaluate_budget(budgets,board,sel,row["case"],actual)
+            self.assertTrue(report["passed"],name)
+            for metric,value in actual.items():
+                prior=ref["previous_limits"][name][metric]
+                if value>prior:
+                    self.assertTrue(name.endswith("/ota-console") and metric=="diram")
+                    self.assertEqual(entry["limit"][metric],value+512)
+                else:self.assertEqual(entry["limit"][metric],prior)
+                bad=dict(actual);bad[metric]=min(entry["limit"][metric],value+ref["growth"][metric])+1
+                self.assertFalse(evaluate_budget(budgets,board,sel,row["case"],bad)["passed"])
+        for name in fresh:
+            row=ota_cases[name];selected=row["expect"].split(",")
+            self.assertTrue(power_sleep_supported(selected))
+            self.assertTrue({"ota-management","ota-activation","ota-https","ota-local","storage-flash","power"}<=set(selected))
+            self.assertFalse({"display","touch","serial-console"} & set(selected))
+            self.assertLess(budgets["cases"][name]["limit"]["bin"],OTA_SLOT_BYTES)
+        rows,mode,_=choose(cases,mods,"fast",paths=["components/eg_ota/eg_ota.c"])
+        self.assertEqual(mode,"fast")
+        self.assertEqual(len(rows),10+len(ota_cases))
+        self.assertTrue(set(ota_cases)<=set(map(key,rows)))
 
     def test_runtime(self):
         cc=shutil.which(os.environ.get("CC","cc"));self.assertIsNotNone(cc)

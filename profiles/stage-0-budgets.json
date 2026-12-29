@@ -5804,6 +5804,88 @@
         "bin": 364080,
         "diram": 75388
       }
+    },
+    "esp32s3/ota-activation": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota",
+        "ota-activation"
+      ],
+      "baseline": {
+        "bin": 210576,
+        "image": 210467,
+        "diram": 49799
+      },
+      "limit": {
+        "bin": 226960,
+        "image": 226851,
+        "diram": 50311
+      },
+      "reference_run": 52611848725,
+      "reference_commit": "0a1bee8ded15573bf0455336ed345af753b062bd"
+    },
+    "esp32s3/ota-activation-power": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota",
+        "ota-activation",
+        "power"
+      ],
+      "baseline": {
+        "bin": 210576,
+        "image": 210467,
+        "diram": 49799
+      },
+      "limit": {
+        "bin": 276112,
+        "image": 276003,
+        "diram": 60035
+      },
+      "reference_run": 52611848725,
+      "reference_commit": "0a1bee8ded15573bf0455336ed345af753b062bd"
+    },
+    "esp32p4/ota-activation": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota",
+        "ota-activation"
+      ],
+      "baseline": {
+        "bin": 231952,
+        "image": 231640,
+        "diram": 69034
+      },
+      "limit": {
+        "bin": 248336,
+        "image": 248024,
+        "diram": 69546
+      },
+      "reference_run": 52611848725,
+      "reference_commit": "0a1bee8ded15573bf0455336ed345af753b062bd"
+    },
+    "esp32p4/ota-activation-power": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota",
+        "ota-activation",
+        "power"
+      ],
+      "baseline": {
+        "bin": 231952,
+        "image": 231640,
+        "diram": 69034
+      },
+      "limit": {
+        "bin": 297488,
+        "image": 297176,
+        "diram": 81902
+      },
+      "reference_run": 52611848725,
+      "reference_commit": "0a1bee8ded15573bf0455336ed345af753b062bd"
     }
   },
   "stage2_storage_reference": {

@@ -1,6 +1,9 @@
 #include "eg_ota.h"
 #include "eg_board.h"
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+#include "eg_ota_activation.h"
+#endif
 #include "esp_partition.h"
 #include "esp_flash.h"
 #include "esp_app_desc.h"
@@ -48,6 +51,52 @@ static esp_err_t begin_error,write_error,end_error,abort_error,metadata_error;
 static uint8_t chunk[EG_OTA_CHUNK_MAX];
 static EVP_PKEY *key;
 static bool trusted=true;
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+static uint8_t flash_image[EG_OTA_SLOT_BYTES];
+static esp_ota_img_states_t native_states[2]={ESP_OTA_IMG_VALID,ESP_OTA_IMG_VALID};
+static esp_err_t state_error,mutation_error,readback_error,hold_error,release_error;
+static unsigned selections,accepts,rejects,acquires,releases;
+static bool rollback_possible=true,hold_live,ignore_selection;
+esp_err_t esp_partition_read(const esp_partition_t *p,size_t offset,void *data,size_t n)
+{
+    assert(p==&parts[1-running]&&offset+n<=stream_bytes);
+    if(readback_error)return readback_error;
+    memcpy(data,flash_image+offset,n);return ESP_OK;
+}
+esp_err_t esp_ota_get_state_partition(const esp_partition_t *p,esp_ota_img_states_t *state)
+{
+    assert(p==&parts[0]||p==&parts[1]);
+    if(state_error)return state_error;
+    *state=native_states[p==&parts[1]];return ESP_OK;
+}
+esp_err_t esp_ota_set_boot_partition(const esp_partition_t *p)
+{
+    assert(p==&parts[1-running]&&boot==running&&!live);++selections;
+    if(mutation_error)return mutation_error;
+    if(!ignore_selection){boot=1-running;native_states[boot]=ESP_OTA_IMG_NEW;}
+    return ESP_OK;
+}
+esp_err_t esp_ota_mark_app_valid_cancel_rollback(void)
+{
+    assert(boot==running&&native_states[running]==ESP_OTA_IMG_PENDING_VERIFY);++accepts;
+    if(mutation_error)return mutation_error;
+    native_states[running]=ESP_OTA_IMG_VALID;return ESP_OK;
+}
+bool esp_ota_check_rollback_is_possible(void){return rollback_possible;}
+esp_err_t esp_ota_mark_app_invalid_rollback(void)
+{
+    assert(boot==running&&native_states[running]==ESP_OTA_IMG_PENDING_VERIFY&&rollback_possible);++rejects;
+    if(mutation_error)return mutation_error;
+    native_states[running]=ESP_OTA_IMG_INVALID;boot=1-running;return ESP_OK;
+}
+static esp_err_t hold_cb(bool acquire)
+{
+    if(acquire){++acquires;if(hold_error)return hold_error;assert(!hold_live);hold_live=true;}
+    else {++releases;if(release_error)return release_error;hold_live=false;}
+    return ESP_OK;
+}
+#endif
+
 static esp_app_desc_t candidate_desc={.version="0.0.2"};
 esp_err_t esp_ota_get_partition_description(const esp_partition_t *p,esp_app_desc_t *out)
 {assert(!live&&p==&parts[1-running]);*out=candidate_desc;return ESP_OK;}
@@ -95,6 +144,9 @@ esp_err_t esp_ota_write(esp_ota_handle_t h,const void *data,size_t n)
     if(!stream_bytes)assert(*(const uint8_t *)data==ESP_IMAGE_HEADER_MAGIC);
     ++writes;
     if(write_error)return write_error;
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    memcpy(flash_image+stream_bytes,data,n);
+#endif
     stream_bytes+=(uint32_t)n;return ESP_OK;
 }
 esp_err_t esp_ota_end(esp_ota_handle_t h)
@@ -284,6 +336,87 @@ static void streaming(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *
     assert(eg_ota_cancel(ota,token)==ESP_ERR_INVALID_STATE);
     assert(try_begin(ota,c,&another)==ESP_ERR_INVALID_STATE&&!another);
 }
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+static void reset_activation(eg_ota_t *ota,eg_capabilities_t *caps,esp_ota_img_states_t state)
+{
+    *ota=(eg_ota_t){0};assert(eg_capabilities_init(caps,0,0,EG_CAP_OTA));
+    running=boot=0;native_states[0]=state;native_states[1]=ESP_OTA_IMG_VALID;
+    state_error=mutation_error=readback_error=hold_error=release_error=0;
+    live=hold_live=ignore_selection=false;rollback_possible=true;
+    write_error=abort_error=end_error=begin_error=metadata_error=0;bad_next=0;
+    selections=accepts=rejects=acquires=releases=0;
+    assert(!eg_ota_init(ota,caps));
+}
+static uint32_t stage(eg_ota_t *ota,eg_ota_candidate_t *c)
+{
+    c->image_bytes=64;uint32_t t=begin(ota,c);
+    assert(!eg_ota_write(ota,t,0,chunk,64));assert(!eg_ota_finish(ota,t));return t;
+}
+static void activation(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *c)
+{
+    uint8_t scratch[EG_OTA_ACTIVATION_BUFFER_BYTES];uint32_t t,ignored;
+    reset_activation(ota,caps,ESP_OTA_IMG_VALID);
+    assert(eg_ota_trial_status(ota)==EG_OTA_TRIAL_VALID&&eg_ota_sleep_quiescent(ota));
+    assert(!eg_ota_power_bind(ota,hold_cb)&&!acquires);
+    assert(eg_ota_power_bind(ota,hold_cb)==ESP_ERR_INVALID_STATE);
+    hold_error=ESP_FAIL;
+    assert(try_begin(ota,c,&t)==ESP_FAIL&&!t&&!hold_live&&acquires==1&&releases==1);
+    hold_error=0;
+    t=stage(ota,c);assert(hold_live&&!eg_ota_sleep_quiescent(ota));
+    assert(eg_ota_activate(ota,t+1,scratch,sizeof(scratch))==ESP_ERR_INVALID_STATE&&!selections);
+    assert(eg_ota_activate(ota,t,scratch,10)==ESP_ERR_INVALID_ARG&&!selections);
+    flash_image[63]^=1;
+    assert(eg_ota_activate(ota,t,scratch,sizeof(scratch))==ESP_ERR_INVALID_CRC&&!selections&&!hold_live);
+    assert(eg_ota_sleep_quiescent(ota));
+    t=stage(ota,c);readback_error=ESP_FAIL;
+    assert(eg_ota_activate(ota,t,scratch,sizeof(scratch))==ESP_FAIL&&!selections&&!hold_live);
+    readback_error=0;
+    t=stage(ota,c);assert(!eg_ota_activate(ota,t,scratch,sizeof(scratch))&&selections==1&&hold_live&&boot==1);
+    assert(ota->progress.state==EG_OTA_ACTIVATED&&!eg_ota_sleep_quiescent(ota));
+    assert(eg_ota_cancel(ota,t)==ESP_ERR_INVALID_STATE);
+    assert(try_begin(ota,c,&ignored)==ESP_ERR_INVALID_STATE&&!ignored);
+    assert(!eg_ota_shutdown(ota)&&!hold_live);
+    /* Simulated native first trial boot. Acceptance is deliberate. */
+    running=boot=1;native_states[1]=ESP_OTA_IMG_PENDING_VERIFY;
+    assert(!eg_ota_init(ota,caps)&&eg_ota_trial_status(ota)==EG_OTA_TRIAL_PENDING);
+    assert(!eg_ota_power_bind(ota,hold_cb)&&hold_live&&!eg_ota_sleep_quiescent(ota));
+    assert(try_begin(ota,c,&ignored)==ESP_ERR_INVALID_STATE&&!ignored);
+    assert(eg_ota_trial_accept(ota,false)==ESP_ERR_INVALID_ARG&&!accepts);
+    assert(!eg_ota_trial_accept(ota,true)&&accepts==1&&!hold_live&&eg_ota_sleep_quiescent(ota));
+    assert(eg_ota_trial_accept(ota,true)==ESP_ERR_INVALID_STATE);
+    assert(!eg_ota_shutdown(ota));
+    reset_activation(ota,caps,ESP_OTA_IMG_PENDING_VERIFY);
+    assert(!eg_ota_power_bind(ota,hold_cb)&&hold_live);rollback_possible=false;
+    assert(eg_ota_trial_reject(ota)==ESP_ERR_NOT_SUPPORTED&&!rejects&&hold_live);
+    rollback_possible=true;
+    assert(!eg_ota_trial_reject(ota)&&rejects==1&&boot==1&&ota->progress.state==EG_OTA_ROLLBACK_SELECTED);
+    assert(!eg_ota_sleep_quiescent(ota)&&hold_live&&!eg_ota_shutdown(ota)&&!hold_live);
+
+    reset_activation(ota,caps,ESP_OTA_IMG_ABORTED);
+    assert(eg_ota_trial_status(ota)==EG_OTA_TRIAL_UNKNOWN&&!eg_ota_sleep_quiescent(ota));
+    assert(!eg_ota_power_bind(ota,hold_cb)&&hold_live);
+    assert(try_begin(ota,c,&ignored)==ESP_ERR_INVALID_STATE&&!ignored);
+    assert(!eg_ota_shutdown(ota)&&!hold_live);
+
+    reset_activation(ota,caps,ESP_OTA_IMG_VALID);assert(!eg_ota_power_bind(ota,hold_cb));
+    t=stage(ota,c);mutation_error=ESP_FAIL;
+    assert(eg_ota_activate(ota,t,scratch,sizeof(scratch))==ESP_FAIL&&ota->progress.state==EG_OTA_QUARANTINED);
+    assert(hold_live&&!eg_ota_sleep_quiescent(ota)&&eg_ota_shutdown(ota)==ESP_FAIL);
+    reset_activation(ota,caps,ESP_OTA_IMG_VALID);assert(!eg_ota_power_bind(ota,hold_cb));
+    t=stage(ota,c);ignore_selection=true;
+    assert(eg_ota_activate(ota,t,scratch,sizeof(scratch))==ESP_ERR_INVALID_STATE&&ota->progress.state==EG_OTA_QUARANTINED);
+    reset_activation(ota,caps,ESP_OTA_IMG_PENDING_VERIFY);assert(!eg_ota_power_bind(ota,hold_cb));
+    release_error=ESP_FAIL;
+    assert(eg_ota_trial_accept(ota,true)==ESP_FAIL&&ota->progress.state==EG_OTA_QUARANTINED&&hold_live);
+    reset_activation(ota,caps,ESP_OTA_IMG_VALID);assert(!eg_ota_power_bind(ota,hold_cb));
+    t=begin(ota,c);release_error=ESP_FAIL;
+    assert(eg_ota_cancel(ota,t)==ESP_FAIL&&ota->progress.state==EG_OTA_QUARANTINED&&hold_live);
+
+    reset_activation(ota,caps,ESP_OTA_IMG_VALID);
+    t=stage(ota,c);assert(!eg_ota_activate(ota,t,scratch,sizeof(scratch))&&!hold_live);
+    assert(!eg_ota_shutdown(ota)); /* activation without optional power */
+}
+#endif
 int main(void)
 {
 #ifdef EG_BUILD_HAS_STORAGE_FLASH
@@ -330,6 +463,9 @@ int main(void)
  assert(eg_ota_shutdown(&ota)==ESP_OK);
  key=EVP_PKEY_Q_keygen(NULL,NULL,"EC","prime256v1");assert(key);
  streaming(&ota,&caps,&c);
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+ activation(&ota,&caps,&c);
+#endif
  EVP_PKEY_free(key);
  return 0;
 }

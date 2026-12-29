@@ -17,6 +17,9 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_OTA
 #include "eg_ota.h"
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+#include "eg_ota_activation.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_AUTOMATION
 #include "eg_automation.h"
@@ -533,6 +536,19 @@ static eg_battery_t battery;
 #endif
 #ifdef EG_BUILD_HAS_POWER
 static eg_power_t power;
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+static esp_err_t ota_hold(bool acquire)
+{
+    return acquire?eg_power_request(&power,M_OTA,EG_POWER_REQUIRE_NO_SLEEP):
+        eg_power_release(&power,M_OTA,EG_POWER_REQUIRE_NO_SLEEP);
+}
+static int32_t ota_start(void)
+{
+    /* Optional peer: a failed/absent power manager cannot enter coordinated
+     * sleep. Do not make otherwise useful OTA discovery depend on it. */
+    return lifecycle.states[M_POWER]==EG_MANAGER_ACTIVE?eg_ota_power_bind(&ota,ota_hold):ESP_OK;
+}
+#endif
 #endif
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
 #include "eg_tool_services.h"
@@ -914,6 +930,10 @@ static bool automation_idle_boundary;
 static uint16_t power_sleep_guard(void)
 {
     uint16_t blocked=0;
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    if(lifecycle.states[M_OTA]!=EG_MANAGER_ACTIVE||!eg_ota_sleep_quiescent(&ota))
+        blocked|=EG_POWER_BLOCK_LIFECYCLE;
+#endif
     if (!lifecycle.valid || lifecycle.busy || lifecycle.mode!=EG_BOOT_NORMAL ||
         lifecycle.states[M_POWER]!=EG_MANAGER_ACTIVE) blocked|=EG_POWER_BLOCK_LIFECYCLE;
 #ifdef EG_BUILD_HAS_CONNECTIVITY
@@ -1247,7 +1267,11 @@ static const eg_manager_t managers[] = {
 #endif
 #ifdef EG_BUILD_HAS_OTA
     {.id=M_OTA,.name="ota",.flags=EG_MANAGER_BOOT,
-     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES),.init=ota_init,.stop=ota_stop},
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES),.init=ota_init,.stop=ota_stop
+#if defined(EG_BUILD_HAS_OTA_ACTIVATION) && defined(EG_BUILD_HAS_POWER)
+        ,.start=ota_start,.optional_dependencies=EG_MANAGER_BIT(M_POWER)
+#endif
+    },
 #endif
 #ifdef EG_BUILD_HAS_AUTOMATION
     {.id=M_AUTOMATION,.name="automation",.flags=EG_MANAGER_BOOT,
@@ -1960,6 +1984,10 @@ void app_main(void)
         ESP_LOGE(TAG, "Invalid manager registry");
     const eg_boot_mode_t mode = eg_lifecycle_boot(&lifecycle, eg_config_safe_requested(&config));
     report_runtime();
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    if(lifecycle.states[M_OTA]==EG_MANAGER_ACTIVE&&eg_ota_trial_status(&ota)==EG_OTA_TRIAL_PENDING)
+        ESP_LOGW(TAG,"OTA trial pending: explicit healthy acceptance required; reset rolls back if unconfirmed");
+#endif
     if (mode == EG_BOOT_SAFE) {
         ESP_LOGE(TAG, "Safe boot: optional activation halted; check manager cleanup states");
     } else {

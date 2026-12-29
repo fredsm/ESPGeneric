@@ -9,8 +9,8 @@ no-PSRAM builds. Existing providers and all default compositions are retained.
 | 10D–10F | Native flash streaming, verification and cancellation | Implemented; native size gates failed in CI 52598382684 |
 | 10G–10I | Signed release metadata, identity and version policy | Complete; Fast CI 52605313555 green |
 | 10J–10L | HTTPS download and connectivity coordination | Complete; Fast CI 52611848725 green |
-| 10M–10O | Local storage and trusted local streaming | Implemented; Fast CI pending |
-| 10P–10R | Trial acceptance/rollback, power and lifecycle coordination | Planned |
+| 10M–10O | Local storage and trusted local streaming | Complete; Fast CI 52615500406 green |
+| 10P–10R | Trial acceptance/rollback, power and lifecycle coordination | Implemented; Fast CI pending |
 | 10S–10U | Management, optional web panel and release packaging | Planned |
 | 10V–10X | Edge cases, budgets, regression and closure | Planned |
 
@@ -402,3 +402,92 @@ host cryptographic and native writer tests remain intact. Native CI
 checks feature linkage/absence, partition identity, and size budgets.
 Physical SD removal, actual flash installation and peak runtime
 heap/stack still require target hardware qualification.
+
+## 10P-10R: optional activation, trial policy and power admission
+
+Select ota-activation explicitly; it requires only ota and works on
+both targets without a network, storage, display, PSRAM or Power Manager.
+A staging-only build still has no activation/rollback entry points. All
+OTA source extensions can be composed separately. No new task, timer,
+persistent setting, flash partition, activation checkpoint or auto-update.
+
+### Native activation and trial lifecycle
+
+- eg_ota_activate takes the exact live STAGED token and caller-owned
+  1024-byte scratch. Requires valid running native metadata, same running
+  and selected boot slot, and the previously signed length/digest.
+  Re-read the actual inactive partition's exact payload using native
+  partition reads and compare full SHA-256 against the verified manifest.
+  Recheck slot identity and native state immediately before
+  esp_ota_set_boot_partition. On success verify the native selected slot
+  and NEW state, then record ACTIVATED (restart required). No reboot is
+  initiated by selection. No stale-token activation, implicit activation,
+  rollback to arbitrary slots, resume, or offset write.
+- Initial erased metadata is initialized VALID by the pinned bootloader
+  when provisioning the first native app. On a trial boot, discovery
+  recognizes the SDK PENDING_VERIFY state. Unknown/invalid native state
+  admits no install, acceptance, or coordinated sleep.
+- eg_ota_trial_accept requires an explicit trusted healthy decision
+  (normal lifecycle boot and application self-tests), an IDLE running
+  PENDING_VERIFY trial and matching native boot slot. It uses the native
+  mark-valid API and checks the resulting VALID state. No acceptance
+  solely because the firmware reached app_main; safe/degraded boot never
+  automatically confirms an image. app_main logs that a trial is pending.
+- eg_ota_trial_reject only accepts a running PENDING_VERIFY trial and
+  requires the SDK rollback-possible check. Marks the native trial INVALID
+  using the no-reboot SDK API, checks that the other slot is selected and
+  reports ROLLBACK_SELECTED. The trusted caller must coordinate orderly
+  shutdown and explicit restart. Successful activation/rejection is never
+  automatically rebooted by these APIs. A reset of an unconfirmed trial
+  invokes native bootloader rollback (PENDING_VERIFY becomes ABORTED).
+  If no rollback target exists, explicit rejection is refused. No timed
+  automatic acceptance/reboot, and no eFuse anti-rollback/secure boot
+  claim; bootloader recovery is not an independent security boundary.
+- Metadata mutation errors or inconsistent read-back quarantine the OTA
+  owner and clear readiness. No retry or release of uncertain state.
+  Pre-selection payload hash/IO failure discards STAGED and safely releases
+  its resources. Selected images cannot be cancelled by stale tokens.
+
+### Optional native power/lifecycle coordination
+
+If Power Manager is separately selected, OTA's existing manager ID owns
+one idempotent NO_SLEEP hold using the shared native locks. The OTA
+manager initializes independently and binds after Power Manager start.
+An admitted authenticated write holds NO_SLEEP through staging and
+selection. An unconfirmed/unknown boot state holds NO_SLEEP until trial
+acceptance or orderly shutdown. Cancellation, verified failure or
+acceptance releases only OTA's hold. Unexpected abort or power-release
+failure retains ownership and quarantines; lifecycle keeps dependencies.
+No performance-profile override, additional lock allocation, automatic
+radio/storage shutdown or new manager ID.
+
+The existing Power Manager peer guard also rejects sleep during writing,
+staged/selected images, unknown/pending/rejected trials, quarantine,
+cleanup or unavailable OTA lifecycle. Only an idle, valid, fully
+coordinated composition can sleep. The composition allowlist admits
+OTA transport modules only with ota-activation; prior staging-only
+compositions remain conservatively sleep-ineligible. The user Power
+Saving ON/OFF setting remains unchanged. All APIs belong to the existing
+owner task. Main does not auto-confirm/reboot, and user-facing explicit
+approval/restart integration is deferred to management stages. An orderly
+OTA shutdown releases the hold and discards boot-local state; on a
+selected image the native boot metadata continues to apply at next boot.
+
+### Regression and budgets
+
+All previous 237 identities and limits remain intact. Append four
+no-PSRAM native cases (activation-only and activation + Power Manager
+on each target). Fast CI covers these, ten earlier OTA cases and ten
+baseline smoke cases. Activation-only provisional limits relative to
+measured OTA-only CI 52611848725: +16 KiB binary/image and +512 B DIRAM.
+Activation + power allows +64 KiB binary/image and existing power DIRAM
+ceiling plus measured OTA DIRAM delta plus 1 KiB. These are linked
+size gates, not runtime peak measurements.
+Host tests use real signed manifest/hash and native API stubs to cover
+both slots, stale token, altered/missing staged bytes, bad boot selection,
+pending/unknown boot, deliberate acceptance and rejection, absent
+rollback target, power hold acquisition/release faults, no-power path,
+and quarantine. Existing tests cover native PM behavior. Native CI
+requires selected activation functions and forbids immediate-reboot
+rollback/resume linkage. Physical reset, brownout/boot failure and
+rollback qualification on S3/P4 remain pending.

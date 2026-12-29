@@ -10,6 +10,26 @@ from tools.board_profiles import read_json, require
 from tools.build_selection import load_modules, csv, power_sleep_supported
 
 
+def verify_server_isolation(built, symbols, expected):
+    http = "management-http" in expected
+    https = "management-https" in expected
+    hosted = "wifi-hosted" in expected
+    # The pinned hosted Wi-Fi dependency graph includes esp_http_server
+    # even without management. Permit that graph edge only for hosted Wi-Fi,
+    # but require actual server entry points to be absent from its ELF.
+    require(("esp_http_server" in built) if http else
+            (hosted or "esp_http_server" not in built),
+            "unexpected native HTTP server dependency")
+    require(("esp_https_server" in built) == https,
+            "unexpected native HTTPS server dependency")
+    for group, enabled in (
+        ({"httpd_start", "httpd_stop", "httpd_register_uri_handler", "httpd_resp_send"}, http),
+        ({"httpd_ssl_start", "httpd_ssl_stop"}, https),
+    ):
+        require((group <= symbols) if enabled else not (group & symbols),
+                f"unexpected native server linkage: {sorted(group)}")
+
+
 def verify_partitions(table, flash, flash_mb):
     # Pinned SDK v5.5.2 uses a 0xC00-byte partition table with a required
     # MD5 record followed by erased padding. Validate all bytes, not just
@@ -90,10 +110,6 @@ def main():
         net_components = {"esp_netif", "lwip", "esp_event"}
         require((net_components <= built) if network or ble else not (net_components & built),
                 "unexpected native IP stack component membership")
-        require(("esp_http_server" in built)==("management-http" in expected),
-                "unexpected native HTTP server dependency")
-        require(("esp_https_server" in built)==("management-https" in expected),
-                "unexpected native HTTPS server dependency")
         wifi = "wifi-native" in expected
         hosted = "wifi-hosted" in expected
         require(("esp_wifi" in built) == (wifi or hosted or ble), "unexpected Wi-Fi component")
@@ -127,6 +143,7 @@ def main():
                                  str(args.build / "espgeneric.elf")],
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
+        verify_server_isolation(built, symbols, expected)
         require(("ledc_channel_config" in symbols) == bool(expected & {"backlight-pwm", "pwm-native"}),
                 "unexpected native LEDC linkage")
         if expected & {"backlight-pwm", "pwm-native"}:

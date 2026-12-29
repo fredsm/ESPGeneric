@@ -8,8 +8,36 @@ import tempfile
 import unittest
 from tools.board_profiles import ROOT, load_registry, resolve
 from tools.build_selection import load_modules, load_presets, resolve as select, power_sleep_supported
+from tools.verify_composition import verify_server_isolation
 
 class ManagementServerTests(unittest.TestCase):
+    def test_native_server_link_isolation(self):
+        http = {"esp_http_server"}
+        https = http | {"esp_https_server"}
+        http_symbols = {"httpd_start", "httpd_stop", "httpd_register_uri_handler", "httpd_resp_send"}
+        https_symbols = http_symbols | {"httpd_ssl_start", "httpd_ssl_stop"}
+        hosted = {"wifi-hosted"}
+        management = {"management-http"}
+        secure = management | {"management-https"}
+        for expected in (hosted, hosted | {"ethernet-native"}):
+            verify_server_isolation(http, set(), expected)
+            with self.assertRaisesRegex(ValueError, "server linkage"):
+                verify_server_isolation(http, {"httpd_start"}, expected)
+            with self.assertRaisesRegex(ValueError, "HTTPS server dependency"):
+                verify_server_isolation(https, set(), expected)
+        verify_server_isolation(set(), set(), set())
+        verify_server_isolation(http, http_symbols, management)
+        verify_server_isolation(https, https_symbols, secure | hosted)
+        for built, symbols, expected in (
+            (http, set(), set()),
+            (set(), http_symbols, management | hosted),
+            (http, set(), management),
+            (http, https_symbols, management),
+            (https, http_symbols, secure),
+        ):
+            with self.subTest(built=built, symbols=symbols, expected=expected), self.assertRaises(ValueError):
+                verify_server_isolation(built, symbols, expected)
+
     def test_runtime(self):
         cc=shutil.which(os.environ.get("CC","cc"));self.assertIsNotNone(cc)
         components=["eg_management_http","eg_management_https","eg_network","eg_connectivity",

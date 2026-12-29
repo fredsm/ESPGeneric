@@ -371,3 +371,40 @@ These are regression limits, not measured runtime heap consumption. Existing
 203 native matrix cases are preserved; Fast CI selects the changed cases along
 with the existing smoke baseline. Full regression and physical board tests
 remain separate.
+
+
+## Closure (9V-9X)
+
+- **9V — Edge cases:** trusted local manual arms wait until normal-boot
+  startup grace has elapsed, then apply their requested delay. Direct
+  foundation-only scheduling retains its explicit-deadline contract.
+  Retained rules zero unused text bytes, preserving validated argument
+  offsets and NUL terminators. Rejected edits leave the existing rule
+  unchanged. Remote automation permission remains unavailable.
+- **9W — Memory and optional composition:** no new resident manager,
+  task, timer, queue, PSRAM requirement or persistence format. The 32-bit
+  Automation Manager ceiling stays at 1360 bytes. Stage 9 adds independent
+  measured fences of +2048 bytes binary/image and +128 bytes linked DIRAM
+  to 22 successful S3/P4 measurements, intersected with every original
+  case limit. Per-case run IDs are recorded in the budget catalog;
+  measurements originate from runs 52566408194, 52572484596, 52575494946
+  and 52579041462. The two management-serial cases retain their existing
+  independent limits pending their first successful size verification.
+- **9X — CI and compatibility:** run 52579041462 passed board validation
+  and 24 of 26 selected native builds. The two management-serial builds
+  failed ELF verification because the automation owner legitimately links
+  the cooperative serial console without tool-console or web-panel.
+  Correct only that symbol expectation; physical panel-specific symbols
+  still require the panel. The exact verifier change and measured fence
+  select affected automation cases in Fast CI, while arbitrary verifier
+  edits still require full CI. All 227 native cases and the ten standard
+  Fast CI smoke cases are retained. No native hardware claim is made:
+  runtime heap/stack high-water marks, physical wake and onboard
+  peripherals require board qualification.
+
+No automation runs by default. Optional features remain independently
+selectable on supported headless and display boards; network, serial, UI,
+persistence, clock and sleep providers are not made mandatory. Existing
+power-coordination exclusions for serial, network and display compositions
+remain conservative. Full native regression remains available separately
+for release qualification.

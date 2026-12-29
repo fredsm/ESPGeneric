@@ -124,6 +124,33 @@ class CISelectionTests(unittest.TestCase):
                 paths,rows,missing=comparison("b"*40,"a"*40,self.cases)
                 self.assertEqual(self.select(paths=paths,changed=rows,missing=missing)[1],expected)
 
+    def test_stage9_closure_exact_impact(self):
+        edits = {
+            "tools/verify_stage0.py": ('"stage8_final_reference", "stage9_final_reference")', '"stage8_final_reference")'),
+            "tools/verify_composition.py": ('((panel_console or {"automation-dispatch", "serial-console"} <= expected) and symbol', '(panel_console and symbol'),
+        }
+        for path, (after, before) in edits.items():
+            new = (ROOT/path).read_text(encoding="utf-8")
+            self.assertIn(after, new)
+            old = new.replace(after, before)
+            for content, expected in ((old,"fast"),(old+"# unrelated structural change\n","full")):
+                with patch("tools.ci_matrix.subprocess.run", side_effect=[
+                        subprocess.CompletedProcess([],0,(path+"\0").encode()),
+                        subprocess.CompletedProcess([],0,content.encode())]):
+                    paths,rows,missing = comparison("b"*40,"a"*40,self.cases)
+                    chosen, mode, _ = self.select(paths=paths,changed=rows,missing=missing)
+                    self.assertEqual(mode, expected)
+                    if path.endswith("verify_composition.py"):
+                        self.assertTrue({t+"/automation-management-serial" for t in ("esp32s3","esp32p4")} <= set(map(key,chosen)))
+        prior = json.loads((ROOT/BUDGETS).read_text(encoding="utf-8"))
+        prior.pop("stage9_final_reference")
+        with patch("tools.ci_matrix.subprocess.run", side_effect=[
+                subprocess.CompletedProcess([],0,(BUDGETS+"\0").encode()),
+                subprocess.CompletedProcess([],0,json.dumps(prior).encode())]):
+            paths,rows,missing = comparison("b"*40,"a"*40,self.cases)
+            self.assertEqual(len(rows),22)
+            self.assertEqual(self.select(paths=paths,changed=rows,missing=missing)[1],"fast")
+
     def test_shared_native_gates_and_artifact_controls(self):
         workflow = (ROOT/".github/workflows/firmware-ci.yml").read_text(encoding="utf-8")
         script = (ROOT/"tools/ci_build.sh").read_text(encoding="utf-8")

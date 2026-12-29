@@ -266,7 +266,7 @@ def main():
         for ident, module in modules.items():
             for symbol in module["link_symbols"]:
                 enabled = (ident in expected or (hosted and ident == "wifi-native" and symbol != "eg_wifi_provider")
-                           or (panel_console and symbol == "eg_console_run_cooperative"))
+                           or ((panel_console or {"automation-dispatch", "serial-console"} <= expected) and symbol == "eg_console_run_cooperative"))
                 require((symbol in symbols) == enabled,
                         f"unexpected ELF symbol state: {symbol}")
         print(f"Verified {args.mode}: {', '.join(sorted(expected)) or 'no optional components'}")

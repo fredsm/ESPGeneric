@@ -499,6 +499,16 @@ int main(void)
     r.arguments[1].value=0;memset(r.text,'x',sizeof(r.text));assert(eg_automation_put(&m,&r)==ESP_ERR_INVALID_ARG);
     r.text[48]=0;assert(eg_automation_put(&m,&r)==ESP_OK);
     r.text[0]='z';assert(eg_automation_read(&m,1,&out)&&out.text[0]=='x');
+    /* An offset text argument retains exactly its validated string; padding
+     * and unrelated bytes are discarded without changing the offset. */
+    r.arguments[1].value=8;memset(r.text,'z',sizeof(r.text));
+    memcpy(r.text+8,"abc",4);
+    assert(eg_automation_put(&m,&r)==ESP_OK&&eg_automation_read(&m,1,&out));
+    assert(out.arguments[1].value==8&&!strcmp(out.text+8,"abc"));
+    for(size_t i=0;i<sizeof(out.text);++i)if(i<8||i>=12)assert(!out.text[i]);
+    memset(r.text+8,'x',sizeof(r.text)-8);
+    assert(eg_automation_put(&m,&r)==ESP_ERR_INVALID_ARG);
+    assert(eg_automation_read(&m,1,&out)&&!strcmp(out.text+8,"abc"));
     for(uint16_t i=2;i<=8;++i){r=rule(i);assert(eg_automation_put(&m,&r)==ESP_OK);}
     r=rule(9);assert(eg_automation_put(&m,&r)==ESP_ERR_NO_MEM);
     assert(eg_automation_count(&m)==8&&eg_automation_at(&m,7,&out)&&out.id==8);

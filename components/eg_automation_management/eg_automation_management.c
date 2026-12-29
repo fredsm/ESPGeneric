@@ -102,7 +102,8 @@ esp_err_t eg_automation_manage_command(void *ctx,const uint8_t *p,size_t n,eg_ma
     case EG_AUTO_CMD_ARM:
         if(id&&value<=EG_AUTOMATION_MAX_DELAY_S){
             uint64_t now=eg_system_uptime_us(),delta=(uint64_t)value*UINT64_C(1000000);
-            if(delta<UINT64_MAX-now)return eg_automation_arm(m,id,now,now+delta);
+            uint64_t base=now<m->boot_ready_us?m->boot_ready_us:now;
+              if(delta<UINT64_MAX-base)return eg_automation_arm(m,id,now,base+delta);
         }break;
     case EG_AUTO_CMD_CANCEL:if(!id&&value)return eg_automation_cancel_run(m,value);break;
     default:break;

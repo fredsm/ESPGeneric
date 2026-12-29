@@ -128,3 +128,5 @@ Stage 9M-9O adds optional `automation-persistence`: versioned CRC-checked NVS de
 Stage 9P-9R adds optional `automation-dispatch`: cooperative normal-boot execution in the existing owner task, merged tool/automation wake deadlines and deadline-aware automatic light sleep on coordinated headless compositions. No new task, timer, queue or mandatory power/clock dependency.
 
 Stage 9S-9U adds optional `automation-management` and `automation-reference`: bounded trusted-local rule configuration, status, manual invocation, explicit save, serial commands and disabled reference templates. Remote privileges, default compositions, and the existing persistence format remain unchanged.
+
+Stage 9V-9X closes automation edge cases, corrects cooperative serial linkage verification, and adds 22 measured S3/P4 memory regression fences without loosening existing limits. All 227 native build cases remain available; the closing Fast CI run verifies affected cases. Hardware qualification remains separate. See [Stage 9 closure](docs/stage-9.md).

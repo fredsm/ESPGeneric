@@ -146,6 +146,28 @@ class Stage0VerificationTests(unittest.TestCase):
                     self.assertLess(entry["limit"]["bin"], 1024*1024)
                 self.assertEqual(entry["reference_run"], 52466861542)
 
+    def test_stage9_final_regression_fence(self):
+        ref = self.budgets["stage9_final_reference"]
+        cases = {k for k in self.budgets["cases"] if k.split("/")[1].startswith("automation")
+                 and not k.endswith("/automation-management-serial")}
+        self.assertEqual(len(cases), 22)
+        self.assertEqual(set(ref["measurements"]), cases)
+        self.assertEqual(set(ref["measurement_runs"]), cases)
+        self.assertEqual(ref["growth"], {"bin":2048, "image":2048, "diram":128})
+        for key, actual in ref["measurements"].items():
+            target, case = key.split("/")
+            entry = self.budgets["cases"][key]
+            board = {"id":entry.get("board", "generic-"+target), "target":target,
+                     "memory":{"id":entry["variant"]}}
+            selection = {"mode":entry["mode"], "selected":entry["selected"]}
+            self.assertIn(ref["measurement_runs"][key], (52566408194,52572484596,52575494946,52579041462))
+            report = evaluate_budget(self.budgets, board, selection, case, actual)
+            self.assertTrue(report["passed"], key)
+            for metric, limit in report["limit"].items():
+                self.assertEqual(limit, min(entry["limit"][metric], actual[metric]+ref["growth"][metric]))
+                self.assertFalse(evaluate_budget(self.budgets, board, selection, case,
+                                                dict(actual, **{metric:limit+1}))["passed"], key)
+
     def test_flash_map_guards(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

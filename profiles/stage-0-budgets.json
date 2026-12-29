@@ -7028,5 +7028,150 @@
         "diram": 85074
       }
     }
+  },
+  "stage9_final_reference": {
+    "run": 52579041462,
+    "commit": "5124b5118c129fc7b4be9a0704d62431d7a8c2c7",
+    "growth": {
+      "bin": 2048,
+      "image": 2048,
+      "diram": 128
+    },
+    "measurements": {
+      "esp32p4/automation": {
+        "bin": 188320,
+        "image": 188002,
+        "diram": 68124
+      },
+      "esp32p4/automation-coexist": {
+        "bin": 229776,
+        "image": 229446,
+        "diram": 74594
+      },
+      "esp32p4/automation-dispatch": {
+        "bin": 192112,
+        "image": 191792,
+        "diram": 68276
+      },
+      "esp32p4/automation-dispatch-console": {
+        "bin": 233776,
+        "image": 233452,
+        "diram": 74602
+      },
+      "esp32p4/automation-dispatch-power": {
+        "bin": 220160,
+        "image": 219818,
+        "diram": 79806
+      },
+      "esp32p4/automation-dispatch-ui": {
+        "bin": 319408,
+        "image": 319036,
+        "diram": 87114
+      },
+      "esp32p4/automation-management": {
+        "bin": 193232,
+        "image": 192908,
+        "diram": 68300
+      },
+      "esp32p4/automation-persistence": {
+        "bin": 191040,
+        "image": 190730,
+        "diram": 68276
+      },
+      "esp32p4/automation-persistence-coexist": {
+        "bin": 232320,
+        "image": 231988,
+        "diram": 74602
+      },
+      "esp32p4/automation-reference-console": {
+        "bin": 238096,
+        "image": 237762,
+        "diram": 74466
+      },
+      "esp32p4/automation-reference-ui": {
+        "bin": 323936,
+        "image": 323564,
+        "diram": 87282
+      },
+      "esp32s3/automation": {
+        "bin": 178512,
+        "image": 178391,
+        "diram": 50415
+      },
+      "esp32s3/automation-coexist": {
+        "bin": 212880,
+        "image": 212771,
+        "diram": 55519
+      },
+      "esp32s3/automation-dispatch": {
+        "bin": 182192,
+        "image": 182071,
+        "diram": 50567
+      },
+      "esp32s3/automation-dispatch-console": {
+        "bin": 216464,
+        "image": 216347,
+        "diram": 55527
+      },
+      "esp32s3/automation-dispatch-power": {
+        "bin": 202432,
+        "image": 202311,
+        "diram": 58591
+      },
+      "esp32s3/automation-dispatch-ui": {
+        "bin": 287152,
+        "image": 287031,
+        "diram": 61543
+      },
+      "esp32s3/automation-management": {
+        "bin": 182496,
+        "image": 182379,
+        "diram": 50591
+      },
+      "esp32s3/automation-persistence": {
+        "bin": 181280,
+        "image": 181163,
+        "diram": 50567
+      },
+      "esp32s3/automation-persistence-coexist": {
+        "bin": 215296,
+        "image": 215187,
+        "diram": 55527
+      },
+      "esp32s3/automation-reference-console": {
+        "bin": 220096,
+        "image": 219975,
+        "diram": 55391
+      },
+      "esp32s3/automation-reference-ui": {
+        "bin": 290880,
+        "image": 290767,
+        "diram": 61711
+      }
+    },
+    "measurement_runs": {
+      "esp32p4/automation": 52579041462,
+      "esp32p4/automation-coexist": 52566408194,
+      "esp32p4/automation-dispatch": 52575494946,
+      "esp32p4/automation-dispatch-console": 52575494946,
+      "esp32p4/automation-dispatch-power": 52575494946,
+      "esp32p4/automation-dispatch-ui": 52579041462,
+      "esp32p4/automation-management": 52579041462,
+      "esp32p4/automation-persistence": 52572484596,
+      "esp32p4/automation-persistence-coexist": 52572484596,
+      "esp32p4/automation-reference-console": 52579041462,
+      "esp32p4/automation-reference-ui": 52579041462,
+      "esp32s3/automation": 52579041462,
+      "esp32s3/automation-coexist": 52566408194,
+      "esp32s3/automation-dispatch": 52575494946,
+      "esp32s3/automation-dispatch-console": 52575494946,
+      "esp32s3/automation-dispatch-power": 52575494946,
+      "esp32s3/automation-dispatch-ui": 52579041462,
+      "esp32s3/automation-management": 52579041462,
+      "esp32s3/automation-persistence": 52572484596,
+      "esp32s3/automation-persistence-coexist": 52572484596,
+      "esp32s3/automation-reference-console": 52579041462,
+      "esp32s3/automation-reference-ui": 52579041462
+    }
   }
 }

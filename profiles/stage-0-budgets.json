@@ -3638,6 +3638,230 @@
       "reference_commit": "7ec46107bb1054f67182678cfd4d2d23e1fe85a7",
       "reference_run": 52417863306,
       "board": "peripheral-services-esp32p4"
+    },
+    "esp32s3/system-services": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management",
+        "system-diagnostics",
+        "system-info",
+        "system-time"
+      ],
+      "baseline": {
+        "bin": 170688,
+        "diram": 49111,
+        "image": 170571
+      },
+      "limit": {
+        "bin": 178880,
+        "diram": 49623,
+        "image": 178763
+      },
+      "reference_commit": "f3774111221ec25b619823ea3421c67a3cb68494",
+      "reference_run": 52430471459
+    },
+    "esp32s3/system-services-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "peripheral-manager",
+        "power",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 202848,
+        "diram": 57503,
+        "image": 202727
+      },
+      "limit": {
+        "bin": 211040,
+        "diram": 58015,
+        "image": 210919
+      },
+      "reference_commit": "f3774111221ec25b619823ea3421c67a3cb68494",
+      "reference_run": 52430471459,
+      "board": "peripheral-services-esp32s3"
+    },
+    "esp32s3/system-time-sources": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gnss-nmea",
+        "gpio-mcp23017",
+        "i2c",
+        "management",
+        "onewire-native",
+        "peripheral-manager",
+        "rtc-ds3231",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-ds18b20",
+        "sensor-ina219",
+        "sensor-lis3dh",
+        "sensor-mpu6050",
+        "sensor-sht31",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "uart"
+      ],
+      "baseline": {
+        "bin": 232704,
+        "diram": 51047,
+        "image": 232591
+      },
+      "limit": {
+        "bin": 249088,
+        "diram": 52071,
+        "image": 248975
+      },
+      "reference_commit": "f3774111221ec25b619823ea3421c67a3cb68494",
+      "reference_run": 52430471459,
+      "board": "rtc-gnss-esp32s3"
+    },
+    "esp32s3/system-time-network": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "network",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "time-sntp"
+      ],
+      "baseline": {
+        "bin": 274368,
+        "diram": 54031,
+        "image": 274255
+      },
+      "limit": {
+        "bin": 307136,
+        "diram": 56079,
+        "image": 307023
+      },
+      "reference_commit": "f3774111221ec25b619823ea3421c67a3cb68494",
+      "reference_run": 52430471459
+    },
+    "esp32p4/system-services": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management",
+        "system-diagnostics",
+        "system-info",
+        "system-time"
+      ],
+      "baseline": {
+        "bin": 179072,
+        "diram": 66800,
+        "image": 178752
+      },
+      "limit": {
+        "bin": 187264,
+        "diram": 67312,
+        "image": 186944
+      },
+      "reference_commit": "f3774111221ec25b619823ea3421c67a3cb68494",
+      "reference_run": 52430471459
+    },
+    "esp32p4/system-services-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "peripheral-manager",
+        "power",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 221072,
+        "diram": 78722,
+        "image": 220730
+      },
+      "limit": {
+        "bin": 229264,
+        "diram": 79234,
+        "image": 228922
+      },
+      "reference_commit": "f3774111221ec25b619823ea3421c67a3cb68494",
+      "reference_run": 52430471459,
+      "board": "peripheral-services-esp32p4"
+    },
+    "esp32p4/system-time-sources": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "gnss-nmea",
+        "gpio-mcp23017",
+        "i2c",
+        "management",
+        "onewire-native",
+        "peripheral-manager",
+        "rtc-ds3231",
+        "sensor-bh1750",
+        "sensor-bme280",
+        "sensor-ds18b20",
+        "sensor-ina219",
+        "sensor-lis3dh",
+        "sensor-mpu6050",
+        "sensor-sht31",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "uart"
+      ],
+      "baseline": {
+        "bin": 256704,
+        "diram": 69314,
+        "image": 256378
+      },
+      "limit": {
+        "bin": 273088,
+        "diram": 70338,
+        "image": 272762
+      },
+      "reference_commit": "f3774111221ec25b619823ea3421c67a3cb68494",
+      "reference_run": 52430471459,
+      "board": "rtc-gnss-esp32p4"
+    },
+    "esp32p4/system-time-network": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "network",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "time-sntp"
+      ],
+      "baseline": {
+        "bin": 301040,
+        "diram": 72478,
+        "image": 300676
+      },
+      "limit": {
+        "bin": 333808,
+        "diram": 74526,
+        "image": 333444
+      },
+      "reference_commit": "f3774111221ec25b619823ea3421c67a3cb68494",
+      "reference_run": 52430471459
     }
   },
   "stage2_storage_reference": {
@@ -4524,6 +4748,52 @@
         "bin": 177280,
         "diram": 66624,
         "image": 176970
+      }
+    }
+  },
+  "stage8_services_reference": {
+    "commit": "f3774111221ec25b619823ea3421c67a3cb68494",
+    "run": 52430471459,
+    "measurements": {
+      "esp32p4/management": {
+        "bin": 179072,
+        "diram": 66800,
+        "image": 178752
+      },
+      "esp32s3/network": {
+        "bin": 274368,
+        "diram": 54031,
+        "image": 274255
+      },
+      "esp32p4/network": {
+        "bin": 301040,
+        "diram": 72478,
+        "image": 300676
+      },
+      "esp32s3/management": {
+        "bin": 170688,
+        "diram": 49111,
+        "image": 170571
+      },
+      "esp32p4/management-services": {
+        "bin": 221072,
+        "diram": 78722,
+        "image": 220730
+      },
+      "esp32p4/rtc-gnss": {
+        "bin": 256704,
+        "diram": 69314,
+        "image": 256378
+      },
+      "esp32s3/management-services": {
+        "bin": 202848,
+        "diram": 57503,
+        "image": 202727
+      },
+      "esp32s3/rtc-gnss": {
+        "bin": 232704,
+        "diram": 51047,
+        "image": 232591
       }
     }
   }

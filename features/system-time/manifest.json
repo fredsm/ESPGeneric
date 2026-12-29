@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "system-time",
+  "kind": "feature",
+  "component": "eg_time",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "management"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_time_init",
+    "eg_time_shutdown",
+    "eg_time_accept",
+    "eg_time_status",
+    "eg_time_management_status",
+    "eg_time_management_set"
+  ]
+}

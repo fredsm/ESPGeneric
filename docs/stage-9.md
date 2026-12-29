@@ -102,7 +102,7 @@ preempted. Unavailable/denied/busy occurrences are skipped once with a recorded
 error; an interval waits its normal period instead of repeatedly retrying.
 
 There is no alternate execution engine, resource lease, task, timer or queue.
-The future owner dispatcher calls the automation service before the existing
+The optional owner dispatcher calls the automation service before the existing
 Tool Manager pump (to enforce timeout/cancellation) and again afterwards
 (to harvest terminal status before background slot reuse). It combines their
 next deadlines; the bridge itself never pumps either tool slot. Each service
@@ -216,7 +216,7 @@ definitions or enablement differ. Unknown, corrupt or externally changed
 records are not overwritten; IO/commit/cleanup failure blocks further writes
 until a successful reload at an inert boundary. No implicit migration, erase,
 format, retry, save-on-boot, periodic save or per-run write.
-Management UI/API configuration and explicit save commands follow in 9S-9U.
+Local management configuration and explicit save commands are available in 9S-9U.
 
 No second resident ruleset or retained wire buffer: store metadata is at most
 16 bytes. Each explicit load/save uses a single temporary <=932-byte record
@@ -268,6 +268,75 @@ dispatcher-only linked growth to +6 KiB flash/image and +128 bytes DIRAM;
 combined power and UI cases allow the additional selected modules, anchored
 to measured power or UI baselines. These limits do not measure stack high-water
 or actual sleep current. Full regression retains every historical case.
+
+## 9S-9U - local management and reference automations
+
+Select `automation-management` for the existing management catalog and owner
+dispatcher. No storage, display, serial console, network, PSRAM or reference
+tool dependency. A separate `automation-reference` selection adds three
+reviewed wait-tool templates (manual, boot and 60-second interval), each
+installed individually **disabled**, with a caller-selected nonzero ID.
+Existing definitions cannot be overwritten by a template. No auto-install,
+auto-enable, auto-save or tool side effect occurs during installation.
+A boot template configured during a running boot can fire only on the next
+normal boot if explicitly enabled and persisted.
+
+The local-only automation group is read-enabled by default. Trusted owner
+callers must explicitly grant its write group. The physical serial adapter
+temporarily grants it for one synchronous request and restores prior policy;
+the stored remote credential group mask remains 0xff, so neither the HTTP
+API nor panel can acquire automation privileges. Do not expose unattended
+automation control through existing remote tool/config grants. There is no
+new network endpoint or graphical editor; future UI frontends may call the
+same typed local interface. Safe/degraded boot cannot mutate automation via
+these handlers because the dispatcher has not started. Quarantined read
+status remains available for diagnostics.
+
+| Operation ID | Request | Response |
+| --- | --- | --- |
+| 14 automation-read | selector u8, ID u16 LE | list, metadata, text or status |
+| 15 automation-put | 64-byte metadata | empty on success |
+| 16 automation-text | ID u16 LE, 49-byte text buffer | empty on success |
+| 17 automation-command | action u8, ID u16 LE, value u32 LE | empty on success |
+| 18 automation-save | empty; only with persistence selected | save result u8 |
+| 19 automation-reference | ID u16 LE, template u8 (0 manual, 1 boot, 2 interval) | empty on success |
+
+Read selectors 0 list (ID=0), 1 metadata, 2 referenced text, 3 status.
+List: global enable, started, quarantine, count, then LE16 IDs.
+Metadata offsets: ID 0, tool ID 2, timeout seconds 4, UTC minute 6,
+trigger 8, enable 9, argument count 10, weekdays 11, event type/source/detail/op
+12-15, initial delay 16, interval 20, readiness mask 24, signed event value
+28, two LE32 argument values/offsets 32 and 36, NUL-terminated name 40-63.
+Argument types derive from the selected background-eligible tool schema.
+Put requires enable byte zero and an existing disabled rule (if any); text
+updates also require a disabled rule. Both use existing transactional rule
+validation. No partial write can start an occurrence. For text rules,
+configure valid offsets (zero/empty initially), update the shared text buffer,
+then deliberately enable. Command actions: 0 global gate (ID=0, value 0/1),
+1 rule gate (ID, value 0/1), 2 remove (ID, value 0), 3 manual arm (ID,
+delay seconds), 4 cancel (ID=0, exact automation token). Status offsets:
+state/gates/quarantine 0-3, due 4, token 12, error 16, tool token 20,
+timeout 24, last outcome/type/value 32/33/34, last token/error/cleanup 38/42/46.
+All multibyte fields are little-endian. No runtime checkpoint saves.
+
+Physical serial commands (only when serial console is selected):
+`auto help`, `auto list`, `auto status ID`, `auto rule ID`, `auto text ID`,
+`auto on/off` (use `auto on` or `auto off`), `auto enable ID`,
+`auto disable ID`, `auto run ID`, `auto cancel TOKEN`, `auto remove ID`,
+`auto save` (optional persistence), `auto ref ID TYPE` (optional reference),
+`auto add ID TOOL TRIGGER DELAY PERIOD [ARG0] [ARG1]` for numeric
+manual/boot/delayed/interval definitions (triggers 0-3 respectively).
+The full typed local metadata API covers UTC/calendar, event conditions, and
+text arguments. Console reads return bounded hexadecimal payloads.
+
+CI 52575494946 found only the two dispatch UI cases over their linked DIRAM
+limits (16 bytes S3, 128 bytes P4). Removing redundant slot token/error
+fields and reordering existing fields reduces the 32-bit Automation Manager
+resident ceiling from 1536 to 1360 bytes with unchanged configuration wire,
+terminal result and exact-token semantics. The original UI limits remain
+unchanged and both cases are explicitly selected for retest. New cases
+exercise the management-only, serial-only, tool-console coexistence and
+display UI compositions on both targets. All existing native tests remain.
 
 ## Validation and budgets
 

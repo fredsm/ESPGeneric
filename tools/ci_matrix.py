@@ -175,6 +175,10 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
             return cases, "full", "comparison unavailable" if missing_base else "structural/unclassified change: " + ", ".join(broad[:5])
         selected.update(explicit)
         selected.update(changed_cases)
+        # Dispatch UI budgets are a distinct no-growth fence, not a proxy
+        # for the more feature-rich management UI composition.
+        if affected & {"automation", "automation-dispatch"}:
+            selected.update(key(r) for r in cases if r["case"]=="automation-dispatch-ui")
         require(selected <= {key(r) for r in cases}, "unknown changed CI case")
         # At most two representatives per affected module per applicable
         # target, reusing fast cases and transitive dependencies. Manual

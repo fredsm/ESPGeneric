@@ -71,11 +71,9 @@ typedef struct {
 } eg_automation_result_t;
 
 typedef struct {
-    eg_automation_rule_t rule;
-    eg_automation_result_t last;
     uint64_t due_us;
-    uint32_t token;
-    esp_err_t error;
+    eg_automation_rule_t rule;
+    eg_automation_result_t last; /* terminal token/error; active token is manager sequence */
     uint8_t state;
     bool activated, exhausted;
     uint8_t ignore_events; /* pre-configuration FIFO boundary */
@@ -95,12 +93,11 @@ typedef struct {
 
 typedef struct {
     eg_automation_slot_t slots[EG_AUTOMATION_LIMIT];
+    uint64_t last_now, boot_ready_us, utc_us, utc_sample_us, timeout_us;
     eg_tools_t *tools;
     eg_capabilities_t *caps;
     eg_event_bus_t *events;
-    uint64_t last_now, boot_ready_us, utc_us, utc_sample_us;
     uint32_t utc_floor_minute; /* high-water mark across clock corrections */
-    uint64_t timeout_us;
     uint32_t sequence, tool_token;
     uint8_t active, cursor, count, event_count, event_latches;
     bool initialized, enabled, started, cancel_requested, quarantined;

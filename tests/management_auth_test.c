@@ -132,7 +132,7 @@ int main(void)
     assert(eg_management_auth_provision(&auth,&management,&config,wrong,32,system,0)==EG_SAVE_INVALID);
     assert(eg_management_auth_provision(&auth,&management,&config,token,32,0,0)==EG_SAVE_INVALID);
     assert(eg_management_auth_provision(&auth,&management,&config,token,32,system,cfg)==EG_SAVE_INVALID);
-    assert(eg_management_auth_provision(&auth,&management,&config,token,32,0x100,0)==EG_SAVE_INVALID&&!writes);
+    assert(eg_management_auth_provision(&auth,&management,&config,token,32,EG_MGMT_GROUP(EG_MGMT_AUTOMATION),0)==EG_SAVE_INVALID&&!writes);
     hash_error=true;
     assert(eg_management_auth_provision(&auth,&management,&config,token,32,system,0)==EG_SAVE_INVALID&&!writes);
     hash_error=false;

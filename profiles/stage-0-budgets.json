@@ -5317,6 +5317,282 @@
       "reference_commit": "1e9bdf720d9bf59ae08b479cb39dead5bbb5b075",
       "reference_run": 52572484596,
       "board": "presentation-full-fixture-esp32p4"
+    },
+    "esp32s3/automation-management": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "management",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 178768,
+        "image": 178647,
+        "diram": 50551
+      },
+      "limit": {
+        "bin": 186960,
+        "image": 186839,
+        "diram": 51063
+      },
+      "reference_commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
+      "reference_run": 52575494946
+    },
+    "esp32s3/automation-reference-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "automation-persistence",
+        "automation-reference",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 216464,
+        "image": 216347,
+        "diram": 55527
+      },
+      "limit": {
+        "bin": 224656,
+        "image": 224539,
+        "diram": 55783
+      },
+      "reference_commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
+      "reference_run": 52575494946
+    },
+    "esp32s3/automation-management-serial": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "automation-persistence",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 216464,
+        "image": 216347,
+        "diram": 55527
+      },
+      "limit": {
+        "bin": 224656,
+        "image": 224539,
+        "diram": 55783
+      },
+      "reference_commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
+      "reference_run": 52575494946
+    },
+    "esp32s3/automation-reference-ui": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "automation-persistence",
+        "automation-reference",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-rgb",
+        "management",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "bin": 275440,
+        "image": 275319,
+        "diram": 59615
+      },
+      "limit": {
+        "bin": 300016,
+        "image": 299895,
+        "diram": 62175
+      },
+      "reference_commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
+      "reference_run": 52575494946,
+      "board": "presentation-full-fixture-esp32s3"
+    },
+    "esp32p4/automation-management": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "management",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 188384,
+        "image": 188064,
+        "diram": 68260
+      },
+      "limit": {
+        "bin": 196576,
+        "image": 196256,
+        "diram": 68772
+      },
+      "reference_commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
+      "reference_run": 52575494946
+    },
+    "esp32p4/automation-reference-console": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "automation-persistence",
+        "automation-reference",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 233776,
+        "image": 233452,
+        "diram": 74602
+      },
+      "limit": {
+        "bin": 241968,
+        "image": 241644,
+        "diram": 74858
+      },
+      "reference_commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
+      "reference_run": 52575494946
+    },
+    "esp32p4/automation-management-serial": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "automation-persistence",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 233776,
+        "image": 233452,
+        "diram": 74602
+      },
+      "limit": {
+        "bin": 241968,
+        "image": 241644,
+        "diram": 74858
+      },
+      "reference_commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
+      "reference_run": 52575494946
+    },
+    "esp32p4/automation-reference-ui": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "automation-persistence",
+        "automation-reference",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-dsi",
+        "management",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "bin": 305984,
+        "image": 305626,
+        "diram": 85074
+      },
+      "limit": {
+        "bin": 330560,
+        "image": 330202,
+        "diram": 87634
+      },
+      "reference_commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
+      "reference_run": 52575494946,
+      "board": "presentation-full-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -6708,6 +6984,42 @@
       "esp32p4/automation-persistence-coexist": {
         "bin": 232320,
         "image": 231988,
+        "diram": 74602
+      },
+      "esp32p4/stage6-ui-complete": {
+        "bin": 305984,
+        "image": 305626,
+        "diram": 85074
+      }
+    }
+  },
+  "stage9_management_reference": {
+    "run": 52575494946,
+    "commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
+    "measurements": {
+      "esp32s3/automation": {
+        "bin": 178768,
+        "image": 178647,
+        "diram": 50551
+      },
+      "esp32s3/automation-dispatch-console": {
+        "bin": 216464,
+        "image": 216347,
+        "diram": 55527
+      },
+      "esp32s3/stage6-ui-complete": {
+        "bin": 275440,
+        "image": 275319,
+        "diram": 59615
+      },
+      "esp32p4/automation": {
+        "bin": 188384,
+        "image": 188064,
+        "diram": 68260
+      },
+      "esp32p4/automation-dispatch-console": {
+        "bin": 233776,
+        "image": 233452,
         "diram": 74602
       },
       "esp32p4/stage6-ui-complete": {

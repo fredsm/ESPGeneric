@@ -612,3 +612,70 @@ Deployment still needs physical S3/P4 qualification of flash interruption,
 unconfirmed trial reset, explicit rollback, media removal, native TLS,
 peak heap/stack and power behavior. Do not confuse linked DIRAM and image
 gates with actual free runtime heap or battery consumption.
+
+## 10Y-10AA: independent single-slot recovery strategy
+
+A new opt-in `ota-single` feature selects layout version 2 (single-v1).
+Existing no-OTA and A/B v1 profiles, manifests, partitions and budgets are
+unchanged. The first independent layout supports every existing >=4 MiB
+flash variant: a 512 KiB factory recovery slot, one 3 MiB OTA application
+slot, isolated settings and OTA metadata. It moves eg_config; provision
+on a spare compatible board, not over a live installed layout. Internal FAT
+is incompatible with this initial layout; removable-storage adapter,
+larger layout choices and unified management follow later. The normal
+single-slot image contains boot-selection/explicit healthy acceptance APIs
+only, not application flash-write operations. There is no implicit reboot,
+health acceptance or recovery selection; callers must quiesce the lifecycle
+before selecting recovery. Single-slot images are release-only: the normal
+frontend refuses flash and native flash targets fail intentionally.
+
+The independent factory recovery project links native OTA, SHA256/P-256,
+NVS and physical UART0 only, with no display/network/PSRAM. On the exact
+factory layout it accepts a signed 148-byte layout-2 manifest and a
+paced 1 KiB stream. It checkpoints the authenticated manifest in a separate
+NVS namespace before erasing application flash. Subsequent retries must
+match the same signed identity/hash or be strictly newer, never older than
+the provisioning baseline. Missing/corrupt checkpoint initialization is
+not erased to recover; a genuinely missing checkpoint allows initial
+provisioning at the configured baseline. This is not an eFuse floor;
+physical NVS erasure can reset it to the provisioning baseline.
+Each transfer checks factory running/selected status, exact image size,
+target header, payload hash, native image verification, descriptor version
+and actual flash readback before selecting the application and restarting.
+A failed transfer leaves factory recovery selected; uncertain cleanup
+refuses further writes until reset. Factory is never an OTA write target.
+
+### Development provisioning (not hardware qualified)
+
+1. Build a normal image with `--feature ota-single`; set its
+   `CONFIG_EG_SINGLE_TRUST_KEY_HEX` public anchor with native menuconfig
+   and choose a canonical release version. Rebuild through the frontend.
+2. `python -m tools.single_recovery build --app-build BUILD` builds the
+   separate recovery firmware using the exact resolved compatibility,
+   baseline version and public key. Native CI uses an explicit empty-anchor
+   compile-only test; empty anchors cannot install and the host refuses
+   to provision them. The recovery project has its own isolated SDK config.
+3. Only after verifying layout, hardware and backups, explicitly
+   `python -m tools.single_recovery provision --app-build BUILD --port PORT`
+   flashes the factory bootloader/table/recovery/empty otadata. It does not
+   flash the main image or erase the entire device.
+4. The existing `tools.ota_manifest release` command creates the signed
+   layout-2 binary/manifest pair. `python -m tools.single_recovery send
+   --port PORT --release DIRECTORY` sends it over the physical UART0
+   maintenance connection (not ROM USB flashing). It requires pyserial,
+   supplied by the SDK environment. Recovery validates independently.
+5. The trial application must explicitly call eg_ota_single_accept(true)
+   after trusted health validation; no default automatic health policy
+   or UI/serial acceptance frontend is introduced in this group.
+   A normal trusted owner can select recovery with
+   eg_ota_single_select_recovery() and perform orderly shutdown/restart.
+
+HTTPS URL, SD staging/recovery, unified health policy and management
+frontends remain 10AB onward. The initial single-slot path does not retain
+a full previous image. Recovery-native rollback/reset, NVS interruption,
+physical UART, actual peak stack/heap and deployment-specific flash
+qualification require hardware testing. Linked checks bound main firmware
+growth and the factory binary to 512 KiB with linked DIRAM <=96 KiB S3 /
+128 KiB P4. Those are provisional CI gates, not measured runtime memory.
+Two new native configurations independently compile main and recovery
+for both processors; the 251 existing native cases are retained (253 total).

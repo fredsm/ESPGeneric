@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 from tools.board_profiles import ProfileError, read_json, require
-from tools.ota_profile import compatibility_id, OTA_SLOT_BYTES
+from tools.ota_profile import compatibility_id, slot_bytes, layout_version
 from tools.verify_stage0 import verify_artifacts
 
 SPKI_P256 = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")
@@ -36,8 +36,8 @@ def version_fields(value):
 
 
 def prefix(selection, image):
-    require("ota" in selection["selected"], "OTA feature is not selected")
-    require(80 <= len(image) <= OTA_SLOT_BYTES and len(image) % 16 == 0, "invalid OTA image size")
+    require(bool({"ota", "ota-single"} & set(selection["selected"])), "OTA feature is not selected")
+    require(80 <= len(image) <= slot_bytes(selection) and len(image) % 16 == 0, "invalid OTA image size")
     require(image[0] == 0xe9 and 1 <= image[1] <= 16 and image[23] == 1
             and CHIPS.get(selection["target"]) == struct.unpack_from("<H", image, 12)[0],
             "invalid image header or target")
@@ -45,7 +45,7 @@ def prefix(selection, image):
     field = image[48:80]
     require(b"\0" in field, "unterminated app version")
     version = version_fields(field.split(b"\0", 1)[0].decode("ascii"))
-    return (struct.pack("<4sBBBBIHHHH", b"EGU1", 1, 1, 1, 0, len(image), *version, 0)
+    return (struct.pack("<4sBBBBIHHHH", b"EGU1", 1, layout_version(selection), 1, 0, len(image), *version, 0)
             + bytes.fromhex(compatibility_id(selection)) + hashlib.sha256(image).digest())
 
 
@@ -123,7 +123,8 @@ def main():
             image = (build / "espgeneric.bin").read_bytes()
             if args.command == "release":
                 config = (build / "sdkconfig").read_text(encoding="utf-8")
-                anchor = re.findall(r'^CONFIG_EG_OTA_TRUST_KEY_HEX="([0-9a-fA-F]{130})"$', config, re.M)
+                key_name = "EG_SINGLE_TRUST_KEY_HEX" if layout_version(selection) == 2 else "EG_OTA_TRUST_KEY_HEX"
+                anchor = re.findall(r'^CONFIG_' + key_name + r'="([0-9a-fA-F]{130})"$', config, re.M)
                 require(len(anchor) == 1, "build has no provisioned OTA trust anchor")
                 release_pair(selection, image, args.key, args.output, anchor[0])
                 print(f"Signed release pair: {args.output}")

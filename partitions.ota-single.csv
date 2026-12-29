@@ -1,0 +1,8 @@
+# Single-v1: initial provisioning only. Recovery is never an OTA write target.
+# Name, Type, SubType, Offset, Size, Flags
+nvs, data, nvs, 0x9000, 0x6000,
+phy_init, data, phy, 0xf000, 0x1000,
+recovery, app, factory, 0x10000, 512K,
+ota_0, app, ota_0, 0x90000, 3M,
+eg_config, data, nvs, 0x390000, 0x3000,
+otadata, data, ota, 0x393000, 0x2000,

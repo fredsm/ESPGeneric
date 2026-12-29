@@ -75,7 +75,7 @@ def interactive_request(boards, modules, presets, ask=input, emit=print):
                                       for ident, b in sorted(boards.items())], ask=ask, emit=emit)
     definition = boards[board_id]
     variant = select_menu("Memory variant", [
-        (v["id"], f"{v['id']} — flash {v['flash_mb']} MiB, PSRAM {v['psram_mb']} MiB ({v['psram_mode']})")
+        (v["id"], f"{v['id']} â€” flash {v['flash_mb']} MiB, PSRAM {v['psram_mb']} MiB ({v['psram_mode']})")
         for v in definition["memory_variants"]], definition["default_variant"], ask, emit)
     board = resolve_board(boards, board_id, variant)
     mode = select_menu("Build mode", [(m, m) for m in sorted(MODES)],
@@ -311,6 +311,8 @@ def main(argv=None):
             if size_report.exists():
                 require(size_report.is_file(), "invalid native size report")
                 size_report.unlink()
+        if args.action == "flash":
+            require("ota-single" not in composition["selected"], "single-slot main is release-only; provision independent recovery")
         command = native_idf() + native_arguments(build, board, request, args.action, args.port)
         if args.action in {"build", "flash", "clean", "size", "configure"}:
             # A report describes the last verified build, not a failed/partial operation.

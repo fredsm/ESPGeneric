@@ -76,6 +76,11 @@ if("eg_ota" IN_LIST EG_SELECTED_COMPONENTS)
         list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota-storage-flash.defaults")
     endif()
 endif()
+# Independent factory recovery layout. Main image is release-only; never flash it
+# over the factory recovery slot selected by the native SDK flash target.
+if("eg_ota_single" IN_LIST EG_SELECTED_COMPONENTS)
+    list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota-single.defaults")
+endif()
 # OTA-only HTTPS client uses on-demand native TLS buffers.
 if("eg_ota_https" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota-https.defaults")
@@ -125,3 +130,14 @@ if("eg_wifi_hosted" IN_LIST EG_SELECTED_COMPONENTS)
     idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_BINARY_DIR}/dependencies.lock")
 endif()
 project(espgeneric)
+
+if("eg_ota_single" IN_LIST EG_SELECTED_COMPONENTS)
+    add_custom_target(eg_single_release_only
+        COMMAND ${CMAKE_COMMAND} -E echo "Single-slot main image is release-only; provision the independent recovery build."
+        COMMAND ${CMAKE_COMMAND} -E false)
+    foreach(t flash app-flash encrypted-flash encrypted-app-flash)
+        if(TARGET ${t})
+            add_dependencies(${t} eg_single_release_only)
+        endif()
+    endforeach()
+endif()

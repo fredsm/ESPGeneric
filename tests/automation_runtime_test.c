@@ -139,6 +139,169 @@ static void triggers(void)
     assert(!calls);
 }
 
+typedef struct {
+    unsigned starts, steps, stops;
+    uint8_t owner, reason;
+    bool immediate, fail_start, fail_stop, wait, typed;
+} bridge_tool_t;
+typedef struct { unsigned admit[3], retire[3]; bool deny_bg, disabled; } bridge_leases_t;
+static esp_err_t bridge_start(void *ctx,uint8_t owner,uint64_t now,const eg_tool_argument_t *args,size_t n,eg_tool_next_t *next)
+{
+    bridge_tool_t *t=ctx;++t->starts;t->owner=owner;
+    if(t->typed){
+        assert(n==2&&args[0].type==EG_TOOL_VALUE_BOOL&&args[0].value.number==1);
+        assert(args[1].type==EG_TOOL_VALUE_TEXT&&!strcmp(args[1].value.text,"sample"));
+    }else assert(n==0);
+    if(t->fail_start)return ESP_FAIL;
+    if(t->immediate){next->complete=true;next->result=(eg_tool_result_t){.type=EG_TOOL_VALUE_U32,.value=42};}
+    else if(!t->wait)next->due_us=now+SEC;
+    return ESP_OK;
+}
+static esp_err_t bridge_step(void *ctx,uint8_t owner,uint64_t now,eg_tool_next_t *next)
+{
+    (void)now;bridge_tool_t *t=ctx;assert(owner==t->owner);++t->steps;
+    next->complete=true;next->result=(eg_tool_result_t){.type=EG_TOOL_VALUE_I32,.value=(uint32_t)-7};return ESP_OK;
+}
+static esp_err_t bridge_stop(void *ctx,uint8_t owner,eg_tool_exit_t reason)
+{
+    bridge_tool_t *t=ctx;assert(owner==t->owner);++t->stops;t->reason=(uint8_t)reason;
+    return t->fail_stop?ESP_FAIL:ESP_OK;
+}
+static esp_err_t bridge_admit(void *ctx,uint8_t owner)
+{
+    bridge_leases_t *l=ctx;assert(owner==1||owner==2);++l->admit[owner];
+    return owner==2&&l->deny_bg?ESP_ERR_INVALID_STATE:ESP_OK;
+}
+static esp_err_t bridge_retire(void *ctx,uint8_t owner)
+{
+    bridge_leases_t *l=ctx;assert(owner==1||owner==2);++l->retire[owner];return ESP_OK;
+}
+static bool bridge_enabled(void *ctx,uint16_t id)
+{return id!=1||!((bridge_leases_t *)ctx)->disabled;}
+static void bridge(void)
+{
+    eg_automation_t m={0};eg_tools_t tools={0};eg_capabilities_t caps={0};
+    eg_event_bus_t events={0};eg_tool_slot_t bg={0};
+    bridge_tool_t a={.typed=true},b={.wait=true},fg={.wait=true},no_bg={.immediate=true};
+    bridge_leases_t leases={0};
+    const eg_tool_ops_t ops={.start=bridge_start,.step=bridge_step,.stop=bridge_stop};
+    const eg_tool_ops_t typed_ops={.start=bridge_start,.step=bridge_step,.stop=bridge_stop,.argument_types={EG_TOOL_VALUE_BOOL,EG_TOOL_VALUE_TEXT}};
+    const eg_tool_descriptor_t cat[]={
+        {.id=1,.name="typed",.ops=&typed_ops,.context=&a,.flags=EG_TOOL_BACKGROUND},
+        {.id=2,.name="waiting",.ops=&ops,.context=&b,.flags=EG_TOOL_BACKGROUND},
+        {.id=3,.name="foreground",.ops=&ops,.context=&fg},
+        {.id=4,.name="no-background",.ops=&ops,.context=&no_bg}};
+    const eg_tool_binding_t binding={.admit=bridge_admit,.retire=bridge_retire,.context=&leases,
+        .events=&events,.background=&bg,.foreground_owner=1,.background_owner=2,.enabled=bridge_enabled};
+    assert(eg_capabilities_init(&caps,0,0,EG_CAP_TOOLS|EG_CAP_AUTOMATION));
+    assert(eg_tools_init(&tools,cat,4,&caps)&&eg_tools_bind(&tools,&binding)==ESP_OK);
+    assert(eg_automation_init(&m,&tools,&caps,&events)==ESP_OK);
+    eg_automation_rule_t r=rule(1),wait=rule(2),no=rule(3);eg_automation_status_t s;
+    uint32_t foreground,run,old,foreign;
+    r.argument_count=2;r.arguments[0]=(eg_automation_argument_t){.type=EG_TOOL_VALUE_BOOL,.value=1};
+    r.arguments[1]=(eg_automation_argument_t){.type=EG_TOOL_VALUE_TEXT,.value=0};strcpy(r.text,"sample");
+    wait.tool_id=2;wait.timeout_s=2;no.tool_id=4;
+    r.timeout_s=EG_AUTOMATION_MAX_TIMEOUT_S+1;assert(eg_automation_put(&m,&r)==ESP_ERR_INVALID_ARG);
+    r.timeout_s=0;
+    assert(eg_automation_put(&m,&r)==ESP_OK&&eg_automation_put(&m,&wait)==ESP_OK&&eg_automation_put(&m,&no)==ESP_OK);
+    assert(eg_automation_service(&m,0,0)==ESP_OK&&a.starts==0);
+    assert(eg_automation_set_enabled(&m,true)==ESP_OK);
+    assert(eg_tools_invoke(&tools,&(eg_tool_request_t){.id=3},0,&foreground)==ESP_OK);
+    assert(eg_automation_arm(&m,1,0,0)==ESP_OK&&eg_automation_service(&m,0,0)==ESP_OK);
+    assert(eg_automation_status(&m,1,&s)&&s.state==EG_AUTO_CLAIMED&&s.tool_token&&s.timeout_us==30*SEC);
+    run=s.token;old=s.tool_token;
+    assert(a.starts==1&&a.owner==2&&fg.owner==1&&fg.stops==0&&fg.steps==0);
+    assert(eg_automation_finish(&m,run,ESP_OK)==ESP_ERR_INVALID_STATE);
+    assert(eg_automation_cancel_run(&m,run+1)==ESP_ERR_NOT_FOUND);
+    assert(eg_automation_service(&m,SEC,0)==ESP_OK&&a.steps==0);
+    assert(eg_tools_pump(&tools,SEC)==ESP_OK&&a.steps==1&&a.stops==1&&fg.stops==0);
+    assert(eg_automation_next_due(&m)==0);
+    assert(eg_automation_service(&m,SEC,0)==ESP_OK&&eg_automation_status(&m,1,&s));
+    assert(s.last.outcome==EG_AUTO_OUTCOME_SUCCESS&&s.last.token==run&&s.last.result.type==EG_TOOL_VALUE_I32);
+    assert(s.last.result.value==(uint32_t)-7&&!s.tool_token&&s.timeout_us==UINT64_MAX&&leases.retire[2]==1);
+    assert(eg_automation_arm(&m,1,SEC,2*SEC)==ESP_OK&&eg_automation_status(&m,1,&s)&&s.last.token==run);
+
+    /* Resource denial, foreground-only descriptor and policy denial: skip once. */
+    leases.deny_bg=true;
+    assert(eg_automation_service(&m,2*SEC,0)==ESP_OK&&eg_automation_status(&m,1,&s));
+    assert(s.last.outcome==EG_AUTO_OUTCOME_SKIPPED&&a.starts==1&&leases.retire[2]==1);
+    leases.deny_bg=false;
+    assert(eg_automation_arm(&m,3,2*SEC,2*SEC)==ESP_OK&&eg_automation_service(&m,2*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,3,&s)&&s.last.outcome==EG_AUTO_OUTCOME_SKIPPED&&s.last.error==ESP_ERR_NOT_SUPPORTED&&!no_bg.starts);
+    leases.disabled=true;
+    assert(eg_automation_arm(&m,1,2*SEC,2*SEC)==ESP_OK&&eg_automation_service(&m,2*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,1,&s)&&s.last.outcome==EG_AUTO_OUTCOME_SKIPPED&&a.starts==1);
+    leases.disabled=false;
+    a.fail_start=true;
+    assert(eg_automation_arm(&m,1,2*SEC,2*SEC)==ESP_OK&&eg_automation_service(&m,2*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,1,&s)&&s.last.outcome==EG_AUTO_OUTCOME_FAILED&&s.last.error==ESP_FAIL&&a.stops==2);
+    a.fail_start=false;a.immediate=true;
+    assert(eg_automation_arm(&m,1,2*SEC,2*SEC)==ESP_OK&&eg_automation_service(&m,2*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,1,&s)&&s.last.outcome==EG_AUTO_OUTCOME_SUCCESS&&s.last.result.value==42);
+    assert(eg_tools_cancel_run(&tools,old)==ESP_ERR_NOT_FOUND);
+
+    /* Timeout with no native deadline, exact cancellation, unrelated foreground preserved. */
+    assert(eg_automation_arm(&m,2,2*SEC,2*SEC)==ESP_OK&&eg_automation_service(&m,2*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,2,&s)&&s.tool_token&&s.timeout_us==4*SEC);
+    run=s.token;assert(eg_automation_next_due(&m)==4*SEC);
+    assert(eg_automation_service(&m,4*SEC-1,0)==ESP_OK&&b.stops==0);
+    assert(eg_automation_service(&m,4*SEC,0)==ESP_OK&&b.stops==1&&b.reason==EG_TOOL_EXIT_CANCEL);
+    assert(eg_automation_status(&m,2,&s)&&s.last.outcome==EG_AUTO_OUTCOME_TIMEOUT&&s.last.error==ESP_ERR_TIMEOUT);
+    assert(eg_automation_cancel_run(&m,run)==ESP_ERR_NOT_FOUND);
+    assert(eg_automation_arm(&m,2,4*SEC,4*SEC)==ESP_OK&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,2,&s)&&s.token!=run);
+    assert(eg_automation_cancel_run(&m,run)==ESP_ERR_NOT_FOUND&&eg_automation_cancel_run(&m,s.token)==ESP_OK);
+    assert(eg_automation_next_due(&m)==0&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,2,&s)&&s.last.outcome==EG_AUTO_OUTCOME_CANCELLED&&b.stops==2);
+    assert(eg_automation_arm(&m,2,4*SEC,4*SEC)==ESP_OK&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    assert(eg_automation_set_rule_enabled(&m,2,false)==ESP_OK&&eg_automation_set_rule_enabled(&m,2,true)==ESP_OK);
+    assert(eg_automation_service(&m,4*SEC,0)==ESP_OK&&b.stops==3);
+    assert(eg_automation_arm(&m,2,4*SEC,4*SEC)==ESP_OK&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    assert(eg_automation_set_enabled(&m,false)==ESP_OK&&eg_automation_set_enabled(&m,true)==ESP_OK);
+    assert(eg_automation_service(&m,4*SEC,0)==ESP_OK&&b.stops==4);
+    assert(eg_automation_arm(&m,2,4*SEC,4*SEC)==ESP_OK&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_AUTOMATION,false));
+    assert(eg_automation_next_due(&m)==0&&eg_automation_service(&m,4*SEC,0)==ESP_ERR_INVALID_STATE&&b.stops==5);
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_AUTOMATION,true));
+
+    /* Never preempt a foreign background run, even for matching tool ID. */
+    assert(eg_tools_invoke(&tools,&(eg_tool_request_t){.id=2,.background=true},4*SEC,&foreign)==ESP_OK);
+    assert(eg_automation_arm(&m,2,4*SEC,4*SEC)==ESP_OK&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,2,&s)&&s.last.outcome==EG_AUTO_OUTCOME_SKIPPED&&b.stops==5);
+    assert(eg_tools_cancel_run(&tools,foreign)==ESP_OK&&b.stops==6);
+    /* Foreground same descriptor is excluded by Tool Manager. */
+    assert(eg_tools_cancel_run(&tools,foreground)==ESP_OK&&fg.stops==1);
+    assert(eg_tools_invoke(&tools,&(eg_tool_request_t){.id=2},4*SEC,&foreground)==ESP_OK);
+    assert(eg_automation_arm(&m,2,4*SEC,4*SEC)==ESP_OK&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,2,&s)&&s.last.outcome==EG_AUTO_OUTCOME_SKIPPED&&b.owner==1);
+    assert(eg_tools_cancel_run(&tools,foreground)==ESP_OK&&b.stops==7);
+
+    /* Foreign reuse after external cancellation is detected, not cancelled. */
+    assert(eg_automation_arm(&m,2,4*SEC,4*SEC)==ESP_OK&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    assert(eg_automation_status(&m,2,&s)&&eg_tools_cancel_run(&tools,s.tool_token)==ESP_OK);
+    assert(eg_tools_invoke(&tools,&(eg_tool_request_t){.id=2,.background=true},4*SEC,&foreign)==ESP_OK);
+    assert(eg_automation_service(&m,4*SEC,0)==ESP_OK&&eg_automation_status(&m,2,&s));
+    assert(s.last.outcome==EG_AUTO_OUTCOME_LOST&&b.stops==8);
+    assert(eg_tools_cancel_run(&tools,foreign)==ESP_OK&&b.stops==9);
+
+    /* Shutdown cancels only an owned run; no callback in event dispatch. */
+    assert(eg_automation_arm(&m,2,4*SEC,4*SEC)==ESP_OK&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    events.dispatching=true;assert(eg_automation_service(&m,4*SEC,0)==ESP_ERR_INVALID_STATE);
+    assert(eg_automation_shutdown(&m)==ESP_ERR_INVALID_STATE);events.dispatching=false;
+    assert(eg_automation_shutdown(&m)==ESP_OK&&b.stops==10);
+    assert(eg_automation_init(&m,&tools,&caps,&events)==ESP_OK);
+    assert(eg_automation_put(&m,&wait)==ESP_OK&&eg_automation_set_enabled(&m,true)==ESP_OK);
+    assert(eg_automation_arm(&m,2,4*SEC,4*SEC)==ESP_OK&&eg_automation_service(&m,4*SEC,0)==ESP_OK);
+    b.fail_stop=true;unsigned retired=leases.retire[2];
+    assert(eg_automation_service(&m,6*SEC,0)==ESP_OK&&b.stops==11&&leases.retire[2]==retired);
+    assert(eg_automation_status(&m,2,&s)&&s.last.outcome==EG_AUTO_OUTCOME_CLEANUP_FAILED&&s.last.error==ESP_ERR_TIMEOUT);
+    assert(s.last.cleanup_error==ESP_FAIL&&s.quarantined&&!(caps.ready&EG_CAP_AUTOMATION));
+    assert(eg_automation_set_enabled(&m,true)==ESP_ERR_INVALID_STATE&&!eg_automation_quiescent(&m));
+    assert(eg_automation_shutdown(&m)==ESP_ERR_INVALID_STATE&&eg_automation_next_due(&m)==UINT64_MAX);
+    assert(eg_automation_service(&m,7*SEC,0)==ESP_ERR_INVALID_STATE&&b.stops==11);
+    assert(!eg_tools_shutdown(&tools)&&b.stops==11);
+}
+
 int main(void)
 {
     eg_automation_t m={0};eg_tools_t tools={0};eg_capabilities_t caps={0};
@@ -224,5 +387,6 @@ int main(void)
     assert(eg_automation_shutdown(&m)==ESP_OK&&eg_tools_shutdown(&tools));
     assert(calls==0&&bg.state==EG_TOOL_IDLE&&tools.foreground.state==EG_TOOL_IDLE);
     triggers();
+    bridge();
     return 0;
 }

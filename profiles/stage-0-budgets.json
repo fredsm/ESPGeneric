@@ -5606,9 +5606,9 @@
         "diram": 48935
       },
       "limit": {
-        "bin": 185648,
-        "image": 185539,
-        "diram": 49959
+        "bin": 254432,
+        "diram": 51527,
+        "image": 254319
       },
       "reference_run": 52584226735,
       "reference_commit": "39cbbd0eb02e377e55e5982955d596fdcbf70323"
@@ -5627,9 +5627,9 @@
         "diram": 51339
       },
       "limit": {
-        "bin": 247920,
-        "image": 247807,
-        "diram": 52363
+        "bin": 316976,
+        "diram": 54503,
+        "image": 316859
       },
       "reference_run": 52140821051,
       "reference_commit": "64d94621f1354e78eb386e9f13dd3ff6d3a3c4cf"
@@ -5646,9 +5646,9 @@
         "diram": 66624
       },
       "limit": {
-        "bin": 193664,
-        "image": 193354,
-        "diram": 67648
+        "bin": 270560,
+        "diram": 70762,
+        "image": 270236
       },
       "reference_run": 52584226735,
       "reference_commit": "39cbbd0eb02e377e55e5982955d596fdcbf70323"
@@ -5667,9 +5667,9 @@
         "diram": 69804
       },
       "limit": {
-        "bin": 264608,
-        "image": 264256,
-        "diram": 70828
+        "bin": 341856,
+        "diram": 74590,
+        "image": 341492
       },
       "reference_run": 52140821051,
       "reference_commit": "64d94621f1354e78eb386e9f13dd3ff6d3a3c4cf"
@@ -7310,6 +7310,59 @@
         "diram": 66692,
         "image": 179194
       }
+    }
+  },
+  "stage10_auth_reference": {
+    "run": 52598382684,
+    "commit": "cb57999c532eb6b60e6c31ca8f8a58b1d34ec54f",
+    "measurements": {
+      "esp32s3/ota": {
+        "bin": 188896,
+        "diram": 49479,
+        "image": 188783
+      },
+      "esp32p4/ota": {
+        "bin": 205024,
+        "diram": 68714,
+        "image": 204700
+      },
+      "esp32s3/ota-storage-flash": {
+        "bin": 251440,
+        "diram": 52455,
+        "image": 251323
+      },
+      "esp32p4/ota-storage-flash": {
+        "bin": 276320,
+        "diram": 72542,
+        "image": 275956
+      }
+    },
+    "previous_limits": {
+      "esp32s3/ota": {
+        "bin": 185648,
+        "image": 185539,
+        "diram": 49959
+      },
+      "esp32p4/ota": {
+        "bin": 193664,
+        "image": 193354,
+        "diram": 67648
+      },
+      "esp32s3/ota-storage-flash": {
+        "bin": 247920,
+        "image": 247807,
+        "diram": 52363
+      },
+      "esp32p4/ota-storage-flash": {
+        "bin": 264608,
+        "image": 264256,
+        "diram": 70828
+      }
+    },
+    "growth": {
+      "bin": 65536,
+      "image": 65536,
+      "diram": 2048
     }
   }
 }

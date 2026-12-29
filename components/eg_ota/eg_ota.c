@@ -1,4 +1,5 @@
 #include "eg_ota.h"
+#include "eg_ota_crypto.h"
 #include "eg_board.h"
 #include "eg_features_generated.h"
 #include "esp_app_desc.h"
@@ -9,7 +10,7 @@
 #include "esp_partition.h"
 #include <string.h>
 
-_Static_assert(sizeof(eg_ota_t)<=64,"OTA streaming resident budget");
+_Static_assert(sizeof(eg_ota_t)<=384,"authenticated OTA resident budget");
 _Static_assert(sizeof(esp_ota_handle_t)==sizeof(uint32_t),"native OTA handle width");
 _Static_assert(EG_OTA_CHUNK_MAX%EG_OTA_WRITE_ALIGNMENT==0,"OTA chunk alignment");
 _Static_assert(sizeof(EG_OTA_COMPATIBILITY_ID)==EG_OTA_COMPATIBILITY_BYTES,"invalid compatibility digest");
@@ -65,6 +66,9 @@ esp_err_t eg_ota_init(eg_ota_t *ota,eg_capabilities_t *caps)
  * unexpected cleanup failure retains the handle and quarantines this owner. */
 static esp_err_t close_session(eg_ota_t *ota,eg_ota_state_t state,esp_err_t error)
 {
+    if(ota->hash_active){mbedtls_sha256_free(&ota->hash);ota->hash_active=false;}
+    memset(ota->expected_hash,0,sizeof(ota->expected_hash));
+    memset(ota->expected_version,0,sizeof(ota->expected_version));
     ota->progress.error=error;
     ota->progress.state=(uint8_t)state;
     if(ota->native_handle){
@@ -134,19 +138,24 @@ bool eg_ota_progress(const eg_ota_t *ota,eg_ota_progress_t *out)
     if(!ota||!ota->caps)return false;
     *out=ota->progress;return true;
 }
-esp_err_t eg_ota_begin(eg_ota_t *ota,const eg_ota_candidate_t *candidate,uint32_t *token)
+esp_err_t eg_ota_begin(eg_ota_t *ota,const uint8_t *manifest,size_t length,uint32_t *token)
 {
     if(!token)return ESP_ERR_INVALID_ARG;
     *token=0;
-    esp_err_t err=eg_ota_compatible(ota,candidate);
+    if(!ota||!ota->caps||!ready(ota)||ota->progress.state==EG_OTA_WRITING||
+       ota->progress.state==EG_OTA_QUARANTINED||ota->native_handle||ota->hash_active||
+       ota->sequence==UINT32_MAX||!inactive(ota))return ESP_ERR_INVALID_STATE;
+    eg_ota_manifest_info_t verified;
+    esp_err_t err=eg_ota_manifest_check(ota,manifest,length,&verified);
     if(err)return err;
-    if(ota->progress.state==EG_OTA_WRITING||ota->progress.state==EG_OTA_QUARANTINED||
-       ota->native_handle||ota->sequence==UINT32_MAX||!inactive(ota))return ESP_ERR_INVALID_STATE;
-    /* Native app images include padding/checksum and optionally a digest.
-     * Our distributed ESPGeneric images require the native appended hash. */
-    if(candidate->image_bytes<sizeof(esp_image_header_t)+ESP_IMAGE_HASH_LEN||
-       candidate->image_bytes%EG_OTA_WRITE_ALIGNMENT)return ESP_ERR_INVALID_SIZE;
-    ota->progress=(eg_ota_progress_t){.token=++ota->sequence,.image_bytes=candidate->image_bytes,.state=EG_OTA_WRITING};
+    mbedtls_sha256_init(&ota->hash);
+    if(mbedtls_sha256_starts(&ota->hash,0)){
+        mbedtls_sha256_free(&ota->hash);return ESP_FAIL;
+    }
+    ota->hash_active=true;
+    memcpy(ota->expected_hash,verified.sha256,sizeof(ota->expected_hash));
+    memcpy(ota->expected_version,verified.version,sizeof(ota->expected_version));
+    ota->progress=(eg_ota_progress_t){.token=++ota->sequence,.image_bytes=verified.candidate.image_bytes,.state=EG_OTA_WRITING};
     *token=ota->progress.token;return ESP_OK;
 }
 static esp_err_t check_header(const void *data,size_t length)
@@ -186,6 +195,8 @@ esp_err_t eg_ota_write(eg_ota_t *ota,uint32_t token,uint32_t offset,const void *
     esp_err_t err=esp_ota_write(ota->native_handle,data,length);
     if(err)return close_session(ota,EG_OTA_FAILED,err);
     ota->progress.written_bytes+=(uint32_t)length;
+    if(!ota->hash_active||mbedtls_sha256_update(&ota->hash,data,length))
+        return close_session(ota,EG_OTA_FAILED,ESP_FAIL);
     return ESP_OK;
 }
 esp_err_t eg_ota_finish(eg_ota_t *ota,uint32_t token)
@@ -196,6 +207,12 @@ esp_err_t eg_ota_finish(eg_ota_t *ota,uint32_t token)
         return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_SIZE);
     const esp_partition_t *p=inactive(ota);
     if(!p)return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    uint8_t digest[32];
+    if(!ota->hash_active||mbedtls_sha256_finish(&ota->hash,digest))
+        return close_session(ota,EG_OTA_FAILED,ESP_FAIL);
+    mbedtls_sha256_free(&ota->hash);ota->hash_active=false;
+    if(memcmp(digest,ota->expected_hash,sizeof(digest)))
+        return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_CRC);
     /* esp_ota_end consumes the handle even on verification failure. */
     esp_err_t err=esp_ota_end(ota->native_handle);
     ota->native_handle=0;
@@ -210,6 +227,13 @@ esp_err_t eg_ota_finish(eg_ota_t *ota,uint32_t token)
     if(err)return close_session(ota,EG_OTA_FAILED,err);
     if(metadata.image_len!=ota->progress.image_bytes)
         return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_SIZE);
+    esp_app_desc_t description;
+    uint16_t actual_version[3];
+    err=esp_ota_get_partition_description(p,&description);
+    if(err)return close_session(ota,EG_OTA_FAILED,err);
+    if(!eg_ota_version_parse(description.version,sizeof(description.version),actual_version)||
+       memcmp(actual_version,ota->expected_version,sizeof(actual_version)))
+        return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_VERSION);
     ota->progress.state=EG_OTA_STAGED;
     return ESP_OK;
 }

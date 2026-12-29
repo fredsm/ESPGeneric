@@ -134,3 +134,5 @@ Stage 9V-9X closes automation edge cases, corrects cooperative serial linkage ve
 Stage 10A-10C adds optional read-only OTA discovery and compatible dual-slot provisioning for S3/P4 with unchanged default flash layouts, no mandatory storage or network, and no firmware writing yet. See [Stage 10](docs/stage-10.md).
 
 Stage 10D-10F adds trusted owner-task native OTA streaming, 4 KiB maximum borrowed chunks, exact-token progress and cancellation, native image/length verification, and fail-closed cleanup. Verified images remain staged; no activation or remote transfer interface yet.
+
+Stage 10G-10I adds mandatory signed 148-byte OTA metadata within the optional OTA feature, a provisioned P-256 public anchor, exact compatibility and strictly newer release versions, full-stream SHA-256 and staged native version verification. Offline signing uses OpenSSL; no default trust key, unsigned fallback, activation or transport. See [Stage 10](docs/stage-10.md).

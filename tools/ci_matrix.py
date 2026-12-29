@@ -165,7 +165,7 @@ def direct_changes(paths, modules, cases):
                 explicit.update(map(key, matches))
             else:
                 broad.append(name)
-        elif name in {"partitions.ota.csv", "partitions.ota-storage-flash.csv", "tools/ota_profile.py"}:
+        elif name in {"partitions.ota.csv", "partitions.ota-storage-flash.csv", "tools/ota_profile.py", "tools/ota_manifest.py"}:
             affected.add("ota")
         elif name.startswith("sdkconfig.") and name.endswith(".defaults"):
             module = name[len("sdkconfig."):-len(".defaults")]
@@ -304,6 +304,16 @@ def comparison(base, head, cases):
                     if old.count(block) == 1 and "\n".join(new_text) == old.replace(block, "\n".join(replacement)):
                         paths.remove(composition)
                         paths.append("features/ota/manifest.json")
+                    else:
+                        auth_anchor = '        panel_console = {"web-panel", "serial-console"} <= expected'
+                        auth_gate = [
+                            auth_anchor,
+                            '        if "ota" in expected:',
+                            '            require({"mbedtls_ecdsa_verify", "mbedtls_sha256_update", "esp_ota_get_partition_description"} <= symbols,',
+                            '                    "missing native OTA authentication linkage")']
+                        if old.count(auth_anchor) == 1 and "\n".join(new_text) == old.replace(auth_anchor, "\n".join(auth_gate)):
+                            paths.remove(composition)
+                            paths.append("features/ota/manifest.json")
             except (OSError, UnicodeError):
                 pass
     selector = "tools/build_selection.py"

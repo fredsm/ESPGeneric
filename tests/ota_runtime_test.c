@@ -8,6 +8,9 @@
 #include "esp_image_format.h"
 #include <assert.h>
 #include <string.h>
+#include <openssl/ecdsa.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
 static eg_board_info_t board={.id="generic",.variant="f4r0",.target=TARGET_NAME,.configured_flash_mb=4};
 static esp_app_desc_t desc={.version="0.0.1"};
 static esp_partition_t parts[]={
@@ -43,6 +46,40 @@ static int bad_next;
 static bool live,partial_begin;
 static esp_err_t begin_error,write_error,end_error,abort_error,metadata_error;
 static uint8_t chunk[EG_OTA_CHUNK_MAX];
+static EVP_PKEY *key;
+static bool trusted=true;
+static esp_app_desc_t candidate_desc={.version="0.0.2"};
+esp_err_t esp_ota_get_partition_description(const esp_partition_t *p,esp_app_desc_t *out)
+{assert(!live&&p==&parts[1-running]);*out=candidate_desc;return ESP_OK;}
+/* Host backend executes real P-256 ECDSA and SHA-256 using OpenSSL.
+ * A fresh ephemeral test key is never stored in the repository or firmware. */
+esp_err_t eg_ota_verify_signature(const uint8_t *message,size_t length,const uint8_t signature[64])
+{
+    if(!trusted)return ESP_ERR_NOT_SUPPORTED;
+    ECDSA_SIG *sig=ECDSA_SIG_new();
+    assert(sig&&ECDSA_SIG_set0(sig,BN_bin2bn(signature,32,NULL),BN_bin2bn(signature+32,32,NULL)));
+    unsigned char der[80],*ptr=der;
+    int n=i2d_ECDSA_SIG(sig,&ptr);assert(n>0&&n<=(int)sizeof(der));
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();assert(ctx);
+    assert(EVP_DigestVerifyInit(ctx,NULL,EVP_sha256(),NULL,key)==1);
+    int ok=EVP_DigestVerify(ctx,der,(size_t)n,message,length);
+    EVP_MD_CTX_free(ctx);ECDSA_SIG_free(sig);
+    return ok==1?ESP_OK:ESP_ERR_INVALID_CRC;
+}
+static void sign_manifest(uint8_t m[EG_OTA_MANIFEST_BYTES])
+{
+    unsigned char der[80];size_t n=sizeof(der);
+    EVP_MD_CTX *ctx=EVP_MD_CTX_new();assert(ctx);
+    assert(EVP_DigestSignInit(ctx,NULL,EVP_sha256(),NULL,key)==1);
+    assert(EVP_DigestSign(ctx,der,&n,m,EG_OTA_MANIFEST_SIGNED_BYTES)==1);
+    EVP_MD_CTX_free(ctx);
+    const unsigned char *ptr=der;
+    ECDSA_SIG *sig=d2i_ECDSA_SIG(NULL,&ptr,(long)n);assert(sig);
+    const BIGNUM *r,*s;ECDSA_SIG_get0(sig,&r,&s);
+    assert(BN_bn2binpad(r,m+EG_OTA_MANIFEST_SIGNED_BYTES,32)==32);
+    assert(BN_bn2binpad(s,m+EG_OTA_MANIFEST_SIGNED_BYTES+32,32)==32);
+    ECDSA_SIG_free(sig);
+}
 const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *p)
 {assert(p==&parts[running]);return bad_next?&parts[running]:&parts[1-running];}
 esp_err_t esp_ota_begin(const esp_partition_t *p,size_t n,esp_ota_handle_t *h)
@@ -88,9 +125,30 @@ static void header(void)
     };
     memset(chunk,0,sizeof(chunk));memcpy(chunk,&h,sizeof(h));
 }
+static unsigned hex(char c){return c<='9'?(unsigned)(c-'0'):(unsigned)(c-'a'+10);}
+static void manifest(const eg_ota_candidate_t *c,uint8_t m[EG_OTA_MANIFEST_BYTES])
+{
+    memset(m,0,EG_OTA_MANIFEST_BYTES);memcpy(m,"EGU1",4);
+    m[4]=1;m[5]=c->layout_version;m[6]=1;m[16]=2;
+    for(unsigned i=0;i<4;++i)m[8+i]=(uint8_t)(c->image_bytes>>(8*i));
+    for(unsigned i=0;i<32;++i)m[20+i]=(uint8_t)((hex(c->compatibility[2*i])<<4)|hex(c->compatibility[2*i+1]));
+    header();
+    mbedtls_sha256_context sha;mbedtls_sha256_init(&sha);assert(!mbedtls_sha256_starts(&sha,0));
+    for(uint32_t off=0;off<c->image_bytes;){
+        size_t n=c->image_bytes-off;if(n>sizeof(chunk))n=sizeof(chunk);
+        assert(!mbedtls_sha256_update(&sha,chunk,n));off+=(uint32_t)n;
+    }
+    assert(!mbedtls_sha256_finish(&sha,m+52));mbedtls_sha256_free(&sha);
+    sign_manifest(m);
+}
+static esp_err_t try_begin(eg_ota_t *ota,eg_ota_candidate_t *c,uint32_t *token)
+{
+    uint8_t m[EG_OTA_MANIFEST_BYTES];manifest(c,m);
+    return eg_ota_begin(ota,m,sizeof(m),token);
+}
 static uint32_t begin(eg_ota_t *ota,eg_ota_candidate_t *c)
 {
-    uint32_t token=0;assert(eg_ota_begin(ota,c,&token)==ESP_OK&&token);
+    uint32_t token=0;assert(try_begin(ota,c,&token)==ESP_OK&&token);
     assert(!live);return token;
 }
 static void check(eg_ota_t *ota,uint32_t token,unsigned state,uint32_t bytes,esp_err_t error)
@@ -107,14 +165,36 @@ static void streaming(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *
     assert(!eg_ota_progress(ota,NULL));
     c->image_bytes=1;
     uint32_t token=1;
-    assert(eg_ota_begin(ota,c,&token)==ESP_ERR_INVALID_SIZE&&!token&&!begins);
-    c->image_bytes=65;assert(eg_ota_begin(ota,c,&token)==ESP_ERR_INVALID_SIZE&&!token);
-    c->image_bytes=64;bad_next=1;
-    assert(eg_ota_begin(ota,c,&token)==ESP_ERR_INVALID_STATE&&!token);bad_next=0;
+    assert(try_begin(ota,c,&token)==ESP_ERR_INVALID_SIZE&&!token&&!begins);
+    c->image_bytes=65;assert(try_begin(ota,c,&token)==ESP_ERR_INVALID_SIZE&&!token);
+    c->image_bytes=64;
+    uint8_t signed_bytes[EG_OTA_MANIFEST_BYTES];
+    eg_ota_manifest_info_t info;
+    manifest(c,signed_bytes);
+    assert(eg_ota_manifest_check(ota,signed_bytes,sizeof(signed_bytes),&info)==ESP_OK&&info.version[2]==2);
+    assert(eg_ota_manifest_check(ota,signed_bytes,sizeof(signed_bytes)-1,&info)==ESP_ERR_INVALID_SIZE);
+    trusted=false;assert(eg_ota_begin(ota,signed_bytes,sizeof(signed_bytes),&token)==ESP_ERR_NOT_SUPPORTED&&!token&&!begins);
+    trusted=true;
+    signed_bytes[147]^=1;assert(eg_ota_begin(ota,signed_bytes,sizeof(signed_bytes),&token)==ESP_ERR_INVALID_CRC&&!token&&!begins);
+    signed_bytes[147]^=1;signed_bytes[52]^=1;
+    assert(eg_ota_begin(ota,signed_bytes,sizeof(signed_bytes),&token)==ESP_ERR_INVALID_CRC&&!begins);
+    signed_bytes[52]^=1;signed_bytes[20]^=1;sign_manifest(signed_bytes);
+    assert(eg_ota_begin(ota,signed_bytes,sizeof(signed_bytes),&token)==ESP_ERR_INVALID_VERSION&&!begins);
+    manifest(c,signed_bytes);signed_bytes[16]=1;sign_manifest(signed_bytes);
+    assert(eg_ota_begin(ota,signed_bytes,sizeof(signed_bytes),&token)==ESP_ERR_INVALID_VERSION&&!begins);
+    signed_bytes[16]=0;sign_manifest(signed_bytes);
+    assert(eg_ota_begin(ota,signed_bytes,sizeof(signed_bytes),&token)==ESP_ERR_INVALID_VERSION&&!begins);
+    manifest(c,signed_bytes);signed_bytes[7]=1;sign_manifest(signed_bytes);
+    assert(eg_ota_begin(ota,signed_bytes,sizeof(signed_bytes),&token)==ESP_ERR_INVALID_VERSION&&!begins);
+    strcpy(desc.version,"0.0.01");manifest(c,signed_bytes);
+    assert(eg_ota_begin(ota,signed_bytes,sizeof(signed_bytes),&token)==ESP_ERR_INVALID_VERSION&&!begins);
+    strcpy(desc.version,"0.0.1");
+    bad_next=1;
+    assert(try_begin(ota,c,&token)==ESP_ERR_INVALID_STATE&&!token);bad_next=0;
     token=begin(ota,c);
     uint32_t stale=token;
     uint32_t another=1;
-    assert(eg_ota_begin(ota,c,&another)==ESP_ERR_INVALID_STATE&&!another&&!begins);
+    assert(try_begin(ota,c,&another)==ESP_ERR_INVALID_STATE&&!another&&!begins);
     assert(eg_ota_write(ota,token,1,chunk,32)==ESP_ERR_INVALID_ARG);
     assert(eg_ota_write(ota,token,0,NULL,32)==ESP_ERR_INVALID_ARG);
     assert(eg_ota_write(ota,token,0,chunk,16)==ESP_ERR_INVALID_SIZE);
@@ -179,12 +259,21 @@ static void streaming(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *
     assert(eg_ota_finish(ota,token)==ESP_OK&&!live);
     check(ota,token,EG_OTA_STAGED,c->image_bytes,ESP_OK);
     c->image_bytes=64;token=begin(ota,c);
+    chunk[63]^=1;
+    assert(eg_ota_write(ota,token,0,chunk,64)==ESP_OK);
+    unsigned old_ends=ends;
+    assert(eg_ota_finish(ota,token)==ESP_ERR_INVALID_CRC&&!live&&ends==old_ends);
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,64)==ESP_OK);
+    strcpy(candidate_desc.version,"0.0.1");
+    assert(eg_ota_finish(ota,token)==ESP_ERR_INVALID_VERSION&&!live);
+    strcpy(candidate_desc.version,"0.0.2");
+    token=begin(ota,c);
     assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK);
     abort_error=ESP_ERR_NOT_FOUND;assert(eg_ota_cancel(ota,token)==ESP_OK&&!live);abort_error=0;
     token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK);
     assert(eg_ota_shutdown(ota)==ESP_OK&&!live);
     assert(eg_ota_init(ota,caps)==ESP_OK);
-    ota->sequence=UINT32_MAX;assert(eg_ota_begin(ota,c,&token)==ESP_ERR_INVALID_STATE&&!token);
+    ota->sequence=UINT32_MAX;assert(try_begin(ota,c,&token)==ESP_ERR_INVALID_STATE&&!token);
     ota->sequence=1000;token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK);
     write_error=ESP_FAIL;abort_error=ESP_ERR_TIMEOUT;
     assert(eg_ota_write(ota,token,32,chunk,32)==ESP_FAIL&&live&&!(caps->ready&EG_CAP_OTA));
@@ -193,7 +282,7 @@ static void streaming(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *
     unsigned old_aborts=aborts;
     assert(eg_ota_shutdown(ota)==ESP_ERR_TIMEOUT&&aborts==old_aborts&&live);
     assert(eg_ota_cancel(ota,token)==ESP_ERR_INVALID_STATE);
-    assert(eg_ota_begin(ota,c,&another)==ESP_ERR_INVALID_STATE&&!another);
+    assert(try_begin(ota,c,&another)==ESP_ERR_INVALID_STATE&&!another);
 }
 int main(void)
 {
@@ -239,6 +328,8 @@ int main(void)
  assert(eg_capabilities_set_ready(&caps,EG_CAP_OTA,false));
  assert(eg_ota_compatible(&ota,&c)==ESP_ERR_INVALID_STATE);
  assert(eg_ota_shutdown(&ota)==ESP_OK);
+ key=EVP_PKEY_Q_keygen(NULL,NULL,"EC","prime256v1");assert(key);
  streaming(&ota,&caps,&c);
+ EVP_PKEY_free(key);
  return 0;
 }

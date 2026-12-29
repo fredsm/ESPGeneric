@@ -84,8 +84,14 @@ class OtaTests(unittest.TestCase):
             for case,base in (("ota","minimal"),("ota-storage-flash","storage-flash")):
                 entry=budgets["cases"][target+"/"+case]
                 self.assertEqual(entry["baseline"],budgets["stage10_foundation_reference"]["measurements"][target+"/"+base])
-                for m,v in entry["baseline"].items():self.assertEqual(entry["limit"][m]-v,1024 if m=="diram" else 16384)
+                prior=budgets["stage10_auth_reference"]["previous_limits"][target+"/"+case]
+                for m,v in entry["baseline"].items():self.assertEqual(prior[m]-v,1024 if m=="diram" else 16384)
         self.assertEqual(len(identities),4)
+        auth=budgets["stage10_auth_reference"]
+        self.assertEqual(auth["run"],52598382684)
+        self.assertEqual(auth["growth"],{"bin":65536,"image":65536,"diram":2048})
+        for key,actual in auth["measurements"].items():
+            self.assertEqual(budgets["cases"][key]["limit"],{m:v+auth["growth"][m] for m,v in actual.items()})
         reference=budgets["stage10_stream_reference"]
         self.assertEqual(reference["run"],52596285578)
         keys={t+"/"+c for t in ("esp32s3","esp32p4") for c in ("ota","ota-storage-flash")}
@@ -106,5 +112,5 @@ class OtaTests(unittest.TestCase):
                     generate(chosen,out)
                     exe=out/("ota.exe" if os.name=="nt" else "ota")
                     includes=[out,ROOT/"tests/ota_stubs",ROOT/"tests/stubs"]+[comp/c/"include" for c in ("eg_ota","eg_board","eg_capabilities","eg_platform")]
-                    subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic",'-DTARGET_NAME="'+target+'"','-DCONFIG_IDF_TARGET_'+target.upper()+'=1',*["-I"+str(x) for x in includes],str(ROOT/"tests/ota_runtime_test.c"),str(comp/"eg_ota/eg_ota.c"),str(comp/"eg_capabilities/eg_capabilities.c"),"-o",str(exe)],check=True)
+                    subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic",'-DTARGET_NAME="'+target+'"','-DCONFIG_IDF_TARGET_'+target.upper()+'=1',*["-I"+str(x) for x in includes],str(ROOT/"tests/ota_runtime_test.c"),str(comp/"eg_ota/eg_ota.c"),str(comp/"eg_ota/eg_ota_manifest.c"),str(comp/"eg_capabilities/eg_capabilities.c"),"-o",str(exe),"-lcrypto"],check=True)
                     subprocess.run([str(exe)],check=True)

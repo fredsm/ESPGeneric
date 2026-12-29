@@ -1,0 +1,9 @@
+menu "ESPGeneric OTA trust"
+    config EG_OTA_TRUST_KEY_HEX
+        string "Trusted OTA ECDSA P-256 public key (SEC1 uncompressed hex)"
+        default ""
+        help
+            Exactly 130 hexadecimal characters: 04 followed by 32-byte X and
+            32-byte Y coordinates. Empty or invalid trust anchor disables
+            manifest admission. Never configure a private key here.
+endmenu

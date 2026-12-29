@@ -108,6 +108,19 @@ class CISelectionTests(unittest.TestCase):
             self.assertFalse(missing)
             self.assertEqual(rows, [ident])
 
+    def test_dispatch_sleep_policy_exact_impact(self):
+        selector="tools/build_selection.py"
+        new=(ROOT/selector).read_text(encoding="utf-8")
+        insertion='    if "automation-dispatch" in selected:\n        allowed |= {"automation", "automation-persistence", "automation-dispatch"}\n'
+        self.assertIn(insertion,new)
+        old=new.replace(insertion,"")
+        for content,expected in ((old,"fast"),(old+"# unrelated structural change\n","full")):
+            with patch("tools.ci_matrix.subprocess.run",side_effect=[
+                    subprocess.CompletedProcess([],0,(selector+"\0").encode()),
+                    subprocess.CompletedProcess([],0,content.encode())]):
+                paths,rows,missing=comparison("b"*40,"a"*40,self.cases)
+                self.assertEqual(self.select(paths=paths,changed=rows,missing=missing)[1],expected)
+
     def test_shared_native_gates_and_artifact_controls(self):
         workflow = (ROOT/".github/workflows/firmware-ci.yml").read_text(encoding="utf-8")
         script = (ROOT/"tools/ci_build.sh").read_text(encoding="utf-8")

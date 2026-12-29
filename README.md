@@ -124,3 +124,5 @@ Stage 9G-9I adds owner-task automation-to-tool admission via the existing backgr
 Stage 9J-9L adds bounded Event Manager triggers, source/detail filters, signed value comparisons, capability-readiness conditions and coalescing/cooldown. One shared subscription only when event rules exist; no secondary event queue or hardware dependency.
 
 Stage 9M-9O adds optional `automation-persistence`: versioned CRC-checked NVS definitions and enablement, explicit compare-before-save, safe inert restoration and no runtime checkpoint writes. No filesystem, PSRAM or additional task.
+
+Stage 9P-9R adds optional `automation-dispatch`: cooperative normal-boot execution in the existing owner task, merged tool/automation wake deadlines and deadline-aware automatic light sleep on coordinated headless compositions. No new task, timer, queue or mandatory power/clock dependency.

@@ -17,6 +17,14 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_AUTOMATION
 #include "eg_automation.h"
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+#include "eg_automation_dispatch.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#ifdef EG_BUILD_HAS_POWER
+#include "esp_timer.h"
+#endif
+#endif
 #ifdef EG_BUILD_HAS_AUTOMATION_PERSISTENCE
 #include "eg_automation_store.h"
 #endif
@@ -845,6 +853,9 @@ static int32_t battery_stop(void)
 }
 #endif
 
+#if defined(EG_BUILD_HAS_AUTOMATION_DISPATCH) && defined(EG_BUILD_HAS_POWER)
+static bool automation_idle_boundary;
+#endif
 #ifdef EG_BUILD_HAS_POWER
 static uint16_t power_sleep_guard(void)
 {
@@ -878,6 +889,16 @@ static uint16_t power_sleep_guard(void)
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
     if (lifecycle.states[M_TOOLS]!=EG_MANAGER_ACTIVE ||
         !eg_tools_quiescent(&tools)) blocked|=EG_POWER_BLOCK_TOOLS;
+#endif
+#ifdef EG_BUILD_HAS_AUTOMATION
+    if(lifecycle.states[M_AUTOMATION]!=EG_MANAGER_ACTIVE)blocked|=EG_POWER_BLOCK_TOOLS;
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+    else if(automation_idle_boundary){
+        if(!eg_automation_dispatch_sleep_ready(&automation,eg_system_uptime_us()))blocked|=EG_POWER_BLOCK_TOOLS;
+    }else
+#endif
+    if(!eg_automation_quiescent(&automation)||(automation.enabled&&automation.count))
+        blocked|=EG_POWER_BLOCK_TOOLS;
 #endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
     if(lifecycle.states[M_PERIPHERALS]!=EG_MANAGER_ACTIVE)blocked|=EG_POWER_BLOCK_RESOURCES;
@@ -1450,6 +1471,113 @@ static void console_command(eg_console_command_t command, void *context)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+static bool automation_owner_active(void)
+{
+    return automation.started&&lifecycle.mode==EG_BOOT_NORMAL&&
+        lifecycle.states[M_AUTOMATION]==EG_MANAGER_ACTIVE;
+}
+static void automation_owner_step(uint64_t now)
+{
+    uint64_t utc=0;
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+    eg_time_status_t t;
+    if(lifecycle.states[M_MANAGEMENT]==EG_MANAGER_ACTIVE&&
+       eg_time_status(&system_time,now,&t)==ESP_OK&&t.valid)utc=t.epoch_us;
+#endif
+    esp_err_t e=eg_automation_dispatch_step(&automation,now,utc);
+    if(e)ESP_LOGW(TAG,"Automation step failed: %" PRId32,(int32_t)e);
+}
+static void automation_owner_stop(void)
+{
+    if(!automation_owner_active())return;
+    (void)eg_automation_set_enabled(&automation,false);
+    /* Reconcile only the owned token. Do not pump unrelated tools on exit. */
+    if(automation.tool_token)(void)eg_automation_service(&automation,eg_system_uptime_us(),0);
+}
+static void automation_wait(uint64_t due)
+{
+    uint64_t now=eg_system_uptime_us();
+    if(due<=now){vTaskDelay(1);return;}
+    if(due==EG_AUTOMATION_NO_DEADLINE){(void)ulTaskNotifyTake(pdTRUE,portMAX_DELAY);return;}
+    uint64_t delta=due-now,tick_us=UINT64_C(1000000)/configTICK_RATE_HZ;
+    uint64_t ticks=delta/tick_us+(delta%tick_us!=0);
+    (void)ulTaskNotifyTake(pdTRUE,ticks>=portMAX_DELAY?portMAX_DELAY-1:(TickType_t)ticks);
+}
+static void automation_headless_run(void)
+{
+#ifdef EG_BUILD_HAS_POWER
+    bool sleep_failed=false;
+    if(lifecycle.states[M_POWER]==EG_MANAGER_ACTIVE)(void)eg_power_activity(&power);
+#endif
+    while(automation_owner_active()){
+        (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
+#ifdef EG_BUILD_HAS_MANAGEMENT
+        if(lifecycle.states[M_MANAGEMENT]==EG_MANAGER_ACTIVE&&management.result.state==EG_MGMT_PENDING)
+            (void)eg_management_pump(&management);
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+        if(management_server.active)(void)eg_server_pump(&management_server);
+#endif
+        automation_owner_step(eg_system_uptime_us());
+        uint64_t due=eg_automation_dispatch_due(&automation);
+#ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+        if(management_server.active){vTaskDelay(1);continue;}
+#endif
+#ifdef EG_BUILD_HAS_POWER
+        if(!sleep_failed&&lifecycle.states[M_POWER]==EG_MANAGER_ACTIVE&&power.power_saving){
+            automation_idle_boundary=true;
+            const int64_t alarm=esp_timer_get_next_alarm();
+            uint64_t wake=alarm>0?(uint64_t)alarm:0;
+            if(due<wake)wake=due;
+            eg_power_diag_t diag;
+            esp_err_t e=eg_power_diagnostics(&power,wake,&diag);
+            if(!e&&!diag.light_blockers&&diag.status.policy_allows_light_sleep){
+                eg_power_idle_result_t idle;
+                e=eg_power_idle_step(&power,wake,&idle);
+                if(!e&&idle.sleep.resumed){automation_idle_boundary=false;continue;}
+                /* No sleep yet: recheck at idle threshold, or after a
+                 * bounded SDK-timer deferral. Never poll permanent blockers. */
+                uint64_t now=eg_system_uptime_us();
+                uint64_t delay=EG_POWER_IDLE_AFTER_US;
+                if(diag.status.idle_us<delay)delay-=diag.status.idle_us;
+                if(wake>now&&wake-now<delay)delay=wake-now;
+                if(delay<1000)delay=1000;
+                if(now<=UINT64_MAX-delay&&now+delay<due)due=now+delay;
+            }
+            automation_idle_boundary=false;
+            if(e){sleep_failed=true;ESP_LOGW(TAG,"Automation idle stopped: %" PRId32,(int32_t)e);}
+        }
+#endif
+        automation_wait(due);
+    }
+    automation_owner_stop();
+}
+#ifdef EG_BUILD_HAS_SERIAL_CONSOLE
+static uint32_t automation_console_wait(void *context)
+{
+    if(!automation_owner_active()){
+#ifdef EG_BUILD_HAS_TOOL_CONSOLE
+        return eg_tool_console_wait(context);
+#else
+        (void)context;return UINT32_MAX;
+#endif
+    }
+    (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
+    automation_owner_step(eg_system_uptime_us());
+    uint64_t due=eg_automation_dispatch_due(&automation),now=eg_system_uptime_us();
+    if(due==EG_AUTOMATION_NO_DEADLINE)return UINT32_MAX;
+    if(due<=now)return 1;
+    uint64_t delta=due-now,ms=delta/1000+(delta%1000!=0);
+    return ms>=UINT32_MAX?UINT32_MAX-1:(uint32_t)ms;
+}
+#if !defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_WEB_PANEL)
+static bool automation_console_line(char *line,void *ctx){(void)line;(void)ctx;return false;}
+static int32_t automation_console_close(void *ctx){(void)ctx;return ESP_OK;}
+#endif
+#endif
+#endif
+
 #if defined(EG_BUILD_HAS_UI_RENDER) && !defined(EG_BUILD_HAS_SERIAL_CONSOLE)
 /* The existing app_main task owns presentation, input and tool deadlines.
  * No additional task, timer, queue or full-screen buffer. */
@@ -1604,6 +1732,10 @@ static bool ui_run(void)
         if(management_server.active)(void)eg_server_pump(&management_server);
 #endif
         uint64_t now=eg_system_uptime_us();
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+        if(automation_owner_active())automation_owner_step(now);
+        else
+#endif
         if(eg_tools_next_due(&tools)<=now){
             esp_err_t tool_error=eg_tools_pump(&tools,now);
             if(tool_error)ESP_LOGW(TAG,"Tool step failed: %" PRId32,(int32_t)tool_error);
@@ -1628,6 +1760,9 @@ static bool ui_run(void)
          * this task. Static display-only sessions block without busy polling.
          * Owner notification is reserved for future external frontends. */
         uint64_t due=eg_tools_next_due(&tools);
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+        if(automation_owner_active())due=eg_automation_dispatch_due(&automation);
+#endif
         now=eg_system_uptime_us();
         if(pending || polling || events.count || due<=now
 #ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
@@ -1643,6 +1778,9 @@ static bool ui_run(void)
         }else (void)ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
     }while(true);
     ESP_LOGW(TAG,"UI session stopped: %" PRId32,(int32_t)e);
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+    automation_owner_stop();
+#endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
     if(management_server.active)(void)eg_server_stop(&management_server);
 #endif
@@ -1699,7 +1837,14 @@ static bool panel_session_line(char *line,void *ctx)
 static uint32_t panel_session_wait(void *ctx)
 {
     eg_panel_session_t *s=ctx;uint32_t ms=eg_panel_console_wait(&s->panel);
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
 #ifdef EG_BUILD_HAS_TOOL_CONSOLE
+    uint32_t tool_ms=automation_console_wait(&s->tool);
+#else
+    uint32_t tool_ms=automation_console_wait(NULL);
+#endif
+    if(tool_ms<ms)ms=tool_ms;
+#elif defined(EG_BUILD_HAS_TOOL_CONSOLE)
     uint32_t tool_ms=eg_tool_console_wait(&s->tool);
     if(tool_ms<ms)ms=tool_ms;
 #endif
@@ -1738,6 +1883,12 @@ void app_main(void)
                  mode == EG_BOOT_NORMAL ? "complete" : "degraded",
                  esp_get_free_heap_size(), eg_system_uptime_us());
     }
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+    if(mode==EG_BOOT_NORMAL&&lifecycle.states[M_AUTOMATION]==EG_MANAGER_ACTIVE){
+        esp_err_t e=eg_automation_start(&automation,eg_system_uptime_us());
+        if(e)ESP_LOGW(TAG,"Automation start failed: %" PRId32,(int32_t)e);
+    }
+#endif
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
     /* Explicit build opt-in; usable even after a safe boot. No new task. */
     eg_config_t pending = config.value;
@@ -1759,16 +1910,31 @@ void app_main(void)
 #else
                                     .line=eg_tool_console_line,
 #endif
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+                                    .wait_ms=automation_console_wait,
+#else
                                     .wait_ms=eg_tool_console_wait,
+#endif
                                     .close=eg_tool_console_close,.context=&session};
+    const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
+#elif defined(EG_BUILD_HAS_AUTOMATION_DISPATCH)
+    const eg_console_hooks_t hooks={.line=automation_console_line,.wait_ms=automation_console_wait,
+        .close=automation_console_close};
     const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
 #else
     const int32_t error = eg_console_run(console_command, &pending);
 #endif
     if (error) ESP_LOGE(TAG, "Console unavailable: %" PRId32, error);
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+    if(error)automation_owner_stop();
+    else if(automation_owner_active())automation_headless_run();
+#endif
 #else
 #ifdef EG_BUILD_HAS_UI_RENDER
     if(mode!=EG_BOOT_SAFE && lifecycle.states[M_UI]==EG_MANAGER_ACTIVE && ui_run())return;
+#endif
+#ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
+    if(automation_owner_active()){automation_headless_run();return;}
 #endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
     while(management_server.active){

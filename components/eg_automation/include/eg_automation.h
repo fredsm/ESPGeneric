@@ -136,7 +136,7 @@ esp_err_t eg_automation_arm(eg_automation_t *,uint16_t id,uint64_t now,uint64_t 
 /* Owner calls once after boot/restore; starts 2 s startup grace. Boot
  * rules are armed only if both gates are enabled at this boundary.
  * Delayed/interval rules activate on start or first subsequent enabled pump.
- * The owner dispatcher (future stage) will call these APIs. */
+ * The optional owner dispatcher calls these APIs. */
 esp_err_t eg_automation_start(eg_automation_t *,uint64_t now);
 /* Monotonic-only pump also invalidates any previous UTC observation.
  * UTC pump accepts a trusted contemporaneous epoch in microseconds, or 0
@@ -162,7 +162,7 @@ esp_err_t eg_automation_service(eg_automation_t *,uint64_t now,uint64_t utc_us);
 /* Latch cancellation by exact automation token, handled at next service.
  * Disabling either gate also latches cancellation, even if re-enabled. */
 esp_err_t eg_automation_cancel_run(eg_automation_t *,uint32_t token);
-/* Conservative until deadline-aware power coordination is implemented. */
+/* Conservative explicit-sleep predicate; deadline-aware dispatch uses its own gate. */
 bool eg_automation_quiescent(const eg_automation_t *);
 
 #ifdef __cplusplus

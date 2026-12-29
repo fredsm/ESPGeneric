@@ -4016,6 +4016,166 @@
       },
       "reference_commit": "6c9d1ee0bd6229343c329ef254c18f37bf6b5df2",
       "reference_run": 52436631619
+    },
+    "esp32s3/management-api": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management",
+        "management-api",
+        "management-config",
+        "system-diagnostics",
+        "system-info",
+        "system-time"
+      ],
+      "baseline": {
+        "image": 173359,
+        "bin": 173472,
+        "diram": 49135
+      },
+      "limit": {
+        "image": 177455,
+        "bin": 177568,
+        "diram": 49391
+      },
+      "reference_commit": "6879022327fb6cfff5d2b377e84ae239f578b6a3",
+      "reference_run": 52440357403
+    },
+    "esp32s3/management-auth": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "system-diagnostics",
+        "system-info",
+        "system-time"
+      ],
+      "baseline": {
+        "image": 173359,
+        "bin": 173472,
+        "diram": 49135
+      },
+      "limit": {
+        "image": 206127,
+        "bin": 206240,
+        "diram": 51183
+      },
+      "reference_commit": "6879022327fb6cfff5d2b377e84ae239f578b6a3",
+      "reference_run": 52440357403
+    },
+    "esp32s3/management-auth-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "peripheral-manager",
+        "power",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "image": 205511,
+        "bin": 205632,
+        "diram": 57527
+      },
+      "limit": {
+        "image": 238279,
+        "bin": 238400,
+        "diram": 59575
+      },
+      "reference_commit": "6879022327fb6cfff5d2b377e84ae239f578b6a3",
+      "reference_run": 52440357403,
+      "board": "peripheral-services-esp32s3"
+    },
+    "esp32p4/management-api": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management",
+        "management-api",
+        "management-config",
+        "system-diagnostics",
+        "system-info",
+        "system-time"
+      ],
+      "baseline": {
+        "image": 182220,
+        "bin": 182544,
+        "diram": 66824
+      },
+      "limit": {
+        "image": 186316,
+        "bin": 186640,
+        "diram": 67080
+      },
+      "reference_commit": "6879022327fb6cfff5d2b377e84ae239f578b6a3",
+      "reference_run": 52440357403
+    },
+    "esp32p4/management-auth": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "system-diagnostics",
+        "system-info",
+        "system-time"
+      ],
+      "baseline": {
+        "image": 182220,
+        "bin": 182544,
+        "diram": 66824
+      },
+      "limit": {
+        "image": 214988,
+        "bin": 215312,
+        "diram": 68872
+      },
+      "reference_commit": "6879022327fb6cfff5d2b377e84ae239f578b6a3",
+      "reference_run": 52440357403
+    },
+    "esp32p4/management-auth-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "peripheral-manager",
+        "power",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "image": 224196,
+        "bin": 224544,
+        "diram": 78746
+      },
+      "limit": {
+        "image": 256964,
+        "bin": 257312,
+        "diram": 80794
+      },
+      "reference_commit": "6879022327fb6cfff5d2b377e84ae239f578b6a3",
+      "reference_run": 52440357403,
+      "board": "peripheral-services-esp32p4"
     }
   },
   "stage2_storage_reference": {
@@ -4973,6 +5133,32 @@
       "esp32p4/system-services-coexist": {
         "image": 223326,
         "bin": 223664,
+        "diram": 78746
+      }
+    }
+  },
+  "stage8_auth_reference": {
+    "commit": "6879022327fb6cfff5d2b377e84ae239f578b6a3",
+    "run": 52440357403,
+    "measurements": {
+      "esp32s3/management-config": {
+        "image": 173359,
+        "bin": 173472,
+        "diram": 49135
+      },
+      "esp32s3/management-config-coexist": {
+        "image": 205511,
+        "bin": 205632,
+        "diram": 57527
+      },
+      "esp32p4/management-config": {
+        "image": 182220,
+        "bin": 182544,
+        "diram": 66824
+      },
+      "esp32p4/management-config-coexist": {
+        "image": 224196,
+        "bin": 224544,
         "diram": 78746
       }
     }

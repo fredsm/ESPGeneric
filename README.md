@@ -104,3 +104,5 @@ Stage 8A-8C adds the independent management foundation with immutable operation 
 Stage 8D-8F adds independent system information, runtime diagnostics and explicit UTC time handling with optional RTC/GNSS observations and one-shot native SNTP. No background clock synchronization or mandatory network or hardware provider.
 
 Stage 8G-8I adds opt-in `management-config` for read-only core settings snapshots and explicit policy-gated, compare-before-save persistence using the existing NVS record. Optional `management-local` adds bounded read-only management commands to the existing serial console; headless builds need no display, new task or network. Existing staged configuration commands and safe-boot recovery remain unchanged.
+
+Stage 8J-8L adds optional `management-api` bounded v1 frames and `management-auth` with native SHA-256 verification, a single locally provisioned credential, persistent remote group permissions and explicit revoke. No plaintext remote access, default credential, listener or session table; protected transport and onboarding frontend follow in later stages.

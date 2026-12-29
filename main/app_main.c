@@ -17,6 +17,9 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_MANAGEMENT
 #include "eg_management.h"
+#ifdef EG_BUILD_HAS_MANAGEMENT_AUTH
+#include "eg_management_auth.h"
+#endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_CONFIG
 #include "eg_management_config.h"
 #endif
@@ -212,6 +215,9 @@ static eg_capabilities_t capabilities;
 static eg_config_state_t config;
 #ifdef EG_BUILD_HAS_MANAGEMENT
 static eg_management_t management;
+#ifdef EG_BUILD_HAS_MANAGEMENT_AUTH
+static eg_management_auth_t management_auth;
+#endif
 #ifdef EG_BUILD_HAS_SYSTEM_DIAGNOSTICS
 static const eg_system_diagnostic_sources_t system_diagnostics={
     .lifecycle=&lifecycle,.resources=&resources,.events=&events,.config=&config};
@@ -261,10 +267,17 @@ static int32_t management_init(void)
         policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_CONFIG);
         if(eg_management_set_policy(&management,policy)!=EG_MGMT_OK){
             (void)eg_management_shutdown(&management);
-        }else return ESP_OK;
-#else
-        return ESP_OK;
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+            eg_time_shutdown(&system_time);
 #endif
+            return ESP_ERR_INVALID_STATE;
+        }
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_AUTH
+        /* Missing/invalid auth record disables remote access, not local services. */
+        eg_management_auth_init(&management_auth);
+#endif
+        return ESP_OK;
     }
 #ifdef EG_BUILD_HAS_SYSTEM_TIME
     eg_time_shutdown(&system_time);
@@ -274,6 +287,9 @@ static int32_t management_init(void)
 static int32_t management_stop(void)
 {
     if(eg_management_shutdown(&management)!=EG_MGMT_OK)return ESP_ERR_INVALID_STATE;
+#ifdef EG_BUILD_HAS_MANAGEMENT_AUTH
+    eg_management_auth_stop(&management_auth);
+#endif
 #ifdef EG_BUILD_HAS_SYSTEM_TIME
     eg_time_shutdown(&system_time);
 #endif

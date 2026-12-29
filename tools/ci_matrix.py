@@ -1,0 +1,290 @@
+"""Validate the native CI catalog and choose fast, targeted or full matrices.
+
+The budget catalog is an independent identity/coverage fence. No firmware
+content or build outputs are reused by the planner.
+"""
+import argparse
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+
+from tools.board_profiles import ROOT, TARGETS, ProfileError, exact_keys, load_registry, read_json, require, slug, validate_board
+from tools.build import resolve_request
+from tools.build_selection import load_modules, load_presets, MODES
+
+CATALOG = "profiles/ci-build-cases.json"
+BUDGETS = "profiles/stage-0-budgets.json"
+GROUPS = {"foundation", "storage", "connectivity", "power", "presentation",
+          "tools", "peripherals", "management", "automation", "ota"}
+IDENTITY = ("target", "board", "variant", "case", "mode", "preset", "drivers", "features", "expect")
+FIELDS = set(IDENTITY) | {"group", "fast", "fixture", "publish"}
+SHARED = {
+    "eg_ethernet_common": {"ethernet-native", "ethernet-spi"},
+    "eg_storage_fat": {"storage-flash", "storage-sdspi", "storage-sdmmc"},
+    "eg_storage_sd_media": {"storage-sdspi", "storage-sdmmc"},
+}
+CORE = {"eg_board", "eg_platform", "eg_system", "eg_events", "eg_lifecycle",
+        "eg_resources", "eg_driver", "eg_memory", "eg_capabilities", "eg_config"}
+SDK_ALIASES = {
+    "storage-fat": SHARED["eg_storage_fat"],
+    "ble-wifi-coex": {"ble-native", "wifi-native"},
+    "wifi-sta-only": {"wifi-native"},
+}
+
+
+def ids(value):
+    require(isinstance(value, str), "CI module list must be a string")
+    items = value.split(",") if value else []
+    require(all(slug(x) for x in items) and len(set(items)) == len(items), "invalid CI module list")
+    return items
+
+
+def key(row):
+    return row["target"] + "/" + row["case"]
+
+
+def load_cases(root=ROOT):
+    catalog = read_json(root / CATALOG)
+    exact_keys(catalog, {"schema_version", "cases"}, "CI catalog")
+    require(type(catalog["schema_version"]) is int and catalog["schema_version"] == 1 and
+            isinstance(catalog["cases"], list) and catalog["cases"], "invalid CI catalog")
+    boards, modules = load_registry(root / "boards"), load_modules(root)
+    presets = load_presets(modules, root)
+    budgets = read_json(root / BUDGETS)["cases"]
+    seen, covered = set(), set()
+    cases = catalog["cases"]
+    for row in cases:
+        exact_keys(row, FIELDS, "CI case")
+        require(row["target"] in TARGETS and row["mode"] in MODES and
+                all(slug(row[k]) for k in ("variant", "case", "preset")) and
+                (row["board"] == "" or slug(row["board"])) and row["group"] in GROUPS and
+                type(row["fast"]) is bool and type(row["publish"]) is bool, "invalid CI case metadata")
+        ident = key(row)
+        require(ident not in seen and ident in budgets, f"duplicate or unbudgeted CI case: {ident}")
+        seen.add(ident)
+        board_id = row["board"] or "generic-" + row["target"]
+        fixture = row["fixture"]
+        require(isinstance(fixture, str), "invalid CI fixture")
+        registry = boards
+        if fixture:
+            path = PurePosixPath(fixture)
+            require(path.parent == PurePosixPath("tests/fixtures") and path.suffix == ".json" and
+                    fixture == path.as_posix() and (root / fixture).is_file() and
+                    board_id not in boards and not row["publish"], f"invalid or publishable fixture: {ident}")
+            raw = validate_board(read_json(root / fixture))
+            require(raw["id"] == board_id, f"fixture board identity differs: {ident}")
+            registry = {**boards, board_id: raw}
+        else:
+            require(board_id in boards and row["publish"], f"missing board or artifact policy: {ident}")
+        request = {"schema_version": 1, "board": board_id, "variant": row["variant"],
+                   "mode": row["mode"], "preset": row["preset"], "features": ids(row["features"]),
+                   "drivers": ids(row["drivers"]), "exclude": []}
+        board, selection = resolve_request(registry, modules, presets, request, row["target"])
+        expected = sorted(ids(row["expect"]))
+        entry = budgets[ident]
+        require(expected == sorted(selection["selected"]) == entry["selected"] and
+                (entry.get("board", "generic-" + row["target"]), entry["variant"], entry["mode"]) ==
+                (board["id"], board["memory"]["id"], selection["mode"]), f"CI composition/budget mismatch: {ident}")
+        covered.update(expected)
+    require(seen == set(budgets), "CI catalog must include every budgeted case")
+    require(covered == set(modules), "some declared modules have no native CI coverage")
+    require(all(any(r["fast"] and r["target"] == target for r in cases) for target in TARGETS),
+            "fast CI must cover both targets")
+    require(len(cases) <= 256, "GitHub matrix exceeds 256 jobs; shard before adding cases")
+    return cases, modules
+
+
+def direct_changes(paths, modules, cases):
+    """Map optional providers and known shared helpers to resolved module IDs.
+
+    A structural build/SDK change or unclassified production file triggers
+    full coverage instead of silently assuming it is harmless.
+    """
+    by_component = {m["component"]: {k} for k, m in modules.items()}
+    affected, explicit, broad = set(), set(), []
+    for name in paths:
+        p = PurePosixPath(name)
+        parts = p.parts
+        if not parts:
+            continue
+        top = parts[0]
+        if top in ("components", "optional_components") and len(parts) >= 2:
+            component = parts[1]
+            if component in by_component or component in SHARED:
+                affected.update(by_component.get(component, SHARED.get(component, set())))
+            elif component not in CORE:
+                broad.append(name)
+        elif top in ("features", "drivers") and len(parts) >= 2:
+            if parts[1] in modules:
+                affected.add(parts[1])
+            else:
+                broad.append(name)
+        elif top == "boards" and len(parts) >= 2:
+            try:
+                board_id = read_json(ROOT / p)["id"] if p.name == "board.json" else None
+            except (OSError, ValueError, KeyError, TypeError):
+                board_id = None
+            matches = [r for r in cases if (r["board"] or "generic-" + r["target"]) == board_id]
+            if matches:
+                explicit.update(map(key, matches))
+            else:
+                broad.append(name)
+        elif top == "tests" and len(parts) >= 2 and parts[1] == "fixtures":
+            matches = [r for r in cases if r["fixture"] == name]
+            if matches:
+                explicit.update(map(key, matches))
+            else:
+                broad.append(name)
+        elif name.startswith("sdkconfig.") and name.endswith(".defaults"):
+            module = name[len("sdkconfig."):-len(".defaults")]
+            if module in modules or module in SDK_ALIASES:
+                affected.update({module} if module in modules else SDK_ALIASES[module])
+            else:
+                broad.append(name)
+        elif (top in {"docs", "tests", ".github", ".vscode", "main"} or
+              name in {"README.md", ".gitignore", CATALOG, BUDGETS,
+                       "tools/ci_matrix.py", "tools/ci_build.sh"} or
+              name.startswith("profiles/examples/")):
+            # Core/main changes are covered by representative integration
+            # cases; stage closure or major core changes use explicit full CI.
+            # CI catalog changes additionally select new/changed rows.
+            pass
+        else:
+            broad.append(name)
+    return affected, explicit, broad
+
+
+def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_base=False):
+    require(mode in {"fast", "targeted", "full"}, "invalid CI mode")
+    groups = set(groups)
+    available = {r["group"] for r in cases}
+    require(groups <= available, "unknown or empty targeted group: " + ", ".join(sorted(groups - available)))
+    require((mode == "targeted") == bool(groups), "select groups only for targeted CI")
+    if mode == "full":
+        return cases, "full", "explicit full regression"
+    selected = {key(r) for r in cases if r["fast"]}
+    if mode == "targeted":
+        selected.update(key(r) for r in cases if r["group"] in groups)
+        reason = "fast baseline + complete groups: " + ", ".join(sorted(groups))
+    else:
+        affected, explicit, broad = direct_changes(paths, modules, cases)
+        if missing_base or broad:
+            return cases, "full", "comparison unavailable" if missing_base else "structural/unclassified change: " + ", ".join(broad[:5])
+        selected.update(explicit)
+        selected.update(changed_cases)
+        require(selected <= {key(r) for r in cases}, "unknown changed CI case")
+        # At most two representatives per affected module per applicable
+        # target, reusing fast cases and transitive dependencies. Manual
+        # targeted mode is exhaustive, not this representative selection.
+        for module in sorted(affected):
+            for target in TARGETS:
+                candidates = [r for r in cases if r["target"] == target and module in ids(r["expect"])]
+                if not candidates:
+                    continue
+                isolated = min(candidates, key=lambda r: (len(ids(r["expect"])), key(r)))
+                selected.add(key(isolated))
+                if not any(key(r) in selected and len(ids(r["expect"])) > len(ids(isolated["expect"])) for r in candidates):
+                    coexist = max(candidates, key=lambda r: (len(ids(r["expect"])), key(r)))
+                    selected.add(key(coexist))
+        reason = "fast baseline + representative affected modules: " + (", ".join(sorted(affected)) or "none")
+    return [r for r in cases if key(r) in selected], mode, reason
+
+
+def comparison(base, head, cases):
+    """Compare exact push/PR commits, including code removed by a rename."""
+    if not re.fullmatch(r"[0-9a-f]{40}", base) or not re.fullmatch(r"[0-9a-f]{40}", head) or base == "0"*40:
+        return [], [], True
+    try:
+        run = subprocess.run(["git", "diff", "--name-only", "-z", "--no-renames", base, head, "--"],
+                             cwd=ROOT, check=True, capture_output=True)
+        paths = run.stdout.decode("utf-8").rstrip("\0").split("\0") if run.stdout else []
+    except (subprocess.CalledProcessError, UnicodeError):
+        return [], [], True
+    changed = []
+    # The migration replaces only the legacy hard-coded CLI case choices
+    # with the independent budget keys. Treat every other verifier edit
+    # as structural/full; the only exception is this exact parser change.
+    verifier = "tools/verify_stage0.py"
+    if verifier in paths:
+        old_verifier = subprocess.run(["git", "show", base + ":" + verifier], cwd=ROOT, capture_output=True)
+        if old_verifier.returncode == 0:
+            try:
+                old_text = old_verifier.stdout.decode("utf-8")
+                new_text = (ROOT / verifier).read_text(encoding="utf-8")
+                prefix = '    parser.add_argument("--case", required=True, choices='
+                replacement = prefix + 'sorted({k.split("/", 1)[1] for k in read_json(ROOT / "profiles/stage-0-budgets.json")["cases"]}))'
+                prior = [line for line in old_text.splitlines() if line.startswith(prefix)]
+                if len(prior) == 1 and new_text.splitlines() == [replacement if line == prior[0] else line for line in old_text.splitlines()]:
+                    paths.remove(verifier)
+            except (OSError, UnicodeError):
+                pass
+    if CATALOG in paths:
+        old = subprocess.run(["git", "show", base + ":" + CATALOG], cwd=ROOT, capture_output=True)
+        if old.returncode == 0:
+            try:
+                prior = {key(r): r for r in json.loads(old.stdout)["cases"]}
+                changed = [key(r) for r in cases if prior.get(key(r)) != r]
+            except (ValueError, KeyError, TypeError):
+                return paths, [], True
+        # First migration has no old catalog. Its exact historical
+        # identities are independently checked by the migration test.
+    if BUDGETS in paths:
+        old = subprocess.run(["git", "show", base + ":" + BUDGETS], cwd=ROOT, capture_output=True)
+        if old.returncode:
+            return paths, [], True
+        try:
+            previous = json.loads(old.stdout)
+            current = read_json(ROOT / BUDGETS)
+            if any(previous.get(k) != current.get(k) for k in ("schema_version", "sdk")):
+                return paths, [], True
+            # Independent per-case limits and measured fences can change
+            # without a catalog row changing. Include every affected build.
+            refs = {k for k in previous.keys() | current.keys() if k.endswith("_final_reference")}
+            def fence(doc, ref, ident):
+                r = doc.get(ref, {})
+                measured = r.get("measurements", {}).get(ident)
+                return (measured, r.get("growth")) if measured is not None else None
+            changed += [key(r) for r in cases if previous["cases"].get(key(r)) != current["cases"][key(r)] or
+                        any(fence(previous, ref, key(r)) != fence(current, ref, key(r)) for ref in refs)]
+        except (OSError, ValueError, KeyError, TypeError):
+            return paths, [], True
+    return paths, sorted(set(changed)), False
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("fast", "targeted", "full"), default="fast")
+    parser.add_argument("--groups", default="")
+    parser.add_argument("--base", default="")
+    parser.add_argument("--head", default="")
+    parser.add_argument("--automatic", action="store_true")
+    parser.add_argument("--github-output", type=Path)
+    args = parser.parse_args()
+    try:
+        cases, modules = load_cases()
+        paths, changed, missing = comparison(args.base, args.head, cases) if args.automatic else ([], [], False)
+        groups = [g.strip() for g in args.groups.split(",")] if args.groups else []
+        selected, effective, reason = choose(cases, modules, args.mode, groups, paths, changed, missing)
+        matrix = json.dumps({"include": selected}, separators=(",", ":"))
+        print(f"CI {effective}: {len(selected)}/{len(cases)} native cases ({reason})", file=sys.stderr)
+        if args.github_output:
+            with args.github_output.open("a", encoding="utf-8") as out:
+                out.write(f"matrix={matrix}\nmode={effective}\ncount={len(selected)}\n")
+            summary = os.environ.get("GITHUB_STEP_SUMMARY")
+            if summary:
+                with Path(summary).open("a", encoding="utf-8") as out:
+                    out.write(f"## CI selection: {effective}\n\n{len(selected)} of {len(cases)} native cases.\n\n{reason}\n\n")
+                    out.write("\n".join("- " + key(r) + " (" + r["variant"] + ")" for r in selected) + "\n")
+        else:
+            print(matrix)
+        return 0
+    except (ProfileError, OSError, ValueError, KeyError, TypeError) as error:
+        print(f"CI selection failed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

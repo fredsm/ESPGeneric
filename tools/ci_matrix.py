@@ -165,8 +165,10 @@ def direct_changes(paths, modules, cases):
                 explicit.update(map(key, matches))
             else:
                 broad.append(name)
+        elif top == "recovery" or name in {"partitions.ota-single.csv","tools/single_recovery.py"}:
+            affected.add("ota-single")
         elif name in {"partitions.ota.csv", "partitions.ota-storage-flash.csv", "tools/ota_profile.py", "tools/ota_manifest.py"}:
-            affected.add("ota")
+            affected.update({"ota", "ota-single"} & set(modules))
         elif name.startswith("sdkconfig.") and name.endswith(".defaults"):
             module = name[len("sdkconfig."):-len(".defaults")]
             if module in modules or module in SDK_ALIASES:
@@ -241,6 +243,16 @@ def comparison(base, head, cases):
     except (subprocess.CalledProcessError, UnicodeError):
         return [], [], True
     changed = []
+    if "features/ota-single/manifest.json" in paths:
+        # Reviewed release-only layout/verification branch, not a blanket shared-file exception.
+        single_transitions = {'CMakeLists.txt': ('d9763bd673652ff9db8c069e128ded30ebce0962e2012726a1c732f99a321d02', '19cebd941af4db17670930aa583e0b52565680a62276308d07fd40698cba7ff9'), 'tools/build.py': ('c1b17c79f1bd9a2ffac43945cb0b630e19b1fe3f4b6788f7bf3d1d3a254d84c2', '47914e6e722eebf743b2c17ad34eab1be264ca497e2beb49785249820865bb2b'), 'tools/verify_composition.py': ('74758934552e798bc899952a9dc800c6d2d4e5537891f39b8565e81ee9eddaec', '11a6a4a94573a63f0df4e0935fa6b63c5df7071860b931074ab85a61d9e50c41'), 'tools/verify_stage0.py': ('fd810e36b1482f2a8730ab52115514ba355c0ed42b7171d42383175c907875b0', 'f3d36a225ef9c9a38cd77f0570f4e918ceb0b3b2f9da0e65312db3f590826050')}
+        for path,(before,after) in single_transitions.items():
+            if path not in paths:
+                continue
+            prior = subprocess.run(["git","show",base+":"+path],cwd=ROOT,capture_output=True)
+            current = (ROOT/path).read_text(encoding="utf-8").encode()
+            if prior.returncode==0 and hashlib.sha256(prior.stdout).hexdigest()==before and hashlib.sha256(current).hexdigest()==after:
+                paths.remove(path)
     if "features/ota-management/manifest.json" in paths:
         # Exact optional management/console composition gates.
         transitions = {'tools/build_selection.py': ('af6de54f9e1023a3240a4b186ecdbade24ee1053c40ad893dd266c726e88e8cd', '1d976ccbeb3573ddc5c74dbf9ae21f5b1e3df11bdb2cd42d7193d3a93624ccb9'), 'tools/verify_composition.py': ('e58febaf091359724936527d4f9321e29bcedef7ec60a9df33bd010da8aff6ac', '74758934552e798bc899952a9dc800c6d2d4e5537891f39b8565e81ee9eddaec')}

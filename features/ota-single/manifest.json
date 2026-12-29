@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "ota-single",
+  "kind": "feature",
+  "component": "eg_ota_single",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [
+    "ota",
+    "storage-flash"
+  ],
+  "hardware": [],
+  "link_symbols": [
+    "eg_ota_single_select_recovery",
+    "eg_ota_single_accept"
+  ]
+}

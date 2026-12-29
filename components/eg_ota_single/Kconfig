@@ -1,0 +1,8 @@
+menu "ESPGeneric single-slot OTA provisioning"
+    config EG_SINGLE_TRUST_KEY_HEX
+        string "Recovery trusted P-256 public key (SEC1 hex)"
+        default ""
+        help
+            Public key used when building the separate factory recovery image.
+            The private key must never be stored in firmware.
+endmenu

@@ -230,7 +230,7 @@ See the full [build utility guide](docs/build-utility.md) and [composition optio
 
 The optional HTTPS web panel is served directly by the device, without external assets or a separate application server. It requires explicit local provisioning, caller-provided TLS identity and an already-ready connection. Plain HTTP is limited to a health endpoint. No default credential, listener, unrestricted remote execution or filesystem interface is enabled. Automation rules are disabled globally by default and use existing tool admission and lifecycle policies.
 
-OTA is also an explicit selection. Provision the initial compatible A/B flash layout, P-256 public trust anchor and canonical release version before deploying signed updates. Each subsequent image must have a strictly newer version, matching board/target/memory/layout/module composition, a valid signed manifest and SHA-256 image digest. This is a running-image version policy, not hardware eFuse anti-rollback. OTA does not automatically repartition existing firmware.
+OTA is also an explicit selection. The optional `ota-single` strategy adds an independent factory recovery image and a single 3 MiB application slot; see the Stage 10 guide for separate initial provisioning and current limitations. Ordinary OTA remains A/B. Provision the initial compatible A/B flash layout, P-256 public trust anchor and canonical release version before deploying signed updates. Each subsequent image must have a strictly newer version, matching board/target/memory/layout/module composition, a valid signed manifest and SHA-256 image digest. This is a running-image version policy, not hardware eFuse anti-rollback. OTA does not automatically repartition existing firmware.
 
 After building an appropriately configured release, generate its signed distribution pair offline with OpenSSL installed:
 
@@ -260,13 +260,13 @@ See [system services and management](docs/stage-8.md), [automation](docs/stage-9
 
 ## Validation and resource budgets
 
-Native CI uses the pinned SDK for both architectures and checks actual linked components and ELF symbols, binary/partition integrity, flash layout, artifact digests and independent linked-size limits. All optional modules have native coverage. The full catalog currently contains **251 native configurations**; Fast CI intentionally avoids rebuilding every configuration on every change.
+Native CI uses the pinned SDK for both architectures and checks actual linked components and ELF symbols, binary/partition integrity, flash layout, artifact digests and independent linked-size limits. All optional modules have native coverage. The full catalog currently contains **253 native configurations**; Fast CI intentionally avoids rebuilding every configuration on every change.
 
 | CI mode | Coverage |
 | --- | --- |
 | Fast (default push/PR) | Ten representative builds across both targets, plus affected compositions on automatic runs |
 | Targeted (manual) | Fast baseline plus selected subsystem groups |
-| Full (manual or structural fallback) | All 251 current native configurations; clean uncached native builds |
+| Full (manual or structural fallback) | All 253 current native configurations; clean uncached native builds |
 
 All modes run the complete host suite. A green Fast CI run confirms the selected subset; it does not imply every native configuration was rebuilt in that run.
 

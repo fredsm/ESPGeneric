@@ -112,6 +112,11 @@ python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
 python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"
 test -s "$out/artifacts.json"
 python -m tools.verify_stage0 "$out" --case="$CASE"
+if [[ ",$EXPECT," == *,ota-single,* ]]; then
+  grep -Fx "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y" "$out/sdkconfig"
+  grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.ota-single.csv"' "$out/sdkconfig"
+  python -m tools.single_recovery build --app-build "$out" --allow-unprovisioned
+fi
 wc -c "$out/espgeneric.bin"
 printf "%s\n" "$out" > build/ci-output-dir.txt
 if [[ "$IDF_CCACHE_ENABLE" == "1" ]]; then ccache --show-stats || true; fi

@@ -7,7 +7,7 @@ import sys
 
 from tools.board_profiles import ROOT, read_json, require
 from tools.build import REQUIRED_ARTIFACTS, SDK_VERSION, sha256_file
-from tools.ota_profile import artifact_paths, OTA_INITIAL_ARTIFACT, OTA_DATA_OFFSET, OTA_DATA_BYTES
+from tools.ota_profile import artifact_paths, OTA_INITIAL_ARTIFACT, OTA_DATA_OFFSET, OTA_DATA_BYTES, SINGLE_DATA_OFFSET, SINGLE_SLOT_BYTES
 
 METRICS = {"image", "bin", "diram"}
 
@@ -50,15 +50,18 @@ def verify_artifacts(build, board, selection):
     require(seen == set(required), "missing required artifact")
 
 
-def verify_flash_args(build, board, ota=False):
+def verify_flash_args(build, board, ota=False, single=False):
     args = read_json(build / "flasher_args.json")
     expected = {
         0 if board["target"] == "esp32s3" else 0x2000: "bootloader/bootloader.bin",
         0x8000: "partition_table/partition-table.bin",
         0x10000: "espgeneric.bin",
     }
-    if ota:
-        expected[OTA_DATA_OFFSET] = OTA_INITIAL_ARTIFACT
+    if single:
+        require(not ota and (build / "espgeneric.bin").stat().st_size <= SINGLE_SLOT_BYTES,
+                "single-slot image exceeds application capacity")
+    if ota or single:
+        expected[SINGLE_DATA_OFFSET if single else OTA_DATA_OFFSET] = OTA_INITIAL_ARTIFACT
         initial = build / OTA_INITIAL_ARTIFACT
         require(initial.is_file() and initial.stat().st_size == OTA_DATA_BYTES and
                 initial.read_bytes() == b"\xff" * OTA_DATA_BYTES, "invalid initial OTA data")
@@ -126,7 +129,7 @@ def main():
         board = read_json(build / "generated/board/selection.json")
         selection = read_json(build / "generated/composition/selection.json")
         verify_artifacts(build, board, selection)
-        verify_flash_args(build, board, 'ota' in selection['selected'])
+        verify_flash_args(build, board, 'ota' in selection['selected'], 'ota-single' in selection['selected'])
         actual = parse_size_report((build / "size.txt").read_text(encoding="utf-8"))
         actual["bin"] = (build / "espgeneric.bin").stat().st_size
         report = evaluate_budget(read_json(ROOT / "profiles/stage-0-budgets.json"),

@@ -3765,6 +3765,36 @@
       "fast": false,
       "fixture": "",
       "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "ota-single",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "expect": "ota-single",
+      "board": "",
+      "features": "ota-single",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "ota-single",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "expect": "ota-single",
+      "board": "",
+      "features": "ota-single",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

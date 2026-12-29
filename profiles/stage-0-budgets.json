@@ -6155,6 +6155,44 @@
       "reference_run": 52625831438,
       "reference_commit": "e28cd59e3bdf8ad3245337a1780c0c4811164148",
       "board": "esp32-p4-function-ev-board-v1-5-2"
+    },
+    "esp32s3/ota-single": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota-single"
+      ],
+      "baseline": {
+        "bin": 169264,
+        "image": 169155,
+        "diram": 48935
+      },
+      "limit": {
+        "bin": 254432,
+        "diram": 57127,
+        "image": 254319
+      },
+      "reference_run": 52584226735,
+      "reference_commit": "39cbbd0eb02e377e55e5982955d596fdcbf70323"
+    },
+    "esp32p4/ota-single": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota-single"
+      ],
+      "baseline": {
+        "bin": 177280,
+        "image": 176970,
+        "diram": 66624
+      },
+      "limit": {
+        "bin": 270560,
+        "diram": 74816,
+        "image": 270236
+      },
+      "reference_run": 52584226735,
+      "reference_commit": "39cbbd0eb02e377e55e5982955d596fdcbf70323"
     }
   },
   "stage2_storage_reference": {

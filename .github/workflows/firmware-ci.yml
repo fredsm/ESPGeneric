@@ -112,7 +112,7 @@ jobs:
             -e FIXTURE -e CI_USE_CCACHE espressif/idf:v5.5.2 bash tools/ci_build.sh
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.publish
+        if: matrix.publish && matrix.case != 'ota-single'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

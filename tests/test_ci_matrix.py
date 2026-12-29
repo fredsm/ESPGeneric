@@ -172,6 +172,26 @@ class CISelectionTests(unittest.TestCase):
                                  for c in ("ota","ota-storage-flash")} <= set(map(key,chosen)))
         self.assertEqual(self.select(paths=[path])[1],"full")
 
+    def test_ota_staging_exact_impact(self):
+        path="tools/verify_composition.py"
+        new=(ROOT/path).read_text(encoding="utf-8")
+        start=new.index('            require({"esp_ota_begin"')
+        end=new.index('        panel_console',start)
+        prior=('            require(not ({"esp_ota_begin", "esp_ota_write", "esp_ota_end", "esp_ota_set_boot_partition"} & symbols),\n'
+               '                    "OTA foundation must not link update operations")\n'
+               '            require({"esp_ota_get_running_partition", "esp_ota_get_boot_partition"} <= symbols,\n'
+               '                    "missing native OTA discovery")\n')
+        old=new[:start]+prior+new[end:]
+        for content,expected in ((old,"fast"),(old+"# unrelated structural change\n","full")):
+            with patch("tools.ci_matrix.subprocess.run",side_effect=[
+                    subprocess.CompletedProcess([],0,(path+"\0").encode()),
+                    subprocess.CompletedProcess([],0,content.encode())]):
+                paths,rows,missing=comparison("b"*40,"a"*40,self.cases)
+                chosen,mode,_=self.select(paths=paths,changed=rows,missing=missing)
+                self.assertEqual(mode,expected)
+                self.assertTrue({t+"/"+c for t in ("esp32s3","esp32p4")
+                                 for c in ("ota","ota-storage-flash")} <= set(map(key,chosen)))
+
     def test_shared_native_gates_and_artifact_controls(self):
         workflow = (ROOT/".github/workflows/firmware-ci.yml").read_text(encoding="utf-8")
         script = (ROOT/"tools/ci_build.sh").read_text(encoding="utf-8")

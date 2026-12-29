@@ -285,6 +285,25 @@ def comparison(base, head, cases):
                     paths.remove(composition)
                     paths.append("features/automation-dispatch/manifest.json")
                     changed += [key(r) for r in cases if r["case"] == "automation-management-serial"]
+                else:
+                    previous = [
+                        '            require(not ({"esp_ota_begin", "esp_ota_write", "esp_ota_end", "esp_ota_set_boot_partition"} & symbols),',
+                        '                    "OTA foundation must not link update operations")',
+                        '            require({"esp_ota_get_running_partition", "esp_ota_get_boot_partition"} <= symbols,',
+                        '                    "missing native OTA discovery")']
+                    replacement = [
+                        '            require({"esp_ota_begin", "esp_ota_write", "esp_ota_end", "esp_ota_abort",',
+                        '                     "esp_ota_get_running_partition", "esp_ota_get_boot_partition",',
+                        '                     "esp_ota_get_next_update_partition", "esp_image_get_metadata"} <= symbols,',
+                        '                    "missing native OTA staging operations")',
+                        '            require(not ({"esp_ota_set_boot_partition", "esp_ota_resume", "esp_ota_write_with_offset",',
+                        '                          "esp_ota_mark_app_valid_cancel_rollback", "esp_ota_mark_app_invalid_rollback_and_reboot"} & symbols),',
+                        '                    "OTA staging must not link activation, resume or rollback operations")']
+                    old = "\n".join(old_text)
+                    block = "\n".join(previous)
+                    if old.count(block) == 1 and "\n".join(new_text) == old.replace(block, "\n".join(replacement)):
+                        paths.remove(composition)
+                        paths.append("features/ota/manifest.json")
             except (OSError, UnicodeError):
                 pass
     selector = "tools/build_selection.py"

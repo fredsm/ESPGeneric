@@ -154,10 +154,13 @@ def main():
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
         verify_server_isolation(built, symbols, expected)
         if "ota" in expected:
-            require(not ({"esp_ota_begin", "esp_ota_write", "esp_ota_end", "esp_ota_set_boot_partition"} & symbols),
-                    "OTA foundation must not link update operations")
-            require({"esp_ota_get_running_partition", "esp_ota_get_boot_partition"} <= symbols,
-                    "missing native OTA discovery")
+            require({"esp_ota_begin", "esp_ota_write", "esp_ota_end", "esp_ota_abort",
+                     "esp_ota_get_running_partition", "esp_ota_get_boot_partition",
+                     "esp_ota_get_next_update_partition", "esp_image_get_metadata"} <= symbols,
+                    "missing native OTA staging operations")
+            require(not ({"esp_ota_set_boot_partition", "esp_ota_resume", "esp_ota_write_with_offset",
+                          "esp_ota_mark_app_valid_cancel_rollback", "esp_ota_mark_app_invalid_rollback_and_reboot"} & symbols),
+                    "OTA staging must not link activation, resume or rollback operations")
         panel_console = {"web-panel", "serial-console"} <= expected
         panel_symbols = {"eg_panel_console_line", "eg_panel_console_wait", "eg_panel_console_close"}
         require((panel_symbols <= symbols) if panel_console else not (panel_symbols & symbols),

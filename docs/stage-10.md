@@ -5,8 +5,8 @@ no-PSRAM builds. Existing providers and all default compositions are retained.
 
 | Increment | Scope | Status |
 | --- | --- | --- |
-| 10A–10C | OTA lifecycle, A/B layouts, read-only compatibility discovery | Implemented; native CI pending |
-| 10D–10F | Native flash streaming, verification and cancellation | Planned |
+| 10A–10C | OTA lifecycle, A/B layouts, read-only compatibility discovery | Complete; CI 52596285578 green |
+| 10D–10F | Native flash streaming, verification and cancellation | Implemented; native CI pending |
 | 10G–10I | Signed release metadata, identity and version policy | Planned |
 | 10J–10L | HTTPS download and connectivity coordination | Planned |
 | 10M–10O | Local storage and trusted local streaming | Planned |
@@ -93,3 +93,77 @@ installation or boot-selection functions. Fast CI includes the four new
 cases and ten standard smoke cases; unrelated shared build-system changes
 still trigger full coverage. Physical flash provisioning and rollback
 qualification remain pending.
+
+
+## 10D-10F: native sequential staging
+
+The same optional `ota` feature now provides a trusted owner-task streaming
+API. No network/storage/console interface, authentication, activation,
+reboot, background worker, resume or persistent checkpoint is introduced.
+The resident manager ceiling is 64 bytes (including slot status, one
+native handle, one non-wrapping boot-local token sequence and progress).
+No manager-owned firmware buffer or heap allocation; the SDK allocates its
+small active OTA operation context and frees it on end/abort. The caller
+supplies a borrowed chunk, maximum 4096 bytes and length aligned to 16 bytes.
+Later source adapters must coalesce partial reads to these boundaries.
+The first chunk must include the complete 24-byte image header; the exact
+declared native binary size must be a nonzero multiple of 16.
+
+- `eg_ota_begin`: validate identity, length, live boot/running/inactive
+  slots and reserve one token. No flash write or SDK handle yet. Refuse
+  simultaneous sessions or boot-local token wrap.
+- `eg_ota_write`: require the exact token and sequential byte offset, valid
+  length and available capability. Reject zero/oversized/unaligned/out-of-order
+  chunks before touching flash. Validate native magic, chip ID, segment count
+  and appended native image hash flag on the first chunk, then call
+  `esp_ota_begin(..., OTA_WITH_SEQUENTIAL_WRITES, ...)` and
+  `esp_ota_write`. Erase incrementally in the SDK; no full-slot erase or
+  copy. Recheck actual boot/running/next-slot identity before native writes.
+  Progress counts only successful writes; no pointer to the buffer retained.
+- `eg_ota_finish`: require the entire declared stream and live inactive
+  slot. `esp_ota_end` performs native format/chip/checksum/hash validation
+  and consumes the handle on success or failure. Parse verified native image
+  metadata with the received byte bound and require the exact native image
+  length, rejecting stale trailing flash or excess bytes. STAGED is only
+  structural/integrity validation, not authenticity or permission to boot.
+  Native secure-boot signature sizing and verification policy comes later.
+- `eg_ota_cancel`: abort an active handle or logically discard a staged
+  result. No post-cancel erase or boot selection; the inactive flash contents
+  are not restored. Cancelling a reservation before the first valid chunk
+  performs no native write.
+- `eg_ota_progress`: bounded snapshot of token, expected/accepted bytes,
+  state, primary error and cleanup error. Keep diagnostics after readiness
+  loss. SDK write/begin errors abort once; an end error never aborts its
+  already-consumed handle. NOT_FOUND from native abort confirms no owned
+  handle. Unexpected cleanup failure clears readiness, retains the handle
+  and quarantines the manager; shutdown returns cleanup error without
+  retrying or releasing dependencies. Normal shutdown cancels an active
+  session and preserves token sequence against reuse within this boot.
+
+Pinned ESP-IDF rollback-enabled `esp_ota_begin` can invalidate the old
+inactive-slot OTA record once native staging begins; A/B is not a third
+backup slot. This does not select the staged app or modify the running
+application. Never expose the staging API to untrusted callers before
+signed metadata/admission work; normal boot is not switched by this
+increment. The bootloader's independent recovery behavior if the running
+image becomes invalid is not a security boundary. No call to native
+set-boot, mark-valid/invalid, resume, or write-with-offset is linked.
+Explicit coordinated sleep remains excluded for OTA compositions until
+OTA power/resource guards are implemented in 10P-10R.
+
+### Regression gates
+
+All four 10A-10C OTA cases were green in CI 52596285578. Their measured
+image, binary and DIRAM values are recorded as `stage10_stream_reference`
+in the budget catalog. Existing per-case ceilings remain unchanged;
+no earlier budget or matrix case is relaxed. Host fault tests exercise
+both slots, full 1 MiB streaming, wrong magic/chip/hash flag, premature
+finish, malformed chunks, stale tokens, begin/allocated-handle errors,
+write/end/metadata errors, short/long parsed image, cancellation, capability
+loss, changed boot selection, shutdown, token exhaustion and cleanup
+quarantine. Both target configurations run with and without internal FAT.
+The native composition gate now requires the staging SDK linkage and
+forbids activation/rollback/resume symbols. Fast CI selects four OTA cases
+plus ten baseline cases; unrelated shared verifier changes still run full CI.
+Physical flash writes, timing, peak stack and heap qualification remain
+pending.

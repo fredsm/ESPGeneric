@@ -19,6 +19,11 @@
     "eg_ota_shutdown",
     "eg_ota_status",
     "eg_ota_identity",
-    "eg_ota_compatible"
+    "eg_ota_compatible",
+    "eg_ota_begin",
+    "eg_ota_write",
+    "eg_ota_finish",
+    "eg_ota_cancel",
+    "eg_ota_progress"
   ]
 }

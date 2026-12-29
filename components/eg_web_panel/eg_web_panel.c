@@ -1,7 +1,7 @@
 #include "eg_web_panel.h"
 extern const uint8_t page_start[] asm("_binary_panel_html_start");
 extern const uint8_t page_end[] asm("_binary_panel_html_end");
-static const char csp[]="default-src 'none'; script-src 'sha256-fhVhXBQ0gT/TonuIchgh/41H4QvmmK8M6M54E9Niteg='; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+static const char csp[]="default-src 'none'; script-src 'sha256-GGIf50/VGwgyheYxK2FzUC5W3WzBASfhGoDlL6gnbxk='; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 static esp_err_t page(httpd_req_t *r)
 {
     if(!eg_http_local_address(r->user_ctx,r))return ESP_FAIL;

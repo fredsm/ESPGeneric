@@ -26,6 +26,12 @@
 #ifdef EG_BUILD_HAS_MANAGEMENT_LOCAL
 #include "eg_management_local.h"
 #endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_TOOLS
+#include "eg_management_tools.h"
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_STORAGE
+#include "eg_management_storage.h"
+#endif
 #ifdef EG_BUILD_HAS_SYSTEM_INFO
 #include "eg_system_info.h"
 #endif
@@ -219,6 +225,12 @@ static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_STORAGE
+static eg_storage_t storage;
+#endif
+#ifdef EG_BUILD_HAS_TOOL_RUNTIME
+static eg_tools_t tools;
+#endif
 #ifdef EG_BUILD_HAS_MANAGEMENT
 static eg_management_t management;
 #ifdef EG_BUILD_HAS_MANAGEMENT_AUTH
@@ -258,6 +270,16 @@ static const eg_management_operation_t management_ops[]={
     {.id=EG_MGMT_OP_CONFIG_SAVE,.name="config-save",.group=EG_MGMT_CONFIG,.access=EG_MGMT_WRITE,
      .request_size=EG_MGMT_CONFIG_SAVE_BYTES,.response_max=1,.handle=eg_management_config_save,.context=&config},
 #endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_TOOLS
+    {.id=EG_MGMT_OP_TOOL_CATALOG,.name="tool-catalog",.group=EG_MGMT_TOOLS,.access=EG_MGMT_READ,
+     .required=EG_CAP_TOOLS,.response_max=EG_MGMT_TOOL_CATALOG_MAX,.handle=eg_management_tool_catalog,.context=&tools},
+    {.id=EG_MGMT_OP_TOOL_RUN,.name="tool-run",.group=EG_MGMT_TOOLS,.access=EG_MGMT_WRITE,
+     .required=EG_CAP_TOOLS,.request_size=2,.response_max=EG_MGMT_TOOL_RUN_BYTES,.handle=eg_management_tool_run,.context=&tools},
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_STORAGE
+    {.id=EG_MGMT_OP_STORAGE_STATUS,.name="storage-status",.group=EG_MGMT_STORAGE,.access=EG_MGMT_READ,
+     .response_max=EG_MGMT_STORAGE_STATUS_MAX,.handle=eg_management_storage_status,.context=&storage},
+#endif
 };
 static int32_t management_init(void)
 {
@@ -267,10 +289,18 @@ static int32_t management_init(void)
 #endif
     if(eg_management_init(&management,management_ops,sizeof(management_ops)/sizeof(management_ops[0]),
         &capabilities,&events)==EG_MGMT_OK){
-#ifdef EG_BUILD_HAS_MANAGEMENT_CONFIG
+#if defined(EG_BUILD_HAS_MANAGEMENT_CONFIG) || defined(EG_BUILD_HAS_MANAGEMENT_TOOLS) || defined(EG_BUILD_HAS_MANAGEMENT_STORAGE)
         /* Opt-in config reads; no management write permission at boot. */
         eg_management_policy_t policy=management.policy;
+#ifdef EG_BUILD_HAS_MANAGEMENT_CONFIG
         policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_CONFIG);
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_TOOLS
+        policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_TOOLS);
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_STORAGE
+        policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_STORAGE);
+#endif
         if(eg_management_set_policy(&management,policy)!=EG_MGMT_OK){
             (void)eg_management_shutdown(&management);
 #ifdef EG_BUILD_HAS_SYSTEM_TIME
@@ -415,13 +445,8 @@ static eg_battery_t battery;
 #ifdef EG_BUILD_HAS_POWER
 static eg_power_t power;
 #endif
-#ifdef EG_BUILD_HAS_STORAGE
-static eg_storage_t storage;
-#endif
-
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
 #include "eg_tool_services.h"
-static eg_tools_t tools;
 static eg_tool_slot_t background_tool;
 #ifdef EG_BUILD_HAS_ADDON_MANAGER
 static eg_addons_t addons;
@@ -1016,7 +1041,14 @@ static const eg_manager_t managers[] = {
      .dependencies=EG_MANAGER_BIT(M_RESOURCES), .init=capabilities_init},
 #ifdef EG_BUILD_HAS_MANAGEMENT
     {.id=M_MANAGEMENT,.name="management",.flags=EG_MANAGER_BOOT,
-     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES),.init=management_init,.stop=management_stop},
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES),.optional_dependencies=0
+#ifdef EG_BUILD_HAS_MANAGEMENT_TOOLS
+        |EG_MANAGER_BIT(M_TOOLS)
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_STORAGE
+        |EG_MANAGER_BIT(M_STORAGE)
+#endif
+     ,.init=management_init,.stop=management_stop},
 #endif
 #ifdef EG_BUILD_HAS_DISPLAY
     {.id=M_DISPLAY, .name="display", .flags=EG_MANAGER_BOOT,
@@ -1278,7 +1310,8 @@ static void console_command(eg_console_command_t command, void *context)
 #endif
 #ifdef EG_BUILD_HAS_WEB_PANEL
         puts("panel status | panel begin <cert bytes> <key bytes> | panel cert <hex> | panel key <hex>\n"
-             "panel token1 <32 hex> | panel token2 <32 hex> | panel provision | panel revoke\n"
+             "panel token1 <32 hex> | panel token2 <32 hex> | panel provision [tools] | panel revoke\n"
+             "panel tools on|off\n"
              "panel start sta|ap|eth | panel stop | panel clear");
 #endif
 #ifdef EG_BUILD_HAS_STORAGE

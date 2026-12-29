@@ -47,11 +47,11 @@ Stage 0 closes with [CI resource gates and physical qualification](stage-0-valid
 
 The [common driver contract](stage-1.md#1d1f-common-driver-lifecycle-and-resource-ownership) uses the existing resource registry; shared SPI/I2C bus managers own the controller and common signals, while devices own their private resources. No default hardware driver instances or SDK installations are created.
 
-The optional [connection manager](stage-3.md) arbitrates logical connection ownership and top-level coexistence policy; native network and radio providers remain separate. It is single-owner-task only and does not introduce an SDK event loop or background task in 3A–3C.
+The optional [connection manager](stage-3.md) arbitrates logical connection ownership and top-level coexistence policy; native network and radio providers remain separate. It is single-owner-task only and does not introduce an SDK event loop or background task in 3Aâ€“3C.
 
-Stage 3D–3F separates the optional network IP stack from the provider-independent connection manager. An explicit stack start shares ESP-NETIF and the SDK default loop; bounded per-interface task-context mailboxes wake the original owner without direct callback access to the core event bus. No native adapter runs at boot in this stage. The pinned SDK does not support fully deinitializing lwIP.
+Stage 3Dâ€“3F separates the optional network IP stack from the provider-independent connection manager. An explicit stack start shares ESP-NETIF and the SDK default loop; bounded per-interface task-context mailboxes wake the original owner without direct callback access to the core event bus. No native adapter runs at boot in this stage. The pinned SDK does not support fully deinitializing lwIP.
 
-Stage 3G–3I registers optional S3 native STA metadata through the Connection Manager. All operations are owner-task-only except the short SDK event bridge. Native Wi-Fi and scan results are released on confirmed shutdown; no automatic radio activation or credential persistence. P4 remains radio-less unless a future companion provider is selected.
+Stage 3Gâ€“3I registers optional S3 native STA metadata through the Connection Manager. All operations are owner-task-only except the short SDK event bridge. Native Wi-Fi and scan results are released on confirmed shutdown; no automatic radio activation or credential persistence. P4 remains radio-less unless a future companion provider is selected.
 
 Stage 3M-3O adds optional native P4 IP101 and SPI W5500 Ethernet providers using one logical Ethernet lease and the existing network event bridge. Only explicitly verified board bindings can activate hardware. Both providers use native SDK tasks and DMA only when leased; no new application task.
 
@@ -66,7 +66,7 @@ The optional [Power Manager](stage-4.md) arbitrates a single Power Saving ON/OFF
 
 The [Stage 6 tool framework](stage-6.md) uses an optional single Tool Manager on both targets, including headless boards. The optional UI Manager combines logical layout and navigation, with an opt-in unified input adapter and rendering added in later groups; the optional Add-on Manager extends compiled functionality. There is no separate application hierarchy or manager per tool.
 
-Stage 6D–6F adds bounded cooperative tool execution, an optional second slot with its own reserved owner tag, and composition-local scoped cleanup through existing services. Optional lifecycle peers preserve teardown dependencies without gating unrelated tool availability. No new runtime task or implicit activation.
+Stage 6Dâ€“6F adds bounded cooperative tool execution, an optional second slot with its own reserved owner tag, and composition-local scoped cleanup through existing services. Optional lifecycle peers preserve teardown dependencies without gating unrelated tool availability. No new runtime task or implicit activation.
 
 The optional [Stage 8 management interface](stage-8.md) reuses existing
 capabilities and functional managers through an immutable catalog and one
@@ -74,6 +74,8 @@ bounded cooperative owner-task request slot. Its local policy defaults to
 system read-only; remote admission is denied until a later authenticated
 transport is implemented. No manager task, hardware owner, remote server,
 persistent management setting or new default dependency is introduced. Stage 8G-8I adds opt-in management access to existing core settings: compare-before-save delegates to the unchanged NVS adapter with reboot-only application. The optional local management console is read-only through the same single owner request slot; existing explicit serial configuration save and safe-boot recovery are preserved. Optional Stage 8J-8L versioned binary frames and single-credential authentication add a separate persistent verifier and scoped remote policy without changing the core record. A future trusted TLS owner frontend must authenticate each request and intersect remote permissions with the unchanged owner policy. No server, network activation or default credential is introduced by authentication itself. Stage 8M-8O adds an optional native HTTPD listener (fixed health only on plaintext) and separately selected HTTPS binary endpoint, with one bounded cross-task exchange to the owner, existing ready-link lease and optional no-sleep hold. No listener or network activation at boot. Confirm native cleanup before releasing dependencies; quarantine on uncertain cleanup. Stage 8P-8R adds an independently selected static HTTPS Web Panel, no alternate request path, no persistent TLS identity or background application task. Optional already-selected physical serial console stages identity in RAM, provisions the scoped verifier and cooperatively pumps the existing owner while the explicitly started panel is active.
+
+Stage 8S-8U adds independently selected management adapters for two reviewed synchronous reference tools and read-only storage volume status. Tool invocation uses the existing foreground lifecycle, resource/add-on admission, and the intersection of scoped remote and owner write policy; no additional task or result cache. Storage snapshots do not acquire or change volumes. The optional panel exposes only these bounded operations, with physical local opt-in for tool writes and boot-local grant teardown.
 
 System information and diagnostics are optional on-demand projections of
 existing core state. Optional system time tracks boot-local provenance

@@ -10,7 +10,7 @@ input{max-width:100%;width:24rem;box-sizing:border-box}button{margin:.2rem .2rem
 button:disabled{cursor:default;opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;border:1px solid GrayText;border-radius:.4rem;padding:1rem}
 small{color:GrayText}#status{min-height:1.5em}
 </style></head><body>
-<header><h1>ESPGeneric</h1><small>Local device management · read-only</small></header>
+<header><h1>ESPGeneric</h1><small>Local device management</small></header>
 <label for="token">Access token (64 hexadecimal characters)</label>
 <input id="token" type="password" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="off">
 <button id="lock" type="button">Lock</button>
@@ -23,23 +23,50 @@ small{color:GrayText}#status{min-height:1.5em}
 <button data-op="4">Diagnostics</button>
 <button data-op="6">Time</button>
 <button data-op="8">Settings</button>
+<button data-op="12">Storage</button>
+</nav>
+<h2>Reference tools</h2>
+<nav aria-label="Controlled tools">
+<button data-op="10">Available tools</button>
+<button data-op="11" data-arg="1" disabled>Run uptime</button>
+<button data-op="11" data-arg="2" disabled>Run free heap</button>
 </nav>
 <p id="status" role="status">Enter your provisioned token, then select a view.</p>
 <pre id="result" aria-live="polite">No data loaded.</pre>
 <script>
 "use strict";
 const token=document.getElementById("token"), status=document.getElementById("status"), result=document.getElementById("result"), buttons=[...document.querySelectorAll("[data-op]")];
-let pending=null;
+let pending=null,readyTools=new Set();
+const toolNames={1:"Uptime seconds",2:"Free heap bytes"};
+function refreshButtons(){buttons.forEach(x=>x.disabled=!!pending||(x.dataset.op==="11"&&!readyTools.has(Number(x.dataset.arg))))}
+function resetTools(){readyTools.clear();refreshButtons()}
+token.oninput=()=>{if(pending)pending.abort();resetTools();result.textContent="No data loaded."};
 const names=["OK","Invalid request","Not ready","Not available","Access denied","Busy","Unavailable","Exhausted","Operation failed","Cancelled"];
-function lock(){if(pending)pending.abort();token.value="";result.textContent="No data loaded.";status.textContent="Locked."}
+function lock(){if(pending)pending.abort();resetTools();token.value="";result.textContent="No data loaded.";status.textContent="Locked."}
 document.getElementById("lock").onclick=lock;
 addEventListener("pagehide",lock);
-function decode(op,b){
+function decode(op,b,requested){
  const v=new DataView(b.buffer,b.byteOffset,b.byteLength), u=i=>v.getUint32(i,true), hex=i=>"0x"+u(i).toString(16).padStart(8,"0"), yes=x=>x?"yes":"no", kb=x=>(x/1024).toFixed(1)+" KiB";
  const rows=(...x)=>x.join("\n");
- const sizes={1:16,3:48,4:30,6:18,8:10};
+ const sizes={1:16,3:48,4:30,6:18,8:10,11:20};
+ if(op===10){
+  if(!b.length||b[0]>2||b.length!==1+3*b[0])throw Error("Invalid tool catalog");
+  const tools=[],ready=new Set(),seen=new Set(),states=["Unavailable","Not compiled","Unsupported","Not configured","Missing provider","Inactive","Ready","Disabled"];
+  for(let i=1;i<b.length;i+=3){const id=v.getUint16(i,true),state=b[i+2];if(!toolNames[id]||seen.has(id)||state>7)throw Error("Invalid tool descriptor");seen.add(id);tools.push(toolNames[id]+": "+states[state]);if(state===6)ready.add(id)}
+  readyTools=ready;return tools.length?rows(...tools):"No permitted reference tools.";
+ }
+ if(op===12){
+  if(!b.length||b[0]>2||b.length!==1+14*b[0])throw Error("Invalid storage snapshot");
+  const states=["Unavailable","Unmounted","Mounting","Mounted","Unmounting","Quarantined","Formatting"],types=["Unknown","Flash","SD SPI","SD MMC"],volumes=[];
+  for(let i=1;i<b.length;i+=14){if(!types[b[i+1]]||!states[b[i+3]])throw Error("Invalid volume record");volumes.push(rows("Volume "+b[i]+" - "+types[b[i+1]],"State: "+states[b[i+3]],"Mounted writable: "+yes(b[i+4]),"Open handles: "+b[i+5],"Error: "+v.getInt32(i+6,true),"Cleanup error: "+v.getInt32(i+10,true)))}
+  return volumes.length?volumes.join("\n\n"):"No configured volumes.";
+ }
  if(op===2)return new TextDecoder("utf-8",{fatal:true}).decode(b);
  if(b.length!==sizes[op])throw Error("Unexpected response length");
+ if(op===11){
+  const id=v.getUint16(4,true),state=b[6];if(!u(0)||id!==requested||![4,6,7].includes(state)||(state===4&&b[7]!==3))throw Error("Invalid tool result");
+  return rows(toolNames[id],"Run: "+u(0),"State: "+({4:"Completed",6:"Failed",7:"Cleanup failed"}[state]),state===4?"Result: "+u(8):"Error: "+v.getInt32(12,true),"Cleanup error: "+v.getInt32(16,true));
+ }
  if(op===1)return rows("Silicon: "+hex(0),"Board: "+hex(4),"Compiled: "+hex(8),"Ready: "+hex(12));
  if(op===3)return rows("Uptime: "+(Number(v.getBigUint64(0,true))/1e6).toFixed(1)+" s","Reset reason: "+u(8),"Flash: "+b[12]+" MiB","PSRAM configured: "+b[13]+" MiB","Routing verified: "+yes(b[14]),"Internal heap: "+kb(u(20))+" free / "+kb(u(16)),"Lowest free: "+kb(u(24)),"Largest block: "+kb(u(28)),"PSRAM heap: "+kb(u(36))+" free / "+kb(u(32)));
  if(op===4)return rows("Boot mode: "+b[0],"Managers: "+b[1],"Resource claims: "+b[2],"Dropped events: "+u(4),"Active managers: "+hex(12),"Failed managers: "+hex(16),"Blocked managers: "+hex(20),"Retained managers: "+hex(24),"Settings writable: "+yes(b[29]));
@@ -49,9 +76,12 @@ function decode(op,b){
 async function read(button){
  if(pending)return;
  if(!/^[0-9a-fA-F]{64}$/.test(token.value)){status.textContent="Enter a valid access token.";return}
- const op=Number(button.dataset.op), args=button.dataset.arg===undefined?[]:[Number(button.dataset.arg)];
- const controller=new AbortController();pending=controller;buttons.forEach(x=>x.disabled=true);
- status.textContent="Reading "+button.textContent+"…";result.textContent="";const timer=setTimeout(()=>controller.abort(),6000);
+ const op=Number(button.dataset.op),id=Number(button.dataset.arg);
+ if(op===11&&!readyTools.has(id))return;
+ if(op===10)resetTools();
+ const args=button.dataset.arg===undefined?[]:op===11?[id&255,id>>8]:[id];
+ const controller=new AbortController();pending=controller;refreshButtons();
+ status.textContent="Reading "+button.textContent+"â€¦";result.textContent="";const timer=setTimeout(()=>controller.abort(),6000);
  try{
   const response=await fetch("/api/v1",{method:"POST",headers:{"Content-Type":"application/octet-stream",Authorization:"Bearer "+token.value},body:new Uint8Array([1,op&255,op>>8,args.length,...args]),signal:controller.signal,credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
   if(controller.signal.aborted)return;
@@ -62,9 +92,9 @@ async function read(button){
   if(controller.signal.aborted)return;
   if(b.length<9||b.length>73||b[0]!==1||b[2]+256*b[3]!==op||b[8]!==b.length-9)throw Error("Invalid API response");
   if(b[1])throw Error((names[b[1]]||"Unknown response")+" (native "+new DataView(b.buffer).getInt32(4,true)+")");
-  result.textContent=decode(op,b.subarray(9));status.textContent=button.textContent+" loaded.";
- }catch(e){if(!controller.signal.aborted||token.value)status.textContent=controller.signal.aborted?"Request timed out. Try again manually.":e.message}
- finally{clearTimeout(timer);pending=null;buttons.forEach(x=>x.disabled=false)}
+  result.textContent=decode(op,b.subarray(9),id);status.textContent=button.textContent+" loaded.";
+ }catch(e){if(op===11)resetTools();if(!controller.signal.aborted||token.value)status.textContent=controller.signal.aborted?(op===11?"Outcome unknown. Refresh tools before another run.":"Request timed out. Try again manually."):e.message}
+ finally{clearTimeout(timer);pending=null;refreshButtons()}
 }
 buttons.forEach(x=>x.onclick=()=>read(x));
 </script></body></html>

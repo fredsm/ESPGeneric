@@ -418,6 +418,47 @@ create another resource ownership hierarchy. No default network service.
   network connectivity, actual browser/TLS trust and memory high-water
   measurements remain separate validation.
 
+## 8S-8U - Scoped remote tools and storage
+
+- 8S independently selects `management-tools`, using the existing
+  reference tools, add-on and Tool Manager. Binary API operation 10
+  returns a bounded catalog of reviewed uptime and free-heap tools with
+  availability; operation 11 accepts only their little-endian 16-bit ID
+  and returns a bounded terminal result (20 bytes). Both require scoped
+  authorization; invocation additionally requires an explicit tool-write
+  grant from the owner. Exact reviewed provider identity, add-on state,
+  resource admission and foreground slot ownership are checked. Busy
+  local tools are never preempted; no arguments, asynchronous tools,
+  arbitrary tool IDs, remote cancel or separate result cache.
+  Failures including retained cleanup are reported with the manager's
+  result/error state. No additional execution task or background slot.
+- 8T independently selects `management-storage`, a read-only projection
+  of at most two configured volumes (operation 12, up to 29 bytes).
+  Reports kind, capabilities, state, writability, open handles and
+  native/cleanup errors even for unmounted or quarantined volumes.
+  No mounting, discovery, file browsing, writes or formatting; existing
+  storage ownership and power coordination remain unchanged.
+- 8U extends the same embedded HTTPS panel with explicit storage/catalog
+  requests and two reviewed reference tool buttons. No automatic
+  polling, retries or invocation; unknown invocation outcome requires a
+  catalog refresh. The asset remains under 8 KiB, with a regenerated
+  CSP hash. Ordinary `panel provision` grants only selected read scopes;
+  `panel provision tools` explicitly adds remote tool-write permission
+  and a volatile local owner grant. `panel tools on|off` controls that
+  grant on the trusted console; turning it on requires a provisioned
+  write scope. Stop, exit, link loss, clear and revoke release the
+  console-owned grant; all owner write grants default off at boot.
+  Other owner groups are left unchanged. No network or display
+  dependency for the direct adapters; panel remains optional.
+- Six native S3/P4 cases gate two isolated adapters (+8 KiB flash and
+  512 bytes linked DIRAM each against existing reference/storage cases)
+  and full remote-management coexistence (+64 KiB flash and 8 KiB DIRAM
+  against the measured HTTPS coexistence baseline). Host tests cover
+  authorization intersection, forged/unsupported tool IDs, disabled
+  add-ons, busy foreground, terminal results, storage health and
+  retained cleanup, plus browser and console grant lifecycle.
+  Actual hardware TLS/heap high-water measurements remain qualification.
+
 ## Remaining groups
 
 | Group | Scope |
@@ -428,7 +469,7 @@ create another resource ownership hierarchy. No default network service.
 | 8J-8L | Implemented: versioned API, access policy, authentication and provisioning |
 | 8M-8O | Implemented: optional native HTTP/HTTPS server, connection and power coordination |
 | 8P-8R | Implemented: optional lightweight Web Panel and trusted local provisioning |
-| 8S-8U | Controlled remote tools, storage integration and reference tools |
+| 8S-8U | Implemented: scoped remote reference tools, storage status and panel controls |
 | 8V-8X | Edge cases, measured memory budgets and closure |
 
 Automation/scheduling remain Stage 9; OTA, firmware distribution and

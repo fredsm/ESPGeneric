@@ -5720,6 +5720,90 @@
       "board": "esp32-p4-function-ev-board-v1-5-2",
       "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
       "reference_run": 52184794002
+    },
+    "esp32s3/ota-stream": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota",
+        "ota-stream"
+      ],
+      "baseline": {
+        "bin": 210576,
+        "image": 210467,
+        "diram": 49799
+      },
+      "limit": {
+        "bin": 218768,
+        "image": 218659,
+        "diram": 50311
+      },
+      "reference_run": 52611848725,
+      "reference_commit": "0a1bee8ded15573bf0455336ed345af753b062bd"
+    },
+    "esp32s3/ota-local": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "ota",
+        "ota-local",
+        "ota-stream",
+        "storage",
+        "storage-flash",
+        "storage-sdspi"
+      ],
+      "baseline": {
+        "image": 168843,
+        "bin": 168960,
+        "diram": 48879
+      },
+      "limit": {
+        "image": 362011,
+        "bin": 362128,
+        "diram": 57023
+      }
+    },
+    "esp32p4/ota-stream": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota",
+        "ota-stream"
+      ],
+      "baseline": {
+        "bin": 231952,
+        "image": 231640,
+        "diram": 69034
+      },
+      "limit": {
+        "bin": 240144,
+        "image": 239832,
+        "diram": 69546
+      },
+      "reference_run": 52611848725,
+      "reference_commit": "0a1bee8ded15573bf0455336ed345af753b062bd"
+    },
+    "esp32p4/ota-local": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "ota",
+        "ota-local",
+        "ota-stream",
+        "storage",
+        "storage-flash",
+        "storage-sdmmc"
+      ],
+      "baseline": {
+        "image": 176598,
+        "bin": 176912,
+        "diram": 66568
+      },
+      "limit": {
+        "image": 363726,
+        "bin": 364080,
+        "diram": 75388
+      }
     }
   },
   "stage2_storage_reference": {

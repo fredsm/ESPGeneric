@@ -8,8 +8,8 @@ no-PSRAM builds. Existing providers and all default compositions are retained.
 | 10A–10C | OTA lifecycle, A/B layouts, read-only compatibility discovery | Complete; CI 52596285578 green |
 | 10D–10F | Native flash streaming, verification and cancellation | Implemented; native size gates failed in CI 52598382684 |
 | 10G–10I | Signed release metadata, identity and version policy | Complete; Fast CI 52605313555 green |
-| 10J–10L | HTTPS download and connectivity coordination | Implemented; Fast CI pending |
-| 10M–10O | Local storage and trusted local streaming | Planned |
+| 10J–10L | HTTPS download and connectivity coordination | Complete; Fast CI 52611848725 green |
+| 10M–10O | Local storage and trusted local streaming | Implemented; Fast CI pending |
 | 10P–10R | Trial acceptance/rollback, power and lifecycle coordination | Planned |
 | 10S–10U | Management, optional web panel and release packaging | Planned |
 | 10V–10X | Edge cases, budgets, regression and closure | Planned |
@@ -318,3 +318,87 @@ flash/verification failure and cleanup quarantine. Native verification
 requires real HTTP client linkage and excludes activation/rollback
 operations. Physical TLS handshake, heap/stack and transfer timing are
 not proven by the host stubs or native compilation.
+
+## 10M-10O: local files and trusted local source streaming
+
+Two independently selected optional extensions:
+- ota-stream depends only on ota. It provides a synchronous trusted
+  owner-task source adapter for arbitrary local pull streams, including
+  a local transport implemented by the integrator. No storage, network,
+  display, timer, queue or extra task dependency.
+- ota-local depends on ota-stream and storage. The caller explicitly
+  selects a mounted internal FAT, SD-SPI or SDMMC volume and two canonical
+  volume-relative paths (the 148-byte EGU1 manifest and native app binary).
+  Neither a concrete storage driver nor any network feature is implied.
+  Existing OTA-only and HTTPS compositions are unchanged.
+
+Both use the same signed release metadata, compiled public key, exact
+composition/layout compatibility and strictly newer version checks.
+No unsigned or local trust-key bypass, no automatic discovery, file
+mutation, mount, format, remount, boot activation, or reboot.
+Prepare the signed manifest and image with the existing offline signing
+tool from the matching build composition, and copy them onto the chosen
+volume. If a large image does not fit the internal FAT volume, use a
+removable volume; no partition change is introduced.
+
+### Explicit owner-task APIs
+
+eg_ota_stream_install accepts a signed manifest and trusted source with
+open(exact signed image length), read and close callbacks. The source
+opens only after authentication and token reservation. Every attempted
+open is followed by exactly one close, including partial-open failure.
+A source must certify complete release or return a cleanup error; it
+must not reenter lifecycle/OTA APIs. Short successful reads coalesce into
+aligned 1024-byte chunks. Zero progress before the expected end, excess
+bytes, overreported byte counts and I/O errors fail closed. Exactly one
+EOF probe follows the final signed byte. Close completes before native
+finish. Errors cancel only the owned OTA token, retaining primary and
+cleanup diagnostics. Existing source ownership can be represented by a
+caller-defined open/close pair but no resources are implicitly inherited.
+
+eg_ota_local_install uses Storage Manager file tokens, one read-only
+handle at a time. A caller reserves a dedicated OTA owner ID (M_OTA in
+the core application); preexisting handles for that ID are rejected.
+The adapter validates manifest path/type/size, checks actual opened
+length and rewinds, reads exact bytes with an EOF probe, then closes.
+Only after signed admission is the image statted/opened. The opened
+image length is checked again before the first flash write, and exact
+EOF, native image verification and signed payload digest are required.
+No file handle is held across the transition from manifest to payload.
+Other owner IDs are not closed, nor is the volume unmounted. A failed
+close uses existing Storage Manager quarantine; no uncertain native
+handle is retried. This may affect other users of a quarantined shared
+volume by design. Media removal is a provider I/O error, not a separate
+card detection task.
+
+One caller-provided 1 KiB scratch buffer and a 148-byte manifest on the
+local call stack. Local file coordination is <=16 bytes on 32-bit native
+targets; result <=24 bytes. No manager-owned firmware buffer or retained
+source contexts. General source callbacks and native filesystem IO are
+synchronous and may block; no hard IO timeout is claimed. No user-facing
+download command is exposed yet. Successful images remain STAGED;
+trial acceptance, rollback and power/lifecycle admission are 10P-10R.
+
+### Native and host validation
+
+Retain the six earlier OTA cases and ten Fast CI baseline cases; append
+four native cases: S3/P4 ota-stream without storage, S3 ota-local with
+internal FAT + SD-SPI, P4 ota-local with internal FAT + SDMMC. All previous
+233 case identities and limits are retained. For ota-stream, measure
+against signed OTA-only values in green CI 52611848725 (S3 binary 210576,
+image 210467, DIRAM 49799; P4 binary 231952, image 231640, DIRAM 69034) and
+allow 8 KiB linked binary/image and 512 bytes DIRAM growth. For dual-volume
+ota-local, provisionally use earlier dual-storage case ceilings plus
+64 KiB binary/image and 2 KiB DIRAM to account for the signed OTA writer
+and adapters. These are regression limits, not observed runtime heap/stack.
+
+Host tests exercise both targets, the real Storage Manager and all
+three logical provider kinds with fake media and OTA core callbacks.
+Coverage includes read-only mounts, path validation, manifest and
+image size changes, directories, fragmented reads, EOF, bad counts,
+partial open cleanup, competing owners, invalid OTA state, dispatch
+reentry, source cleanup and OTA verification failure/quarantine. Previous
+host cryptographic and native writer tests remain intact. Native CI
+checks feature linkage/absence, partition identity, and size budgets.
+Physical SD removal, actual flash installation and peak runtime
+heap/stack still require target hardware qualification.

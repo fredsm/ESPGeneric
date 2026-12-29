@@ -210,7 +210,7 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
             selected.update(key(r) for r in cases if r["case"]=="automation-dispatch-ui")
         # OTA layout, authenticated streaming and HTTPS isolation are independent
         # regression gates; retain all OTA cases when the transport is changed.
-        if affected & {"ota", "ota-https"}:
+        if affected & {"ota", "ota-https", "ota-stream", "ota-local"}:
             selected.update(key(r) for r in cases if r["group"]=="ota")
         require(selected <= {key(r) for r in cases}, "unknown changed CI case")
         # At most two representatives per affected module per applicable

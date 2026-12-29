@@ -5,6 +5,7 @@
 #include "esp_flash.h"
 #include "esp_app_desc.h"
 #include "esp_ota_ops.h"
+#include "esp_image_format.h"
 #include <assert.h>
 #include <string.h>
 static eg_board_info_t board={.id="generic",.variant="f4r0",.target=TARGET_NAME,.configured_flash_mb=4};
@@ -34,6 +35,166 @@ const esp_partition_t *esp_partition_find_first(esp_partition_type_t t,esp_parti
 }
 const esp_partition_t *esp_ota_get_running_partition(void){return running<0?NULL:&parts[running];}
 const esp_partition_t *esp_ota_get_boot_partition(void){return boot<0?NULL:&parts[boot];}
+/* Stub only staging operations: boot activation symbols intentionally do not
+ * exist in this host link. Track ownership, native consumption and faults. */
+static unsigned begins,writes,ends,aborts,metadata_calls;
+static uint32_t stream_bytes,parsed_bytes;
+static int bad_next;
+static bool live,partial_begin;
+static esp_err_t begin_error,write_error,end_error,abort_error,metadata_error;
+static uint8_t chunk[EG_OTA_CHUNK_MAX];
+const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *p)
+{assert(p==&parts[running]);return bad_next?&parts[running]:&parts[1-running];}
+esp_err_t esp_ota_begin(const esp_partition_t *p,size_t n,esp_ota_handle_t *h)
+{
+    assert(!live&&running==boot&&p==&parts[1-running]&&n==OTA_WITH_SEQUENTIAL_WRITES);
+    ++begins;stream_bytes=0;parsed_bytes=0;
+    if(begin_error&&!partial_begin)return begin_error;
+    live=true;*h=7;return begin_error;
+}
+esp_err_t esp_ota_write(esp_ota_handle_t h,const void *data,size_t n)
+{
+    assert(live&&h==7&&data&&n&&n<=EG_OTA_CHUNK_MAX&&n%16==0&&stream_bytes+n<=EG_OTA_SLOT_BYTES);
+    if(!stream_bytes)assert(*(const uint8_t *)data==ESP_IMAGE_HEADER_MAGIC);
+    ++writes;
+    if(write_error)return write_error;
+    stream_bytes+=(uint32_t)n;return ESP_OK;
+}
+esp_err_t esp_ota_end(esp_ota_handle_t h)
+{
+    assert(live&&h==7&&stream_bytes);++ends;live=false;return end_error;
+}
+esp_err_t esp_ota_abort(esp_ota_handle_t h)
+{
+    assert(live&&h==7);++aborts;
+    if(abort_error&&abort_error!=ESP_ERR_NOT_FOUND)return abort_error;
+    live=false;return abort_error;
+}
+esp_err_t esp_image_get_metadata(const esp_partition_pos_t *p,esp_image_metadata_t *m)
+{
+    assert(!live&&p->offset==parts[1-running].address&&p->size==stream_bytes);
+    ++metadata_calls;
+    if(metadata_error)return metadata_error;
+    m->image_len=parsed_bytes?parsed_bytes:stream_bytes;return ESP_OK;
+}
+static void header(void)
+{
+    esp_image_header_t h={.magic=ESP_IMAGE_HEADER_MAGIC,.segment_count=1,.hash_appended=1,
+#if CONFIG_IDF_TARGET_ESP32S3
+        .chip_id=ESP_CHIP_ID_ESP32S3
+#else
+        .chip_id=ESP_CHIP_ID_ESP32P4
+#endif
+    };
+    memset(chunk,0,sizeof(chunk));memcpy(chunk,&h,sizeof(h));
+}
+static uint32_t begin(eg_ota_t *ota,eg_ota_candidate_t *c)
+{
+    uint32_t token=0;assert(eg_ota_begin(ota,c,&token)==ESP_OK&&token);
+    assert(!live);return token;
+}
+static void check(eg_ota_t *ota,uint32_t token,unsigned state,uint32_t bytes,esp_err_t error)
+{
+    eg_ota_progress_t p;
+    assert(eg_ota_progress(ota,&p)&&p.token==token&&p.state==state&&p.written_bytes==bytes&&p.error==error);
+}
+static void streaming(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *c)
+{
+    running=boot=0;
+    assert(eg_ota_init(ota,caps)==ESP_OK);
+    eg_ota_progress_t p;
+    assert(eg_ota_progress(ota,&p)&&p.state==EG_OTA_IDLE&&!p.token);
+    assert(!eg_ota_progress(ota,NULL));
+    c->image_bytes=1;
+    uint32_t token=1;
+    assert(eg_ota_begin(ota,c,&token)==ESP_ERR_INVALID_SIZE&&!token&&!begins);
+    c->image_bytes=65;assert(eg_ota_begin(ota,c,&token)==ESP_ERR_INVALID_SIZE&&!token);
+    c->image_bytes=64;bad_next=1;
+    assert(eg_ota_begin(ota,c,&token)==ESP_ERR_INVALID_STATE&&!token);bad_next=0;
+    token=begin(ota,c);
+    uint32_t stale=token;
+    uint32_t another=1;
+    assert(eg_ota_begin(ota,c,&another)==ESP_ERR_INVALID_STATE&&!another&&!begins);
+    assert(eg_ota_write(ota,token,1,chunk,32)==ESP_ERR_INVALID_ARG);
+    assert(eg_ota_write(ota,token,0,NULL,32)==ESP_ERR_INVALID_ARG);
+    assert(eg_ota_write(ota,token,0,chunk,16)==ESP_ERR_INVALID_SIZE);
+    assert(eg_ota_write(ota,token,0,chunk,0)==ESP_ERR_INVALID_SIZE);
+    assert(eg_ota_write(ota,token,0,chunk,EG_OTA_CHUNK_MAX+1)==ESP_ERR_INVALID_SIZE);
+    assert(eg_ota_write(ota,token,0,chunk,80)==ESP_ERR_INVALID_SIZE);
+    assert(eg_ota_write(ota,token,0,chunk,33)==ESP_ERR_INVALID_SIZE);
+    check(ota,token,EG_OTA_WRITING,0,ESP_OK);assert(!begins);
+    assert(eg_ota_cancel(ota,token)==ESP_OK&&!aborts);
+    check(ota,token,EG_OTA_CANCELLED,0,ESP_OK);
+    token=begin(ota,c);
+    assert(token!=stale&&eg_ota_write(ota,stale,0,chunk,32)==ESP_ERR_INVALID_STATE);
+    assert(eg_ota_cancel(ota,stale)==ESP_ERR_INVALID_STATE);
+    header();chunk[0]=0;
+    assert(eg_ota_write(ota,token,0,chunk,32)==ESP_ERR_OTA_VALIDATE_FAILED&&!begins);
+    check(ota,token,EG_OTA_FAILED,0,ESP_ERR_OTA_VALIDATE_FAILED);
+    token=begin(ota,c);header();chunk[12]=0;chunk[13]=0;
+    assert(eg_ota_write(ota,token,0,chunk,32)==ESP_ERR_INVALID_VERSION&&!begins);
+    token=begin(ota,c);header();chunk[23]=0;
+    assert(eg_ota_write(ota,token,0,chunk,32)==ESP_ERR_OTA_VALIDATE_FAILED&&!begins);
+    token=begin(ota,c);header();begin_error=ESP_ERR_OTA_ROLLBACK_INVALID_STATE;
+    assert(eg_ota_write(ota,token,0,chunk,32)==begin_error&&!live&&!aborts);
+    check(ota,token,EG_OTA_FAILED,0,begin_error);
+    token=begin(ota,c);begin_error=ESP_FAIL;partial_begin=true;
+    assert(eg_ota_write(ota,token,0,chunk,32)==ESP_FAIL&&!live&&aborts==1);
+    begin_error=0;partial_begin=false;
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK&&live);
+    check(ota,token,EG_OTA_WRITING,32,ESP_OK);
+    assert(eg_ota_write(ota,token,0,chunk,32)==ESP_ERR_INVALID_ARG&&live);
+    assert(eg_ota_finish(ota,token)==ESP_ERR_INVALID_SIZE&&!live&&aborts==2&&!ends);
+    token=begin(ota,c);write_error=ESP_FAIL;
+    assert(eg_ota_write(ota,token,0,chunk,32)==ESP_FAIL&&!live&&aborts==3);
+    check(ota,token,EG_OTA_FAILED,0,ESP_FAIL);write_error=0;
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK);
+    boot=1;assert(eg_ota_write(ota,token,32,chunk,32)==ESP_ERR_INVALID_STATE&&!live&&aborts==4);boot=0;
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,64)==ESP_OK);
+    end_error=ESP_ERR_OTA_VALIDATE_FAILED;
+    assert(eg_ota_finish(ota,token)==end_error&&!live&&aborts==4&&ends==1&&!metadata_calls);
+    end_error=0;
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,64)==ESP_OK);
+    parsed_bytes=80;assert(eg_ota_finish(ota,token)==ESP_ERR_INVALID_SIZE&&!live&&ends==2);
+    check(ota,token,EG_OTA_FAILED,64,ESP_ERR_INVALID_SIZE);
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,64)==ESP_OK);
+    parsed_bytes=48;assert(eg_ota_finish(ota,token)==ESP_ERR_INVALID_SIZE&&!live);
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,64)==ESP_OK);
+    metadata_error=ESP_FAIL;assert(eg_ota_finish(ota,token)==ESP_FAIL&&!live);metadata_error=0;
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,64)==ESP_OK);
+    assert(eg_ota_finish(ota,token)==ESP_OK&&!live);
+    check(ota,token,EG_OTA_STAGED,64,ESP_OK);
+    assert(eg_ota_finish(ota,token)==ESP_ERR_INVALID_STATE);
+    assert(eg_ota_cancel(ota,token)==ESP_OK&&aborts==4);
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK);
+    assert(eg_capabilities_set_ready(caps,EG_CAP_OTA,false));
+    assert(eg_ota_write(ota,token,32,chunk,32)==ESP_ERR_INVALID_STATE&&!live&&aborts==5);
+    assert(eg_ota_shutdown(ota)==ESP_OK);running=boot=1;
+    assert(eg_ota_init(ota,caps)==ESP_OK);
+    c->image_bytes=EG_OTA_SLOT_BYTES;stale=token;token=begin(ota,c);
+    assert(token>stale&&eg_ota_finish(ota,stale)==ESP_ERR_INVALID_STATE);
+    for(uint32_t off=0;off<c->image_bytes;off+=sizeof(chunk))
+        assert(eg_ota_write(ota,token,off,chunk,sizeof(chunk))==ESP_OK);
+    assert(eg_ota_write(ota,token,c->image_bytes,chunk,16)==ESP_ERR_INVALID_SIZE);
+    assert(eg_ota_finish(ota,token)==ESP_OK&&!live);
+    check(ota,token,EG_OTA_STAGED,c->image_bytes,ESP_OK);
+    c->image_bytes=64;token=begin(ota,c);
+    assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK);
+    abort_error=ESP_ERR_NOT_FOUND;assert(eg_ota_cancel(ota,token)==ESP_OK&&!live);abort_error=0;
+    token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK);
+    assert(eg_ota_shutdown(ota)==ESP_OK&&!live);
+    assert(eg_ota_init(ota,caps)==ESP_OK);
+    ota->sequence=UINT32_MAX;assert(eg_ota_begin(ota,c,&token)==ESP_ERR_INVALID_STATE&&!token);
+    ota->sequence=1000;token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK);
+    write_error=ESP_FAIL;abort_error=ESP_ERR_TIMEOUT;
+    assert(eg_ota_write(ota,token,32,chunk,32)==ESP_FAIL&&live&&!(caps->ready&EG_CAP_OTA));
+    check(ota,token,EG_OTA_QUARANTINED,32,ESP_FAIL);
+    assert(eg_ota_progress(ota,&p)&&p.cleanup_error==ESP_ERR_TIMEOUT&&ota->native_handle);
+    unsigned old_aborts=aborts;
+    assert(eg_ota_shutdown(ota)==ESP_ERR_TIMEOUT&&aborts==old_aborts&&live);
+    assert(eg_ota_cancel(ota,token)==ESP_ERR_INVALID_STATE);
+    assert(eg_ota_begin(ota,c,&another)==ESP_ERR_INVALID_STATE&&!another);
+}
 int main(void)
 {
 #ifdef EG_BUILD_HAS_STORAGE_FLASH
@@ -78,5 +239,6 @@ int main(void)
  assert(eg_capabilities_set_ready(&caps,EG_CAP_OTA,false));
  assert(eg_ota_compatible(&ota,&c)==ESP_ERR_INVALID_STATE);
  assert(eg_ota_shutdown(&ota)==ESP_OK);
+ streaming(&ota,&caps,&c);
  return 0;
 }

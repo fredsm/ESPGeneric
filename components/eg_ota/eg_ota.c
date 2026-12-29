@@ -3,11 +3,15 @@
 #include "eg_features_generated.h"
 #include "esp_app_desc.h"
 #include "esp_flash.h"
+#include "esp_image_format.h"
+#include "sdkconfig.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include <string.h>
 
-_Static_assert(sizeof(eg_ota_t)<=32,"OTA foundation resident budget");
+_Static_assert(sizeof(eg_ota_t)<=64,"OTA streaming resident budget");
+_Static_assert(sizeof(esp_ota_handle_t)==sizeof(uint32_t),"native OTA handle width");
+_Static_assert(EG_OTA_CHUNK_MAX%EG_OTA_WRITE_ALIGNMENT==0,"OTA chunk alignment");
 _Static_assert(sizeof(EG_OTA_COMPATIBILITY_ID)==EG_OTA_COMPATIBILITY_BYTES,"invalid compatibility digest");
 
 static const esp_partition_t *part(esp_partition_type_t type,esp_partition_subtype_t subtype,
@@ -54,14 +58,37 @@ esp_err_t eg_ota_init(eg_ota_t *ota,eg_capabilities_t *caps)
     int running=slot(esp_ota_get_running_partition(),a,b),boot=slot(esp_ota_get_boot_partition(),a,b);
     if(running<0||boot<0)return ESP_ERR_INVALID_STATE;
     if(!eg_capabilities_set_ready(caps,EG_CAP_OTA,true))return ESP_ERR_INVALID_STATE;
-    *ota=(eg_ota_t){.caps=caps,.status={flash,EG_OTA_SLOT_BYTES,(uint8_t)running,(uint8_t)boot,(uint8_t)(1-running)}};
+    *ota=(eg_ota_t){.caps=caps,.sequence=ota->sequence,.status={flash,EG_OTA_SLOT_BYTES,(uint8_t)running,(uint8_t)boot,(uint8_t)(1-running)}};
     return ESP_OK;
+}
+/* Pinned SDK abort returns NOT_FOUND if no operation owns the handle. Any
+ * unexpected cleanup failure retains the handle and quarantines this owner. */
+static esp_err_t close_session(eg_ota_t *ota,eg_ota_state_t state,esp_err_t error)
+{
+    ota->progress.error=error;
+    ota->progress.state=(uint8_t)state;
+    if(ota->native_handle){
+        esp_err_t cleanup=esp_ota_abort(ota->native_handle);
+        if(cleanup!=ESP_OK&&cleanup!=ESP_ERR_NOT_FOUND){
+            ota->progress.cleanup_error=cleanup;
+            ota->progress.state=EG_OTA_QUARANTINED;
+            (void)eg_capabilities_set_ready(ota->caps,EG_CAP_OTA,false);
+            return error?error:cleanup;
+        }
+        ota->native_handle=0;
+    }
+    return error;
 }
 esp_err_t eg_ota_shutdown(eg_ota_t *ota)
 {
     if(!ota||!ota->caps)return ESP_ERR_INVALID_STATE;
+    if(ota->progress.state==EG_OTA_QUARANTINED)return ota->progress.cleanup_error;
+    if(ota->progress.state==EG_OTA_WRITING){
+        esp_err_t err=close_session(ota,EG_OTA_CANCELLED,ESP_OK);
+        if(err)return err;
+    }
     (void)eg_capabilities_set_ready(ota->caps,EG_CAP_OTA,false);
-    *ota=(eg_ota_t){0};return ESP_OK;
+    *ota=(eg_ota_t){.sequence=ota->sequence};return ESP_OK;
 }
 bool eg_ota_status(const eg_ota_t *ota,eg_ota_status_t *out)
 {
@@ -79,4 +106,116 @@ esp_err_t eg_ota_compatible(const eg_ota_t *ota,const eg_ota_candidate_t *candid
        memcmp(candidate->compatibility,EG_OTA_COMPATIBILITY_ID,EG_OTA_COMPATIBILITY_BYTES))
         return ESP_ERR_INVALID_VERSION;
     return candidate->image_bytes&&candidate->image_bytes<=status.slot_bytes?ESP_OK:ESP_ERR_INVALID_SIZE;
+}
+
+/* Re-check the actual boot/running partitions before each native operation.
+ * Only the validated A/B v1 inactive slot can be selected; no SDK pointer
+ * escapes this module. No implicit resume or boot selection. */
+static const esp_partition_t *inactive(const eg_ota_t *ota)
+{
+    const esp_partition_t *a=part(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_0,"ota_0",0x10000,EG_OTA_SLOT_BYTES);
+    const esp_partition_t *b=part(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,"ota_1",0x220000,EG_OTA_SLOT_BYTES);
+    if(!a||!b)return NULL;
+    const esp_partition_t *running=esp_ota_get_running_partition();
+    if(slot(running,a,b)!=ota->status.running_slot||
+       slot(esp_ota_get_boot_partition(),a,b)!=ota->status.running_slot)return NULL;
+    const esp_partition_t *next=esp_ota_get_next_update_partition(running);
+    if(slot(next,a,b)!=ota->status.inactive_slot)return NULL;
+    return ota->status.inactive_slot?b:a;
+}
+static bool owns(const eg_ota_t *ota,uint32_t token)
+{return ota&&ota->caps&&token&&ota->progress.token==token&&ota->progress.state==EG_OTA_WRITING;}
+static bool ready(const eg_ota_t *ota)
+{return (ota->caps->ready&EG_CAP_OTA)!=0;}
+bool eg_ota_progress(const eg_ota_t *ota,eg_ota_progress_t *out)
+{
+    if(!out)return false;
+    *out=(eg_ota_progress_t){0};
+    if(!ota||!ota->caps)return false;
+    *out=ota->progress;return true;
+}
+esp_err_t eg_ota_begin(eg_ota_t *ota,const eg_ota_candidate_t *candidate,uint32_t *token)
+{
+    if(!token)return ESP_ERR_INVALID_ARG;
+    *token=0;
+    esp_err_t err=eg_ota_compatible(ota,candidate);
+    if(err)return err;
+    if(ota->progress.state==EG_OTA_WRITING||ota->progress.state==EG_OTA_QUARANTINED||
+       ota->native_handle||ota->sequence==UINT32_MAX||!inactive(ota))return ESP_ERR_INVALID_STATE;
+    /* Native app images include padding/checksum and optionally a digest.
+     * Our distributed ESPGeneric images require the native appended hash. */
+    if(candidate->image_bytes<sizeof(esp_image_header_t)+ESP_IMAGE_HASH_LEN||
+       candidate->image_bytes%EG_OTA_WRITE_ALIGNMENT)return ESP_ERR_INVALID_SIZE;
+    ota->progress=(eg_ota_progress_t){.token=++ota->sequence,.image_bytes=candidate->image_bytes,.state=EG_OTA_WRITING};
+    *token=ota->progress.token;return ESP_OK;
+}
+static esp_err_t check_header(const void *data,size_t length)
+{
+    if(length<sizeof(esp_image_header_t))return ESP_ERR_INVALID_SIZE;
+    esp_image_header_t h;
+    memcpy(&h,data,sizeof(h));
+#if CONFIG_IDF_TARGET_ESP32S3
+    const esp_chip_id_t chip=ESP_CHIP_ID_ESP32S3;
+#elif CONFIG_IDF_TARGET_ESP32P4
+    const esp_chip_id_t chip=ESP_CHIP_ID_ESP32P4;
+#else
+#error Unsupported OTA target
+#endif
+    if(h.magic!=ESP_IMAGE_HEADER_MAGIC||!h.segment_count||h.segment_count>ESP_IMAGE_MAX_SEGMENTS||
+       h.hash_appended!=1)return ESP_ERR_OTA_VALIDATE_FAILED;
+    return h.chip_id==chip?ESP_OK:ESP_ERR_INVALID_VERSION;
+}
+esp_err_t eg_ota_write(eg_ota_t *ota,uint32_t token,uint32_t offset,const void *data,size_t length)
+{
+    if(!owns(ota,token))return ESP_ERR_INVALID_STATE;
+    if(!ready(ota))return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    if(!data||offset!=ota->progress.written_bytes)return ESP_ERR_INVALID_ARG;
+    if(!length||length>EG_OTA_CHUNK_MAX||length>ota->progress.image_bytes-offset||
+       length%EG_OTA_WRITE_ALIGNMENT||(!offset&&length<sizeof(esp_image_header_t)))return ESP_ERR_INVALID_SIZE;
+    const esp_partition_t *p=inactive(ota);
+    if(!p)return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    if(!offset){
+        esp_err_t err=check_header(data,length);
+        if(err)return close_session(ota,EG_OTA_FAILED,err);
+        esp_ota_handle_t handle=0;
+        err=esp_ota_begin(p,OTA_WITH_SEQUENTIAL_WRITES,&handle);
+        ota->native_handle=handle;
+        if(err)return close_session(ota,EG_OTA_FAILED,err);
+        if(!handle)return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    }
+    esp_err_t err=esp_ota_write(ota->native_handle,data,length);
+    if(err)return close_session(ota,EG_OTA_FAILED,err);
+    ota->progress.written_bytes+=(uint32_t)length;
+    return ESP_OK;
+}
+esp_err_t eg_ota_finish(eg_ota_t *ota,uint32_t token)
+{
+    if(!owns(ota,token))return ESP_ERR_INVALID_STATE;
+    if(!ready(ota))return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    if(ota->progress.written_bytes!=ota->progress.image_bytes||!ota->native_handle)
+        return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_SIZE);
+    const esp_partition_t *p=inactive(ota);
+    if(!p)return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    /* esp_ota_end consumes the handle even on verification failure. */
+    esp_err_t err=esp_ota_end(ota->native_handle);
+    ota->native_handle=0;
+    if(err)return close_session(ota,EG_OTA_FAILED,err);
+    /* The SDK validates against the full partition. Check the parsed image
+     * length against the streamed bytes too, so a truncated transfer cannot
+     * borrow stale trailing image bytes, and appended data is rejected.
+     * Native secure-boot signature length policies are deferred to 10G-10I. */
+    esp_partition_pos_t pos={.offset=p->address,.size=ota->progress.image_bytes};
+    esp_image_metadata_t metadata;
+    err=esp_image_get_metadata(&pos,&metadata);
+    if(err)return close_session(ota,EG_OTA_FAILED,err);
+    if(metadata.image_len!=ota->progress.image_bytes)
+        return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_SIZE);
+    ota->progress.state=EG_OTA_STAGED;
+    return ESP_OK;
+}
+esp_err_t eg_ota_cancel(eg_ota_t *ota,uint32_t token)
+{
+    if(!ota||!ota->caps||!token||ota->progress.token!=token||
+       (ota->progress.state!=EG_OTA_WRITING&&ota->progress.state!=EG_OTA_STAGED))return ESP_ERR_INVALID_STATE;
+    return close_session(ota,EG_OTA_CANCELLED,ESP_OK);
 }

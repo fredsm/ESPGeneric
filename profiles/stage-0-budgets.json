@@ -7285,5 +7285,31 @@
       "esp32p4/minimal": 52584226735,
       "esp32p4/storage-flash": 52140821051
     }
+  },
+  "stage10_stream_reference": {
+    "run": 52596285578,
+    "commit": "940eb286495946575bf63a9eee8bb2f568a6746a",
+    "measurements": {
+      "esp32p4/ota-storage-flash": {
+        "bin": 250832,
+        "diram": 69932,
+        "image": 250482
+      },
+      "esp32s3/ota-storage-flash": {
+        "bin": 233840,
+        "diram": 51463,
+        "image": 233731
+      },
+      "esp32s3/ota": {
+        "bin": 171312,
+        "diram": 49003,
+        "image": 171199
+      },
+      "esp32p4/ota": {
+        "bin": 179504,
+        "diram": 66692,
+        "image": 179194
+      }
+    }
   }
 }

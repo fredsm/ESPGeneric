@@ -132,3 +132,5 @@ Stage 9S-9U adds optional `automation-management` and `automation-reference`: bo
 Stage 9V-9X closes automation edge cases, corrects cooperative serial linkage verification, and adds 22 measured S3/P4 memory regression fences without loosening existing limits. All 227 native build cases remain available; the closing Fast CI run verifies affected cases. Hardware qualification remains separate. See [Stage 9 closure](docs/stage-9.md).
 
 Stage 10A-10C adds optional read-only OTA discovery and compatible dual-slot provisioning for S3/P4 with unchanged default flash layouts, no mandatory storage or network, and no firmware writing yet. See [Stage 10](docs/stage-10.md).
+
+Stage 10D-10F adds trusted owner-task native OTA streaming, 4 KiB maximum borrowed chunks, exact-token progress and cancellation, native image/length verification, and fail-closed cleanup. Verified images remain staged; no activation or remote transfer interface yet.

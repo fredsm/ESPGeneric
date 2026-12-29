@@ -249,7 +249,7 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
 
 # Explicit sleep is opt-in by composition; unknown future modules fail closed.
 POWER_SLEEP_MODULES = frozenset({
-    "power", "tool-runtime", "peripheral-manager", "management", "management-config", "management-api", "management-auth", "management-http", "management-https", "system-info", "system-diagnostics", "system-time", "battery", "battery-adc", "connectivity", "network", "storage", "wifi-native", "wifi-hotspot",
+    "power", "tool-runtime", "peripheral-manager", "management", "management-config", "management-api", "management-auth", "management-http", "management-https", "web-panel", "system-info", "system-diagnostics", "system-time", "battery", "battery-adc", "connectivity", "network", "storage", "wifi-native", "wifi-hotspot",
     "wifi-hosted", "ble-native", "ethernet-native", "ethernet-spi",
     "storage-flash", "storage-sdspi", "storage-sdmmc", "gpio", "i2c", "spi", "uart",
 })

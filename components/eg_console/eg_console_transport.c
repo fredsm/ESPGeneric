@@ -16,6 +16,10 @@
 #include <stdio.h>
 #endif
 
+#ifdef EG_CONSOLE_PANEL
+static void clear_line(eg_console_parser_t *p)
+{volatile char *v=p->line;for(unsigned i=0;i<sizeof(p->line);++i)v[i]=0;}
+#endif
 static int32_t run(eg_console_handler_t handler, void *context
 #ifdef EG_CONSOLE_COOPERATIVE
                    , const eg_console_hooks_t *hooks
@@ -61,11 +65,22 @@ static int32_t run(eg_console_handler_t handler, void *context
         const eg_console_command_t command = eg_console_feed(&parser, byte);
 #ifdef EG_CONSOLE_COOPERATIVE
         if (hooks && command==EG_CONSOLE_INVALID && parser.line[0] &&
-            hooks->line(parser.line,hooks->context)) continue;
+            hooks->line(parser.line,hooks->context)) {
+#ifdef EG_CONSOLE_PANEL
+            clear_line(&parser);
+#endif
+            continue;
+        }
 #endif
         if (command != EG_CONSOLE_NONE) handler(command, context);
+#ifdef EG_CONSOLE_PANEL
+        if(command!=EG_CONSOLE_NONE)clear_line(&parser);
+#endif
         if (command == EG_CONSOLE_EXIT) break;
     }
+#ifdef EG_CONSOLE_PANEL
+    clear_line(&parser);
+#endif
 #ifdef EG_CONSOLE_COOPERATIVE
     if (hooks) {
         esp_err_t closed=hooks->close(hooks->context);

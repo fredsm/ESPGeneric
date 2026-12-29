@@ -9,6 +9,9 @@ typedef struct {
     const uint8_t *certificate,*key;
     size_t certificate_len,key_len;
 } eg_https_identity_t;
+/* Trusted optional single additional HTTPS route; registration occurs in
+ * transactional native start and must not retain a caller's stack pointer. */
+typedef esp_err_t (*eg_https_route_t)(eg_server_t *);
 typedef struct {
     eg_server_t *server;
     eg_management_t *management;
@@ -18,6 +21,7 @@ typedef struct {
     portMUX_TYPE lock;
     SemaphoreHandle_t done;
     TickType_t offered_at;
+    eg_https_route_t route;
 } eg_https_t;
 /* Explicit trusted owner call. Certificate and private key are supplied by
  * caller, immutable and valid until confirmed stop; no generated/default
@@ -25,6 +29,8 @@ typedef struct {
  * Zero-init context; pump owner frequently while listener is active. */
 esp_err_t eg_server_https_start(eg_server_t *,eg_https_t *,unsigned kind,uint16_t port,
     eg_management_t *,eg_management_auth_t *,const eg_https_identity_t *);
+esp_err_t eg_server_https_start_route(eg_server_t *,eg_https_t *,unsigned kind,uint16_t port,
+    eg_management_t *,eg_management_auth_t *,const eg_https_identity_t *,eg_https_route_t);
 #ifdef __cplusplus
 }
 #endif

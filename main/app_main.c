@@ -171,6 +171,9 @@
 #ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
 #include "eg_server.h"
 #endif
+#if defined(EG_BUILD_HAS_WEB_PANEL) && defined(EG_BUILD_HAS_SERIAL_CONSOLE)
+#include "eg_panel_console.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_CONNECTIVITY
 #include "eg_connectivity.h"
@@ -1273,6 +1276,11 @@ static void console_command(eg_console_command_t command, void *context)
 #ifdef EG_BUILD_HAS_MANAGEMENT_LOCAL
         puts("manage list | manage capabilities | manage config | manage health | manage diagnostics | manage time");
 #endif
+#ifdef EG_BUILD_HAS_WEB_PANEL
+        puts("panel status | panel begin <cert bytes> <key bytes> | panel cert <hex> | panel key <hex>\n"
+             "panel token1 <32 hex> | panel token2 <32 hex> | panel provision | panel revoke\n"
+             "panel start sta|ap|eth | panel stop | panel clear");
+#endif
 #ifdef EG_BUILD_HAS_STORAGE
         puts("storage (read-only status)");
 #endif
@@ -1603,6 +1611,47 @@ static bool tools_and_addons_line(char *line,void *context)
 }
 #endif
 
+#if defined(EG_BUILD_HAS_WEB_PANEL) && defined(EG_BUILD_HAS_SERIAL_CONSOLE)
+typedef struct {
+    eg_panel_console_t panel;
+#ifdef EG_BUILD_HAS_TOOL_CONSOLE
+    eg_tool_console_t tool;
+#endif
+} eg_panel_session_t;
+static bool panel_session_line(char *line,void *ctx)
+{
+    eg_panel_session_t *s=ctx;
+    if(eg_panel_console_line(line,&s->panel))return true;
+#ifdef EG_BUILD_HAS_TOOL_CONSOLE
+#ifdef EG_BUILD_HAS_ADDON_MANAGER
+    return tools_and_addons_line(line,&s->tool);
+#else
+    return eg_tool_console_line(line,&s->tool);
+#endif
+#else
+    return false;
+#endif
+}
+static uint32_t panel_session_wait(void *ctx)
+{
+    eg_panel_session_t *s=ctx;uint32_t ms=eg_panel_console_wait(&s->panel);
+#ifdef EG_BUILD_HAS_TOOL_CONSOLE
+    uint32_t tool_ms=eg_tool_console_wait(&s->tool);
+    if(tool_ms<ms)ms=tool_ms;
+#endif
+    return ms;
+}
+static int32_t panel_session_close(void *ctx)
+{
+    eg_panel_session_t *s=ctx;esp_err_t e=eg_panel_console_close(&s->panel);
+#ifdef EG_BUILD_HAS_TOOL_CONSOLE
+    esp_err_t tool_error=eg_tool_console_close(&s->tool);
+    if(!e)e=tool_error;
+#endif
+    return e;
+}
+#endif
+
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
@@ -1628,7 +1677,17 @@ void app_main(void)
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
     /* Explicit build opt-in; usable even after a safe boot. No new task. */
     eg_config_t pending = config.value;
+#ifdef EG_BUILD_HAS_WEB_PANEL
+    eg_panel_session_t session={.panel={.server=&management_server,.management=&management,
+        .auth=&management_auth,.config=&config}
 #ifdef EG_BUILD_HAS_TOOL_CONSOLE
+        ,.tool={.tools=&tools,.events=&events,.now=eg_system_uptime_us}
+#endif
+    };
+    const eg_console_hooks_t hooks={.line=panel_session_line,.wait_ms=panel_session_wait,
+        .close=panel_session_close,.context=&session};
+    const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
+#elif defined(EG_BUILD_HAS_TOOL_CONSOLE)
     eg_tool_console_t session={.tools=&tools,.events=&events,.now=eg_system_uptime_us};
     const eg_console_hooks_t hooks={
 #ifdef EG_BUILD_HAS_ADDON_MANAGER

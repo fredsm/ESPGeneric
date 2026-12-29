@@ -32,6 +32,58 @@ jobs:
         include:
           - target: esp32s3
             variant: f4r0
+            case: web-panel
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,system-diagnostics,system-info,system-time,web-panel
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,system-diagnostics,system-info,system-time,web-panel
+          - target: esp32s3
+            board: peripheral-services-esp32s3
+            variant: f4r0
+            case: web-panel-coexist
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime,web-panel
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime,web-panel
+          - target: esp32s3
+            board: peripheral-services-esp32s3
+            variant: f4r0
+            case: web-panel-console
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime,web-panel
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime,web-panel
+          - target: esp32p4
+            variant: f4r0
+            case: web-panel
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,system-diagnostics,system-info,system-time,web-panel
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,system-diagnostics,system-info,system-time,web-panel
+          - target: esp32p4
+            board: peripheral-services-esp32p4
+            variant: f4r0
+            case: web-panel-coexist
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime,web-panel
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime,web-panel
+          - target: esp32p4
+            board: peripheral-services-esp32p4
+            variant: f4r0
+            case: web-panel-console
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime,web-panel
+            expect: connectivity,management,management-api,management-auth,management-config,management-http,management-https,network,peripheral-manager,power,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime,web-panel
+          - target: esp32s3
+            variant: f4r0
             case: management-http
             mode: generic-configurable
             preset: minimal

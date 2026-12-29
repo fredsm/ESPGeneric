@@ -90,6 +90,7 @@ static esp_err_t start(eg_server_t *s,void *ctx,uint16_t port)
     eg_https_exchange_open(&h->exchange);
     httpd_ssl_config_t c=HTTPD_SSL_CONFIG_DEFAULT();
     c.httpd=eg_http_config(port);c.httpd.stack_size=10240;
+    if(h->route){c.httpd.max_uri_handlers=3;c.httpd.max_req_hdr_len=1024;}
     c.port_secure=port;c.transport_mode=HTTPD_SSL_TRANSPORT_SECURE;
     c.servercert=h->identity.certificate;c.servercert_len=h->identity.certificate_len;
     c.prvtkey_pem=h->identity.key;c.prvtkey_len=h->identity.key_len;
@@ -100,6 +101,7 @@ static esp_err_t start(eg_server_t *s,void *ctx,uint16_t port)
         const httpd_uri_t uri={.uri="/api/v1",.method=HTTP_POST,.handler=api,.user_ctx=h};
         e=httpd_register_uri_handler(s->handle,&uri);
     }
+    if(!e&&h->route)e=h->route(s);
     return e;
 }
 static esp_err_t stop(eg_server_t *s,void *ctx)
@@ -139,13 +141,16 @@ static void pump(eg_server_t *s,void *ctx)
 static const eg_server_backend_t backend={.start=start,.stop=stop,.pump=pump};
 esp_err_t eg_server_https_start(eg_server_t *s,eg_https_t *h,unsigned kind,uint16_t port,
     eg_management_t *m,eg_management_auth_t *a,const eg_https_identity_t *id)
+{return eg_server_https_start_route(s,h,kind,port,m,a,id,NULL);}
+esp_err_t eg_server_https_start_route(eg_server_t *s,eg_https_t *h,unsigned kind,uint16_t port,
+    eg_management_t *m,eg_management_auth_t *a,const eg_https_identity_t *id,eg_https_route_t route)
 {
     if(!s||!h||!m||!a||!id||!id->certificate||!id->key||!id->certificate_len||!id->key_len||
        id->certificate_len>EG_HTTPS_IDENTITY_LIMIT||id->key_len>EG_HTTPS_IDENTITY_LIMIT)return ESP_ERR_INVALID_ARG;
     if(h->server||!eg_server_sleep_quiescent(s)||!m->initialized||!m->policy.enabled||
        !a->initialized||a->store.status!=EG_CONFIG_LOADED||!a->store.value.read_groups||
        !eg_auth_record_valid(&a->store.value))return ESP_ERR_INVALID_STATE;
-    h->server=s;h->management=m;h->auth=a;h->identity=*id;
+    h->server=s;h->management=m;h->auth=a;h->identity=*id;h->route=route;
     esp_err_t e=eg_server_start(s,kind,port,&backend,h);
     if(e&&!s->quarantined)mbedtls_platform_zeroize(h,sizeof(*h));
     return e;

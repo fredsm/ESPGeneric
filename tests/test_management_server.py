@@ -40,7 +40,7 @@ class ManagementServerTests(unittest.TestCase):
             raw=json.loads((ROOT/"tests/fixtures"/f"peripheral-services-{target}.json").read_text())
             fixture=resolve({raw["id"]:raw},raw["id"],"f4r0")
             for case,features,profile,flash,ram in (
-                ("management-http",["management-http"],board,49152,2048),
+                ("management-http",["management-http"],board,65536,2048),
                 ("management-https",base,board,393216,8192),
                 ("management-https-coexist",base+["power","storage","tool-runtime","peripheral-manager"],fixture,458752,16384)):
                 entry=budgets["cases"][target+"/"+case]

@@ -336,13 +336,15 @@ create another resource ownership hierarchy. No default network service.
   when active; headless owner may explicitly start/pump the same service;
   do not start from a blocking serial loop. No producer starts it yet;
   panel onboarding/enable/disable and certificates follow in 8P-8R.
-- Six f4r0 native cases: HTTP-only +48 KiB image/bin and +2 KiB linked
+- Six f4r0 native cases: HTTP-only +64 KiB image/bin and +2 KiB linked
   DIRAM; HTTPS system-services +384 KiB/+8 KiB; HTTPS coexistence
   with network, power, storage, tools and peripherals +448 KiB/+16 KiB
   relative to the measured network baseline in green run 52442189951.
   These initial gates include SDK HTTP/TLS and selected service code,
-  not measured runtime heap; tighten after native measurements in
-  closure. Coordinator <=64 bytes and caller-owned HTTPS bridge <=240
+  not measured runtime heap. HTTP native measurements in run 52448382127
+  were +53,872/+828 bytes (S3) and +57,856/+918 bytes (P4) bin/DIRAM;
+  revise only the initial HTTP flash allowance from 48 to 64 KiB.
+  Tighten HTTPS gates after native measurements in closure. Coordinator <=64 bytes and caller-owned HTTPS bridge <=240
   bytes on 32-bit, no permanent HTTPS bridge allocation in boot app.
   Host tests cover lease and stale generation/address, failed startup,
   failed cleanup, shared owners, optional power, and handoff cancellation

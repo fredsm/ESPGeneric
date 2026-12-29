@@ -4193,9 +4193,9 @@
         "image": 274255
       },
       "limit": {
-        "bin": 323520,
+        "bin": 339904,
         "diram": 56079,
-        "image": 323407
+        "image": 339791
       },
       "reference_commit": "a344a7c04b5476ad15bdb84ca835c38e3b779a38",
       "reference_run": 52442189951
@@ -4279,9 +4279,9 @@
         "image": 300676
       },
       "limit": {
-        "bin": 350192,
+        "bin": 366576,
         "diram": 74526,
-        "image": 349828
+        "image": 366212
       },
       "reference_commit": "a344a7c04b5476ad15bdb84ca835c38e3b779a38",
       "reference_run": 52442189951

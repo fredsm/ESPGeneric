@@ -144,6 +144,10 @@ def main():
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
         verify_server_isolation(built, symbols, expected)
+        panel_console = {"web-panel", "serial-console"} <= expected
+        panel_symbols = {"eg_panel_console_line", "eg_panel_console_wait", "eg_panel_console_close"}
+        require((panel_symbols <= symbols) if panel_console else not (panel_symbols & symbols),
+                "unexpected physical panel console linkage")
         require(("ledc_channel_config" in symbols) == bool(expected & {"backlight-pwm", "pwm-native"}),
                 "unexpected native LEDC linkage")
         if expected & {"backlight-pwm", "pwm-native"}:
@@ -261,7 +265,8 @@ def main():
                 "unexpected linked VFS, global SDMMC deinit, or SDK SD diskio provider")
         for ident, module in modules.items():
             for symbol in module["link_symbols"]:
-                enabled = ident in expected or (hosted and ident == "wifi-native" and symbol != "eg_wifi_provider")
+                enabled = (ident in expected or (hosted and ident == "wifi-native" and symbol != "eg_wifi_provider")
+                           or (panel_console and symbol == "eg_console_run_cooperative"))
                 require((symbol in symbols) == enabled,
                         f"unexpected ELF symbol state: {symbol}")
         print(f"Verified {args.mode}: {', '.join(sorted(expected)) or 'no optional components'}")

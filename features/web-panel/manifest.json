@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "web-panel",
+  "kind": "feature",
+  "component": "eg_web_panel",
+  "targets": ["esp32s3", "esp32p4"],
+  "modes": ["board-specific", "generic-configurable"],
+  "requires": ["management-https"],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": ["eg_web_panel_start"]
+}

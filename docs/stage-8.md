@@ -351,6 +351,73 @@ create another resource ownership hierarchy. No default network service.
   before/after claim. Physical HTTP/TLS/connectivity and runtime heap
   high-water measurements remain separate qualification.
 
+## 8P-8R - Optional lightweight Web Panel
+
+- 8P independently selects `web-panel`, requiring the existing HTTPS
+  transport only. A single embedded HTML/CSS/JS asset (under 8 KiB) is
+  served at GET / on explicit panel start, never on plaintext HTTP or
+  ordinary HTTPS-only start. The static public shell contains no device
+  data or credential. Exact local destination check, no request body,
+  no-store, nosniff, CSP with pinned script hash, no external assets,
+  frame ancestors, navigation forms, CORS, cookies or session state.
+  Native listener remains one client, one response per connection.
+  Panel-only configuration reserves three URI handlers and 1024 header
+  bytes for browser headers; normal HTTP/HTTPS limits are unchanged.
+  Failed route registration rolls back the entire native start.
+- 8Q browser uses existing POST /api/v1 exact binary frames for explicit
+  read-only views: target/board, capabilities, health, diagnostics, time
+  and saved settings. Missing/denied services are reported rather than
+  selected implicitly. Credential entered manually, sent only in the
+  HTTPS Authorization header; no stored token, URL token, cookies or
+  automatic retry/polling. Lock and pagehide clear the password field,
+  displayed data and cancel the outstanding browser request. Single
+  in-flight fetch and six-second client deadline, bounded record
+  validation and text-only result rendering. Browser must trust the
+  supplied TLS certificate and match the device name/address. This is a
+  read-only UI, not an alternative remote authorization policy; direct API
+  calls still use the existing scoped owner/auth rules.
+- 8R trusted application owner can explicitly call `eg_web_panel_start`
+  with a zeroed existing HTTPS bridge and immutable caller-owned identity;
+  the same network-generation and power coordination applies. No display,
+  serial console, extra manager, task, polling or persistent TLS key.
+  If serial-console is independently selected, physical local commands
+  provide headless lifecycle control on the existing cooperative owner:
+  `panel status`, `panel begin <cert bytes> <key bytes>`, repeated
+  `panel cert <hex>` and `panel key <hex>` (max 24 bytes per line,
+  length includes NUL for PEM; DER exact bytes), `panel token1 <32 hex>`,
+  `panel token2 <32 hex>`, `panel provision`, `panel revoke`,
+  `panel start sta|ap|eth`, `panel stop`, `panel clear`.
+  Token must be externally CSPRNG-generated (32 bytes). Provision
+  explicitly persists only the existing verifier with read-only system
+  and available config groups; no write grants. Token halves and parser
+  lines wiped after use, no device-side secret echo. Use a trusted
+  physical console without terminal logging or local echo; SDK buffers
+  are not guaranteed wiped. Certificate and key are staged only in
+  RAM, exact combined allocation <=8192 bytes plus existing HTTPS bridge,
+  no automatic generation or write to flash. Stop/exit/link-loss frees
+  identity after confirmed native stop; quarantine retains it if native
+  cleanup is uncertain. Failed native startup clears identity unless
+  quarantined. Start uses port 443 and requires an already READY IPv4
+  connection supplied by the existing connection owner: no radio mode
+  change, automatic connect, captive portal or automatic boot start.
+  No generic network setup frontend is introduced here. Console
+  multiplexes the existing tool hooks when selected; idle panel has
+  no polling and previous console commands remain. Active panel polls
+  the existing owner at most every 10 ms or earlier tool deadline;
+  console exit stops panel before driver cleanup.
+- Six f4r0 native cases, panel standalone/services and coexistence
+  with power, storage, tools/peripherals; optional console/tool coexistence
+  exercises the physical control path on both targets. Baselines measured
+  on green run 52457476214; panel adds at most 12 KiB flash and 256 bytes
+  linked DIRAM; console case includes existing native console and tools
+  with 48 KiB flash/8 KiB linked DIRAM allowance. No new resident panel
+  context on non-console builds; TLS runtime heap remains hardware
+  qualification. Host tests cover manifest isolation, asset/CSP hash,
+  explicit browser frames, stage/clear/provision/revoke, invalid/overflow
+  chunks, safe start, link loss, stop and cleanup quarantine. Physical
+  network connectivity, actual browser/TLS trust and memory high-water
+  measurements remain separate validation.
+
 ## Remaining groups
 
 | Group | Scope |
@@ -360,7 +427,7 @@ create another resource ownership hierarchy. No default network service.
 | 8G-8I | Implemented: configuration, persistence and local management interfaces |
 | 8J-8L | Implemented: versioned API, access policy, authentication and provisioning |
 | 8M-8O | Implemented: optional native HTTP/HTTPS server, connection and power coordination |
-| 8P-8R | Optional lightweight Web Panel |
+| 8P-8R | Implemented: optional lightweight Web Panel and trusted local provisioning |
 | 8S-8U | Controlled remote tools, storage integration and reference tools |
 | 8V-8X | Edge cases, measured memory budgets and closure |
 

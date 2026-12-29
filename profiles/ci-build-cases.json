@@ -3465,6 +3465,36 @@
       "fast": false,
       "fixture": "",
       "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "ota-https",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "wifi-native",
+      "expect": "connectivity,network,ota,ota-https,wifi-native",
+      "board": "",
+      "features": "ota-https",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "variant": "f16r0",
+      "case": "ota-https",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "ethernet-native",
+      "expect": "connectivity,ethernet-native,network,ota,ota-https",
+      "features": "ota-https",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

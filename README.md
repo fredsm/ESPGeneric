@@ -136,3 +136,5 @@ Stage 10A-10C adds optional read-only OTA discovery and compatible dual-slot pro
 Stage 10D-10F adds trusted owner-task native OTA streaming, 4 KiB maximum borrowed chunks, exact-token progress and cancellation, native image/length verification, and fail-closed cleanup. Verified images remain staged; no activation or remote transfer interface yet.
 
 Stage 10G-10I adds mandatory signed 148-byte OTA metadata within the optional OTA feature, a provisioned P-256 public anchor, exact compatibility and strictly newer release versions, full-stream SHA-256 and staged native version verification. Offline signing uses OpenSSL; no default trust key, unsigned fallback, activation or transport. See [Stage 10](docs/stage-10.md).
+
+Stage 10J-10L adds optional ota-https: explicit HTTPS release download over an already-ready Connection Manager uplink, caller-provisioned CA, fixed signed manifest, 1 KiB borrowed streaming buffer and fail-closed lease/OTA cleanup. No radio auto-start, background download, route change or activation. See [Stage 10](docs/stage-10.md).

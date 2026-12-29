@@ -165,6 +165,13 @@ def main():
         if "ota" in expected:
             require({"mbedtls_ecdsa_verify", "mbedtls_sha256_update", "esp_ota_get_partition_description"} <= symbols,
                     "missing native OTA authentication linkage")
+        if "ota-https" in expected:
+            require("esp_http_client" in built and
+                    {"esp_http_client_init", "esp_http_client_open", "esp_http_client_read",
+                     "esp_http_client_cleanup", "esp_http_client_fetch_headers"} <= symbols,
+                    "missing native HTTPS OTA download linkage")
+        elif "ota" in expected and "wifi-hosted" not in expected:
+            require("esp_http_client_init" not in symbols, "OTA-only build must not link HTTP client")
         panel_symbols = {"eg_panel_console_line", "eg_panel_console_wait", "eg_panel_console_close"}
         require((panel_symbols <= symbols) if panel_console else not (panel_symbols & symbols),
                 "unexpected physical panel console linkage")

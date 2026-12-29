@@ -4,6 +4,10 @@
 #include "eg_config.h"
 #include "eg_console.h"
 #include "nvs_flash.h"
+#ifdef EG_CONSOLE_MANAGEMENT
+#include "eg_management_config.h"
+#include "eg_management_local.h"
+#endif
 
 static uint8_t flash[32], staged[EG_CONFIG_WIRE_SIZE];
 static size_t flash_size;
@@ -217,6 +221,19 @@ static void test_console(void)
     assert(line(&p,"config powersaving on") == EG_CONSOLE_INVALID);
     assert(line(&p,"config powersaving off") == EG_CONSOLE_INVALID);
 #endif
+#ifdef EG_CONSOLE_MANAGEMENT
+    assert(line(&p,"manage list")==EG_CONSOLE_MANAGE_LIST);
+    assert(line(&p,"manage capabilities")==EG_CONSOLE_MANAGE_CAPABILITIES);
+    assert(line(&p,"manage health")==EG_CONSOLE_MANAGE_HEALTH);
+    assert(line(&p,"manage diagnostics")==EG_CONSOLE_MANAGE_DIAGNOSTICS);
+    assert(line(&p,"manage time")==EG_CONSOLE_MANAGE_TIME);
+    assert(line(&p,"manage config")==EG_CONSOLE_MANAGE_CONFIG);
+#else
+    assert(line(&p,"manage list")==EG_CONSOLE_INVALID);
+    assert(line(&p,"manage config")==EG_CONSOLE_INVALID);
+#endif
+    assert(line(&p,"manage config-save")==EG_CONSOLE_INVALID);
+    assert(line(&p,"manage config extra")==EG_CONSOLE_INVALID);
     assert(line(&p,"power on") == EG_CONSOLE_INVALID);
     assert(line(&p,"config powersaving performance") == EG_CONSOLE_INVALID);
     assert(line(&p,"connections on") == EG_CONSOLE_INVALID);
@@ -224,10 +241,90 @@ static void test_console(void)
     assert(line(&p,"storage format") == EG_CONSOLE_INVALID);
     assert(line(&p,"storage read") == EG_CONSOLE_INVALID);
 }
+#ifdef EG_CONSOLE_MANAGEMENT
+static void test_management_config(void)
+{
+    eg_config_state_t state;
+    reset_store();
+    eg_config_load(&state);
+    eg_capabilities_t caps;
+    assert(eg_capabilities_init(&caps,0,0,EG_CAP_MANAGEMENT));
+    eg_management_t m={0};
+    eg_management_operation_t ops[]={
+        {.id=8,.name="config",.group=EG_MGMT_CONFIG,.access=EG_MGMT_READ,
+         .response_max=EG_MGMT_CONFIG_BYTES,.handle=eg_management_config_read,.context=&state},
+        {.id=9,.name="config-save",.group=EG_MGMT_CONFIG,.access=EG_MGMT_WRITE,
+         .request_size=6,.response_max=1,.handle=eg_management_config_save,.context=&state},
+        {.id=10,.name="argument",.group=EG_MGMT_CONFIG,.access=EG_MGMT_READ,
+         .request_size=1,.response_max=10,.handle=eg_management_config_read,.context=&state}
+    };
+    eg_management_result_t r;
+    assert(eg_management_local_read(&m,"config",&r)==EG_MGMT_NOT_READY&&!r.token);
+    assert(eg_management_init(&m,ops,3,&caps,NULL)==EG_MGMT_OK);
+    assert(eg_management_local_read(&m,"config",&r)==EG_MGMT_DENIED&&!r.token);
+    eg_management_policy_t policy={.enabled=true,.read_groups=EG_MGMT_GROUP(EG_MGMT_CONFIG)};
+    assert(eg_management_set_policy(&m,policy)==EG_MGMT_OK);
+    assert(eg_management_local_read(&m,"config",&r)==EG_MGMT_OK&&r.value.length==10);
+    const uint8_t initial[]={2,EG_CONFIG_DEFAULTS,1,0,1,0,0,0,0,0};
+    assert(!memcmp(r.value.bytes,initial,sizeof(initial))&&!writes&&mounts==1);
+    assert(eg_management_local_read(&m,"missing",&r)==EG_MGMT_NOT_FOUND&&!r.token);
+    assert(eg_management_local_read(&m,"config-save",&r)==EG_MGMT_DENIED);
+    assert(eg_management_local_read(&m,"argument",&r)==EG_MGMT_INVALID);
+    uint8_t save[]={0,1,0,0,0,1};uint32_t token=0;
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,save,6,&token)==EG_MGMT_DENIED&&!token);
+    policy.write_groups=policy.read_groups;
+    assert(eg_management_set_policy(&m,policy)==EG_MGMT_OK);
+    assert(eg_management_submit(&m,EG_MGMT_REMOTE,9,save,6,&token)==EG_MGMT_DENIED&&!token);
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,save,5,&token)==EG_MGMT_INVALID&&!token);
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,save,6,&token)==EG_MGMT_OK);
+    assert(eg_management_local_read(&m,"config",&r)==EG_MGMT_BUSY&&!r.token&&!writes);
+    assert(eg_management_cancel(&m,token)==EG_MGMT_OK&&!writes);
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,save,6,&token)==EG_MGMT_OK);
+    assert(eg_management_pump(&m)==EG_MGMT_OK&&eg_management_query(&m,token,&r));
+    assert(r.value.length==1&&r.value.bytes[0]==EG_SAVE_OK&&writes==1&&commits==1);
+    assert(!state.value.boot_report&&state.value.power_saving&&flash[2]==2);
+    /* Persistence uses original record, stale and invalid edits do not mount. */
+    eg_config_load(&state);
+    assert(state.value.power_saving&&!state.value.boot_report);
+    unsigned mounted_before=mounts;
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,save,6,&token)==EG_MGMT_OK);
+    assert(eg_management_pump(&m)==EG_MGMT_HANDLER_ERROR&&eg_management_query(&m,token,&r));
+    assert(r.handler_error==ESP_ERR_INVALID_STATE&&!r.value.length&&mounts==mounted_before);
+    uint8_t unchanged[]={0,0,1,0,0,1};
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,unchanged,6,&token)==EG_MGMT_OK);
+    assert(eg_management_pump(&m)==EG_MGMT_OK&&eg_management_query(&m,token,&r));
+    assert(r.value.bytes[0]==EG_SAVE_UNCHANGED&&mounts==mounted_before);
+    unchanged[5]=2;
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,unchanged,6,&token)==EG_MGMT_OK);
+    assert(eg_management_pump(&m)==EG_MGMT_HANDLER_ERROR&&eg_management_query(&m,token,&r));
+    assert(r.handler_error==ESP_ERR_INVALID_ARG&&mounts==mounted_before);
+    unchanged[5]=0;
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,unchanged,6,&token)==EG_MGMT_OK);
+    policy.write_groups=0;
+    assert(eg_management_set_policy(&m,policy)==EG_MGMT_OK);
+    assert(eg_management_pump(&m)==EG_MGMT_DENIED&&mounts==mounted_before);
+    policy.write_groups=policy.read_groups;
+    assert(eg_management_set_policy(&m,policy)==EG_MGMT_OK);
+    commit_error=-9;
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,unchanged,6,&token)==EG_MGMT_OK);
+    assert(eg_management_pump(&m)==EG_MGMT_HANDLER_ERROR&&eg_management_query(&m,token,&r));
+    assert(r.handler_error==-9&&!r.value.length&&state.value.power_saving&&!mounted&&!opened);
+    assert(eg_management_local_read(&m,"config",&r)==EG_MGMT_OK);
+    assert(r.value.bytes[1]==EG_CONFIG_UNAVAILABLE&&!r.value.bytes[2]&&r.value.bytes[6]==247&&r.value.bytes[9]==255);
+    mounted_before=mounts;
+    assert(eg_management_submit(&m,EG_MGMT_LOCAL,9,unchanged,6,&token)==EG_MGMT_OK);
+    assert(eg_management_pump(&m)==EG_MGMT_HANDLER_ERROR&&mounts==mounted_before);
+    assert(eg_management_shutdown(&m)==EG_MGMT_OK);
+    assert(eg_management_local_read(&m,"config",&r)==EG_MGMT_NOT_READY);
+}
+#endif
 int main(void)
 {
     test_config();
     test_console();
+#ifdef EG_CONSOLE_MANAGEMENT
+    test_management_config();
+#endif
     puts("Configuration, NVS adapter and serial command parser tests passed");
     return 0;
 }

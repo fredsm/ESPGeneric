@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "management-config",
+  "kind": "feature",
+  "component": "eg_management_config",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "management"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_management_config_read",
+    "eg_management_config_save"
+  ]
+}

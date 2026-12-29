@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "management-auth",
+  "kind": "feature",
+  "component": "eg_management_auth",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "management-api"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_management_auth_init",
+    "eg_management_auth_stop",
+    "eg_management_auth_provision",
+    "eg_management_auth_revoke",
+    "eg_management_auth_execute",
+    "eg_auth_record_valid",
+    "eg_auth_store_load",
+    "eg_auth_store_save"
+  ]
+}

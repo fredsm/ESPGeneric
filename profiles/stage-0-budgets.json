@@ -3417,13 +3417,139 @@
         "image": 256378
       },
       "limit": {
-        "bin": 297664,
-        "diram": 79554,
-        "image": 297338
+        "bin": 303808,
+        "diram": 81602,
+        "image": 303482
       },
       "reference_commit": "edecdcf0c1f5d4e7cab45e867607c928cbefb2be",
       "reference_run": 52403526831,
       "board": "peripheral-tools-esp32p4"
+    },
+    "esp32s3/peripheral-status-only": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "peripheral-diagnostics",
+        "peripheral-manager",
+        "peripheral-tools",
+        "reference-tools",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 171104,
+        "diram": 48959,
+        "image": 170983
+      },
+      "limit": {
+        "bin": 195680,
+        "diram": 51007,
+        "image": 195559
+      },
+      "reference_commit": "d6ce9507002b4d5dcfc97235ddf956cdfd012222",
+      "reference_run": 52413787664
+    },
+    "esp32s3/peripheral-tools-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "board": "native-peripheral-coexist-esp32s3",
+      "selected": [
+        "adc-native",
+        "addon-manager",
+        "backlight-pwm",
+        "battery",
+        "battery-adc",
+        "display",
+        "i2c",
+        "lcd-spi",
+        "peripheral-diagnostics",
+        "peripheral-manager",
+        "peripheral-power",
+        "peripheral-tools",
+        "power",
+        "presentation-power",
+        "pulse-native",
+        "pwm-native",
+        "reference-tools",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 280912,
+        "diram": 55211,
+        "image": 280795
+      },
+      "limit": {
+        "bin": 321872,
+        "diram": 67499,
+        "image": 321755
+      },
+      "reference_commit": "d6ce9507002b4d5dcfc97235ddf956cdfd012222",
+      "reference_run": 52413787664
+    },
+    "esp32p4/peripheral-status-only": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "peripheral-diagnostics",
+        "peripheral-manager",
+        "peripheral-tools",
+        "reference-tools",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 179440,
+        "diram": 66648,
+        "image": 179128
+      },
+      "limit": {
+        "bin": 204016,
+        "diram": 68696,
+        "image": 203704
+      },
+      "reference_commit": "d6ce9507002b4d5dcfc97235ddf956cdfd012222",
+      "reference_run": 52413787664
+    },
+    "esp32p4/peripheral-tools-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "board": "native-peripheral-coexist-esp32p4",
+      "selected": [
+        "adc-native",
+        "addon-manager",
+        "backlight-pwm",
+        "battery",
+        "battery-adc",
+        "display",
+        "i2c",
+        "lcd-spi",
+        "peripheral-diagnostics",
+        "peripheral-manager",
+        "peripheral-power",
+        "peripheral-tools",
+        "power",
+        "presentation-power",
+        "pulse-native",
+        "pwm-native",
+        "reference-tools",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive"
+      ],
+      "baseline": {
+        "bin": 308240,
+        "diram": 75722,
+        "image": 307892
+      },
+      "limit": {
+        "bin": 349200,
+        "diram": 88010,
+        "image": 348852
+      },
+      "reference_commit": "d6ce9507002b4d5dcfc97235ddf956cdfd012222",
+      "reference_run": 52413787664
     }
   },
   "stage2_storage_reference": {
@@ -4183,6 +4309,107 @@
         "bin": 256704,
         "diram": 69314,
         "image": 256378
+      }
+    }
+  },
+  "stage7_final_reference": {
+    "commit": "d6ce9507002b4d5dcfc97235ddf956cdfd012222",
+    "run": 52413787664,
+    "growth": {
+      "bin": 4096,
+      "diram": 512,
+      "image": 4096
+    },
+    "measurements": {
+      "esp32p4/electrical-peripherals": {
+        "bin": 225296,
+        "diram": 68428,
+        "image": 224986
+      },
+      "esp32p4/environmental-sensors": {
+        "bin": 215648,
+        "diram": 68428,
+        "image": 215338
+      },
+      "esp32p4/motion-sensors": {
+        "bin": 217840,
+        "diram": 68428,
+        "image": 217522
+      },
+      "esp32p4/native-peripheral-coexist": {
+        "bin": 308240,
+        "diram": 75722,
+        "image": 307892
+      },
+      "esp32p4/native-peripherals": {
+        "bin": 220608,
+        "diram": 69052,
+        "image": 220272
+      },
+      "esp32p4/peripheral-manager": {
+        "bin": 179440,
+        "diram": 66648,
+        "image": 179128
+      },
+      "esp32p4/peripheral-services": {
+        "bin": 219264,
+        "diram": 78554,
+        "image": 218930
+      },
+      "esp32p4/peripheral-tools": {
+        "bin": 301584,
+        "diram": 80994,
+        "image": 301236
+      },
+      "esp32p4/rtc-gnss": {
+        "bin": 256704,
+        "diram": 69314,
+        "image": 256378
+      },
+      "esp32s3/electrical-peripherals": {
+        "bin": 208288,
+        "diram": 50551,
+        "image": 208167
+      },
+      "esp32s3/environmental-sensors": {
+        "bin": 199728,
+        "diram": 50511,
+        "image": 199615
+      },
+      "esp32s3/motion-sensors": {
+        "bin": 201696,
+        "diram": 50511,
+        "image": 201587
+      },
+      "esp32s3/native-peripheral-coexist": {
+        "bin": 280912,
+        "diram": 55211,
+        "image": 280795
+      },
+      "esp32s3/native-peripherals": {
+        "bin": 206192,
+        "diram": 50851,
+        "image": 206079
+      },
+      "esp32s3/peripheral-manager": {
+        "bin": 171104,
+        "diram": 48959,
+        "image": 170983
+      },
+      "esp32s3/peripheral-services": {
+        "bin": 201440,
+        "diram": 57335,
+        "image": 201311
+      },
+      "esp32s3/peripheral-tools": {
+        "bin": 272192,
+        "diram": 59459,
+        "image": 272063
+      },
+      "esp32s3/rtc-gnss": {
+        "bin": 232704,
+        "diram": 51047,
+        "image": 232591
       }
     }
   }

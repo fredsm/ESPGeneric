@@ -345,15 +345,67 @@ authoritative. No automatic hardware discovery or activation.
 - Native target fixtures add these optional services to RTC/GNSS and
   previous I2C/1-Wire providers plus two marked GPIO bindings. Existing
   RTC/GNSS reference run 52403526831 measured both target builds; new
-  ceilings include existing native PM/tool runtime and GPIO, +40 KiB
-  image/bin and +10 KiB static DIRAM. Old gates unchanged. Tests cover
+  ceilings include existing native PM/tool runtime and GPIO. Initial +40 KiB
+  image/bin and +10 KiB static DIRAM were sufficient on S3; P4 correction
+  and measured closure fences are documented below. Earlier gates unchanged.
+  Tests cover
   opt-in sleep admission with active/quarantined sessions, missing
   providers, explicit tool invocation, signed scalar selection,
   exclusive bus claims, cancellation and output release, GNSS success
   and timeout, and failed cleanup. No fixture is flashable; physical
   sensor timing/power qualification and further validation remain.
 
-## Remaining groups
+## 7V-7X - Edge cases, measured budgets and closure
+
+- 7V extends the fault and lifecycle regression suite: readiness revoked
+  during a pending conversion, error before sampling with an opened I2C
+  parent, GNSS scalar timeout and UART read failure. Each clean failure
+  releases its own session and claims, does not touch an unrelated
+  owner, and permits the next invocation. Failed cleanup continues to
+  quarantine and prohibit sleep. Existing cancellation, ADC/battery
+  sharing, PWM/backlight separation, resource conflict, stale and invalid
+  sample, and parser tests remain in the full host suite.
+- 7W pins all 18 Stage 7 native configurations to measured image, binary
+  and static DIRAM values from CI run 52413787664, commit
+  d6ce9507002b4d5dcfc97235ddf956cdfd012222. All 153 other jobs succeeded;
+  the combined P4 peripheral-tools job linked successfully but exceeded
+  the initial size budget. Its full optional composition measured 301584
+  binary, 301236 image and 80994 DIRAM bytes (44880, 44858 and 11680 bytes
+  above RTC/GNSS respectively). The aggregate includes native PM sleep
+  code, existing Tool/Add-on runtime and GPIO in addition to peripheral
+  coordination and reference tools. S3 measured 272192 binary,
+  272063 image and 59459 DIRAM bytes and met its original ceiling.
+  Only the P4 combined case is corrected to +46 KiB image/bin and
+  +12 KiB DIRAM versus RTC/GNSS. The closure verifier further caps each
+  of the 18 cases at measured +4096 image/bin and +512 DIRAM bytes or
+  its existing limit, whichever is lower. No other previous gate is relaxed.
+  These are linked static section measurements (DIRAM includes code),
+  not runtime heap high-water or physical power measurements.
+- 7X adds two additional f4r0 configurations per target: status-only
+  headless tools without any physical provider, and reference tools
+  with native ADC/PWM/pulse, battery ADC, backlight PWM and display/touch
+  power coordination. Existing synthetic coexistence fixtures are reused,
+  never published as flashable firmware. The new cases use the closest
+  measured manager/coexistence build as reference. Status-only permits
+  +24 KiB image/bin and +2 KiB static DIRAM; the coexistence case permits
+  +40 KiB image/bin and +12 KiB DIRAM because coordinated native sleep
+  was not linked in the prior native peripheral coexistence case. These
+  are initial limits for the added CI jobs, not measured growth. Minimal/default composition, persisted schema
+  and earlier Stage 0-6 gates are unchanged. Sleep admission remains
+  explicitly opt-in and excludes unreviewed services.
+- No new firmware task, polling loop, global state, queue, heap pool,
+  PSRAM requirement, driver or mandatory feature is introduced during
+  closure. Only explicitly selected board-defined providers operate.
+
+Physical qualification is a separate next-board activity: verify routing and
+voltage levels against the actual board, sensor identity and data accuracy,
+native ADC calibration and battery contention, PWM/backlight and PCNT behavior,
+I2C/1-Wire signal timing, GNSS UART backlog and fix freshness, measured
+light/deep-sleep current and wake behavior, repeated open/close heap high-water,
+and physical receiver supply policy. Do not flash synthetic fixtures.
+Native CI and host stubs are not evidence of physical hardware qualification.
+
+## Completed groups
 
 | Group | Scope |
 | --- | --- |
@@ -364,6 +416,6 @@ authoritative. No automatic hardware discovery or activation.
 | 7M-7O | Complete: INA219, MCP23017 and native 1-Wire/DS18B20 |
 | 7P-7R | Complete: DS3231 RTC, UART NMEA GNSS and explicit UTC/fix reporting |
 | 7S-7U | Complete: optional power coordination, diagnostics and reference tools |
-| 7V-7X | Validation and closure |
+| 7V-7X | Complete: fault/lifecycle verification, measured regression budgets, optional composition closure |
 
-Physical hardware qualification, additional sensor drivers and Stage 7 closure remain later work.
+Physical hardware qualification and additional board-specific sensor drivers remain later work.

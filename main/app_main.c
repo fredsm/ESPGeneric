@@ -17,6 +17,9 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_AUTOMATION
 #include "eg_automation.h"
+#ifdef EG_BUILD_HAS_AUTOMATION_PERSISTENCE
+#include "eg_automation_store.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_MANAGEMENT
 #include "eg_management.h"
@@ -236,8 +239,22 @@ static eg_tools_t tools;
 #endif
 #ifdef EG_BUILD_HAS_AUTOMATION
 static eg_automation_t automation;
+#ifdef EG_BUILD_HAS_AUTOMATION_PERSISTENCE
+static eg_automation_store_t automation_store;
+#endif
 static int32_t automation_init(void)
-{return eg_automation_init(&automation,&tools,&capabilities,&events);}
+{
+    esp_err_t e=eg_automation_init(&automation,&tools,&capabilities,&events);
+#ifdef EG_BUILD_HAS_AUTOMATION_PERSISTENCE
+    if(!e){
+        eg_automation_store_load(&automation_store,&automation,&config);
+        if(automation_store.status!=EG_CONFIG_DEFAULTS&&automation_store.status!=EG_CONFIG_LOADED)
+            ESP_LOGW(TAG,"Automation settings not restored: status=%u error=%" PRId32,
+                (unsigned)automation_store.status,(int32_t)automation_store.error);
+    }
+#endif
+    return e;
+}
 static int32_t automation_stop(void)
 {return eg_automation_shutdown(&automation);}
 #endif

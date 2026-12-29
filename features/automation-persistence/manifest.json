@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "automation-persistence",
+  "kind": "feature",
+  "component": "eg_automation_store",
+  "targets": ["esp32s3", "esp32p4"],
+  "modes": ["board-specific", "generic-configurable"],
+  "requires": ["automation"],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": ["eg_automation_store_load", "eg_automation_store_save"]
+}

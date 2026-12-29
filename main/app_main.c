@@ -15,6 +15,9 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_AUTOMATION
+#include "eg_automation.h"
+#endif
 #ifdef EG_BUILD_HAS_MANAGEMENT
 #include "eg_management.h"
 #ifdef EG_BUILD_HAS_MANAGEMENT_AUTH
@@ -217,8 +220,8 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI, M_PERIPHERALS, M_MANAGEMENT, M_MANAGEMENT_SERVER };
-_Static_assert(M_MANAGEMENT_SERVER < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI, M_PERIPHERALS, M_MANAGEMENT, M_MANAGEMENT_SERVER, M_AUTOMATION };
+_Static_assert(M_AUTOMATION < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
@@ -230,6 +233,13 @@ static eg_storage_t storage;
 #endif
 #ifdef EG_BUILD_HAS_TOOL_RUNTIME
 static eg_tools_t tools;
+#endif
+#ifdef EG_BUILD_HAS_AUTOMATION
+static eg_automation_t automation;
+static int32_t automation_init(void)
+{return eg_automation_init(&automation,&tools,&capabilities,&events);}
+static int32_t automation_stop(void)
+{return eg_automation_shutdown(&automation);}
 #endif
 #ifdef EG_BUILD_HAS_MANAGEMENT
 static eg_management_t management;
@@ -1139,6 +1149,10 @@ static const eg_manager_t managers[] = {
         |EG_MANAGER_BIT(M_PERIPHERALS)
 #endif
         , .init=tools_init, .stop=tools_stop},
+#endif
+#ifdef EG_BUILD_HAS_AUTOMATION
+    {.id=M_AUTOMATION,.name="automation",.flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_TOOLS),.init=automation_init,.stop=automation_stop},
 #endif
 #ifdef EG_BUILD_HAS_UI_MANAGER
     {.id=M_UI, .name="ui", .flags=EG_MANAGER_BOOT,

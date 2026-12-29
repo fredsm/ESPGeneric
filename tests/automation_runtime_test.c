@@ -302,6 +302,131 @@ static void bridge(void)
     assert(!eg_tools_shutdown(&tools)&&b.stops==11);
 }
 
+static unsigned observed;
+static void other_event(const eg_event_t *e,void *ctx)
+{(void)e;(void)ctx;++observed;}
+static void send_event(eg_event_bus_t *bus,uint16_t type,uint8_t src,uint8_t detail,int32_t value)
+{
+    assert(eg_events_post(bus,(eg_event_t){type,src,detail,value}));
+    assert(eg_events_dispatch(bus,EG_EVENT_CAPACITY)>0);
+}
+static void event_triggers(void)
+{
+    eg_automation_t m={0};eg_tools_t tools={0};eg_capabilities_t caps={0};
+    eg_event_bus_t bus={0};eg_tool_slot_t bg={0};
+    bridge_tool_t a={.immediate=true};bridge_leases_t leases={0};
+    const eg_tool_ops_t ops={.start=bridge_start,.step=bridge_step,.stop=bridge_stop};
+    const eg_tool_descriptor_t cat[]={{.id=1,.name="event action",.ops=&ops,.context=&a,.flags=EG_TOOL_BACKGROUND}};
+    const eg_tool_binding_t binding={.admit=bridge_admit,.retire=bridge_retire,.context=&leases,
+        .events=&bus,.background=&bg,.foreground_owner=1,.background_owner=2,.enabled=bridge_enabled};
+    assert(eg_capabilities_init(&caps,0,0,EG_CAP_TOOLS|EG_CAP_AUTOMATION|EG_CAP_STORAGE));
+    assert(eg_tools_init(&tools,cat,1,&caps)&&eg_tools_bind(&tools,&binding)==ESP_OK);
+    assert(eg_automation_init(&m,&tools,&caps,&bus)==ESP_OK);
+    eg_automation_rule_t r=rule(1),out;eg_automation_status_t s;
+    r.trigger=EG_AUTOMATION_EVENT;r.event_source=2;r.event_detail=3;r.event_op=EG_AUTO_EVENT_LT;
+    r.event_value=-1;r.required_ready=EG_CAP_STORAGE;
+    assert(eg_automation_put(&m,&r)==ESP_ERR_INVALID_ARG);
+    r.event_type=EG_EVENT_STORAGE_VOLUME;r.required_ready=UINT32_C(0x80000000);
+    assert(eg_automation_put(&m,&r)==ESP_ERR_INVALID_ARG);
+    r.required_ready=EG_CAP_STORAGE;r.event_op=255;
+    assert(eg_automation_put(&m,&r)==ESP_ERR_INVALID_ARG);
+    r.event_op=EG_AUTO_EVENT_LT;
+    for(unsigned j=0;j<EG_EVENT_SUBSCRIBERS;++j)
+        assert(eg_events_subscribe(&bus,(uint16_t)(j+1),other_event,NULL));
+    assert(eg_automation_put(&m,&r)==ESP_ERR_NO_MEM&&eg_automation_count(&m)==0);
+    assert(eg_events_unsubscribe(&bus,1,other_event,NULL));
+    assert(eg_automation_put(&m,&r)==ESP_OK&&m.event_count==1);
+    r.id=2;r.event_type=EG_EVENT_CONNECTION_STATE;r.event_op=EG_AUTO_EVENT_ANY;r.event_value=0;
+    r.event_source=EG_AUTOMATION_EVENT_ANY;r.event_detail=EG_AUTOMATION_EVENT_ANY;
+    r.initial_delay_s=2;r.interval_s=3;
+    assert(eg_automation_put(&m,&r)==ESP_OK&&m.event_count==2);
+    assert(!eg_events_subscribe(&bus,1,other_event,NULL));
+    assert(eg_automation_set_enabled(&m,true)==ESP_OK);
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_STORAGE,true));
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,3,-2);
+    assert(eg_automation_next_due(&m)==UINT64_MAX&&a.starts==0); /* before start */
+    assert(eg_events_post(&bus,(eg_event_t){EG_EVENT_STORAGE_VOLUME,2,3,-2}));
+    assert(eg_automation_start(&m,0)==ESP_OK);
+    assert(eg_events_dispatch(&bus,EG_EVENT_CAPACITY)==1);
+    assert(eg_automation_next_due(&m)==UINT64_MAX); /* queued before boundary */
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,1,3,-2);
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,4,-2);
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,3,-1);
+    assert(eg_automation_next_due(&m)==UINT64_MAX);
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_STORAGE,false));
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,3,INT32_MIN);
+    assert(eg_automation_next_due(&m)==UINT64_MAX);
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_STORAGE,true));
+    for(unsigned j=0;j<EG_EVENT_CAPACITY;++j)
+        assert(eg_events_post(&bus,(eg_event_t){EG_EVENT_STORAGE_VOLUME,2,3,INT32_MIN}));
+    assert(!eg_events_post(&bus,(eg_event_t){EG_EVENT_STORAGE_VOLUME,2,3,-2})&&bus.dropped==1);
+    assert(eg_events_dispatch(&bus,EG_EVENT_CAPACITY)==EG_EVENT_CAPACITY);
+    assert(a.starts==0&&eg_automation_next_due(&m)==0&&!eg_automation_quiescent(&m));
+    assert(eg_automation_service(&m,SEC,0)==ESP_OK&&a.starts==0&&eg_automation_next_due(&m)==2*SEC);
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,3,-2); /* armed coalesces */
+    assert(eg_automation_service(&m,2*SEC,0)==ESP_OK&&a.starts==1);
+    assert(eg_automation_status(&m,1,&s)&&s.last.outcome==EG_AUTO_OUTCOME_SUCCESS&&s.due_us==UINT64_MAX);
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,3,-2);
+    assert(eg_automation_service(&m,2*SEC,0)==ESP_OK&&a.starts==1&&eg_automation_next_due(&m)==UINT64_MAX);
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,3,-2);
+    assert(eg_automation_service(&m,3*SEC,0)==ESP_OK&&a.starts==2);
+    /* The event's delay and condition are checked again before admission. */
+    send_event(&bus,EG_EVENT_CONNECTION_STATE,99,123,77);
+    assert(eg_automation_service(&m,3*SEC,0)==ESP_OK&&eg_automation_next_due(&m)==5*SEC);
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_STORAGE,false));
+    assert(eg_automation_service(&m,5*SEC,0)==ESP_OK&&a.starts==2);
+    assert(eg_automation_status(&m,2,&s)&&s.last.outcome==EG_AUTO_OUTCOME_SKIPPED);
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_STORAGE,true));
+    send_event(&bus,EG_EVENT_CONNECTION_STATE,0,0,0);
+    assert(eg_automation_service(&m,6*SEC,0)==ESP_OK&&eg_automation_next_due(&m)==UINT64_MAX);
+    send_event(&bus,EG_EVENT_CONNECTION_STATE,0,0,0);
+    assert(eg_automation_service(&m,8*SEC,0)==ESP_OK&&eg_automation_next_due(&m)==10*SEC);
+    assert(eg_automation_set_rule_enabled(&m,2,false)==ESP_OK&&eg_automation_set_rule_enabled(&m,2,true)==ESP_OK);
+    assert(eg_automation_service(&m,10*SEC,0)==ESP_OK&&a.starts==2);
+    /* Pre-edit or pre-enable queued events and old latches are not replayed. */
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,3,-2);
+    assert(eg_automation_set_enabled(&m,false)==ESP_OK&&eg_automation_set_enabled(&m,true)==ESP_OK);
+    assert(eg_automation_service(&m,10*SEC,0)==ESP_OK&&a.starts==2);
+    assert(eg_automation_read(&m,1,&out));
+    assert(eg_events_post(&bus,(eg_event_t){EG_EVENT_STORAGE_VOLUME,2,3,-2}));
+    assert(eg_automation_put(&m,&out)==ESP_OK&&eg_events_dispatch(&bus,EG_EVENT_CAPACITY)==1);
+    assert(eg_automation_service(&m,10*SEC,0)==ESP_OK&&a.starts==2);
+    assert(eg_events_post(&bus,(eg_event_t){EG_EVENT_STORAGE_VOLUME,2,3,-2}));
+    assert(eg_automation_set_rule_enabled(&m,1,false)==ESP_OK&&eg_automation_set_rule_enabled(&m,1,true)==ESP_OK);
+    assert(eg_events_dispatch(&bus,EG_EVENT_CAPACITY)==1);
+    assert(eg_automation_service(&m,10*SEC,0)==ESP_OK&&a.starts==2);
+    /* Running own tool suppresses its own events, including queued feedback. */
+    a.immediate=false;a.wait=true;
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,3,-2);
+    assert(eg_automation_service(&m,10*SEC,0)==ESP_OK&&a.starts==3);
+    assert(eg_automation_status(&m,1,&s)&&s.tool_token);
+    send_event(&bus,EG_EVENT_STORAGE_VOLUME,2,3,-2);
+    assert(eg_events_post(&bus,(eg_event_t){EG_EVENT_STORAGE_VOLUME,2,3,-2}));
+    assert(eg_automation_cancel_run(&m,s.token)==ESP_OK&&eg_automation_service(&m,10*SEC,0)==ESP_OK);
+    assert(eg_events_dispatch(&bus,EG_EVENT_CAPACITY)==1);
+    assert(eg_automation_service(&m,12*SEC,0)==ESP_OK&&a.starts==3&&eg_automation_next_due(&m)==UINT64_MAX);
+    /* Existing non-event rules may also gate admission with capability bits. */
+    r=rule(2);r.required_ready=EG_CAP_STORAGE;assert(eg_automation_put(&m,&r)==ESP_OK&&m.event_count==1);
+    assert(eg_automation_arm(&m,2,12*SEC,12*SEC)==ESP_OK);
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_STORAGE,false));
+    assert(eg_automation_service(&m,12*SEC,0)==ESP_OK&&a.starts==3);
+    assert(eg_automation_status(&m,2,&s)&&s.last.outcome==EG_AUTO_OUTCOME_SKIPPED);
+    assert(eg_automation_remove(&m,1)==ESP_OK&&m.event_count==0);
+    assert(eg_events_subscribe(&bus,1,other_event,NULL)&&eg_events_unsubscribe(&bus,1,other_event,NULL));
+    r=rule(1);r.trigger=EG_AUTOMATION_EVENT;r.event_type=EG_EVENT_POWER_POLICY;
+    assert(eg_automation_put(&m,&r)==ESP_OK&&m.event_count==1);
+    assert(eg_automation_shutdown(&m)==ESP_OK);
+    assert(eg_events_subscribe(&bus,1,other_event,NULL));
+    assert(eg_tools_shutdown(&tools));
+    /* Optional bus absence must not prevent monotonic/manual automation. */
+    eg_tool_binding_t no_bus=binding;no_bus.events=NULL;
+    assert(eg_tools_init(&tools,cat,1,&caps)&&eg_tools_bind(&tools,&no_bus)==ESP_OK);
+    assert(eg_automation_init(&m,&tools,&caps,NULL)==ESP_OK);
+    assert(eg_automation_put(&m,&r)==ESP_ERR_NOT_SUPPORTED&&!eg_automation_count(&m));
+    r=rule(1);assert(eg_automation_put(&m,&r)==ESP_OK);
+    assert(eg_automation_shutdown(&m)==ESP_OK&&eg_tools_shutdown(&tools));
+}
+
 int main(void)
 {
     eg_automation_t m={0};eg_tools_t tools={0};eg_capabilities_t caps={0};
@@ -388,5 +513,6 @@ int main(void)
     assert(calls==0&&bg.state==EG_TOOL_IDLE&&tools.foreground.state==EG_TOOL_IDLE);
     triggers();
     bridge();
+    event_triggers();
     return 0;
 }

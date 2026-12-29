@@ -20,8 +20,15 @@ extern "C" {
 
 typedef enum {
     EG_AUTOMATION_MANUAL, EG_AUTOMATION_BOOT, EG_AUTOMATION_DELAYED,
-    EG_AUTOMATION_INTERVAL, EG_AUTOMATION_CALENDAR
+    EG_AUTOMATION_INTERVAL, EG_AUTOMATION_CALENDAR, EG_AUTOMATION_EVENT
 } eg_automation_trigger_t;
+/* Event source/detail wildcard. Event type must be a declared nonzero
+ * event; compare signed value (ANY ignores value). */
+#define EG_AUTOMATION_EVENT_ANY UINT8_MAX
+typedef enum {
+    EG_AUTO_EVENT_ANY, EG_AUTO_EVENT_EQ, EG_AUTO_EVENT_NE,
+    EG_AUTO_EVENT_LT, EG_AUTO_EVENT_LE, EG_AUTO_EVENT_GT, EG_AUTO_EVENT_GE
+} eg_automation_event_op_t;
 typedef enum {
     EG_AUTO_IDLE, EG_AUTO_ARMED, EG_AUTO_PENDING, EG_AUTO_CLAIMED,
     EG_AUTO_COMPLETED, EG_AUTO_FAILED
@@ -39,11 +46,14 @@ typedef struct {
     eg_automation_argument_t arguments[EG_TOOL_ARG_LIMIT];
     char name[EG_AUTOMATION_NAME_MAX+1];
     char text[EG_TOOL_TEXT_LIMIT+1];
-    uint32_t initial_delay_s, interval_s;
+    uint32_t initial_delay_s, interval_s; /* EVENT: delay, cooldown (0 = 1 s) */
+    uint32_t required_ready; /* all selected capability bits must be ready */
+    int32_t event_value;
     uint16_t id, tool_id, utc_minute; /* 0..1439 */
     uint16_t timeout_s; /* zero = default; no unlimited runs */
     uint8_t weekdays; /* Sunday bit 0 .. Saturday bit 6 */
     uint8_t argument_count, trigger, enabled;
+    uint8_t event_type, event_source, event_detail, event_op;
 } eg_automation_rule_t;
 
 typedef enum {
@@ -68,6 +78,7 @@ typedef struct {
     esp_err_t error;
     uint8_t state;
     bool activated, exhausted;
+    uint8_t ignore_events; /* pre-configuration FIFO boundary */
 } eg_automation_slot_t;
 
 typedef struct {
@@ -86,19 +97,20 @@ typedef struct {
     eg_automation_slot_t slots[EG_AUTOMATION_LIMIT];
     eg_tools_t *tools;
     eg_capabilities_t *caps;
-    const eg_event_bus_t *events;
+    eg_event_bus_t *events;
     uint64_t last_now, boot_ready_us, utc_us, utc_sample_us;
     uint32_t utc_floor_minute; /* high-water mark across clock corrections */
     uint64_t timeout_us;
     uint32_t sequence, tool_token;
-    uint8_t active, cursor, count;
+    uint8_t active, cursor, count, event_count, event_latches;
     bool initialized, enabled, started, cancel_requested, quarantined;
 } eg_automation_t;
 
 /* Zero-initialize once. Same owner task as tools; no callbacks, ISR,
- * event dispatch mutation, task, heap allocation, or native timer.
+ * event dispatch mutation (except the internal event latch), task, heap
+ * allocation, or native timer.
  * Init is inert: empty catalog, global OFF, no armed occurrences. */
-esp_err_t eg_automation_init(eg_automation_t *,eg_tools_t *,eg_capabilities_t *,const eg_event_bus_t *);
+esp_err_t eg_automation_init(eg_automation_t *,eg_tools_t *,eg_capabilities_t *,eg_event_bus_t *);
 esp_err_t eg_automation_shutdown(eg_automation_t *);
 size_t eg_automation_count(const eg_automation_t *);
 bool eg_automation_read(const eg_automation_t *,uint16_t id,eg_automation_rule_t *);
@@ -107,7 +119,9 @@ bool eg_automation_at(const eg_automation_t *,size_t ordinal,eg_automation_rule_
 bool eg_automation_status(const eg_automation_t *,uint16_t id,eg_automation_status_t *);
 /* Insert/update a nonzero stable ID. Copies value-only configuration;
  * rejects invalid schema, unknown/metadata-only tools, full catalog,
- * or edits/removal of the claimed item. A successful edit disarms it. */
+ * or edits/removal of the claimed item. A successful edit disarms it.
+ * The first event rule acquires one existing bus subscription, failing
+ * transactionally if no bus/slot; the last releases it. */
 esp_err_t eg_automation_put(eg_automation_t *,const eg_automation_rule_t *);
 esp_err_t eg_automation_remove(eg_automation_t *,uint16_t id);
 /* Disabling either gate discards unclaimed occurrences. A claimed

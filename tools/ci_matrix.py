@@ -221,8 +221,27 @@ def comparison(base, head, cases):
                 prefix = '    parser.add_argument("--case", required=True, choices='
                 replacement = prefix + 'sorted({k.split("/", 1)[1] for k in read_json(ROOT / "profiles/stage-0-budgets.json")["cases"]}))'
                 prior = [line for line in old_text.splitlines() if line.startswith(prefix)]
-                if len(prior) == 1 and new_text.splitlines() == [replacement if line == prior[0] else line for line in old_text.splitlines()]:
+                fence_line = '    for name in ("stage6_final_reference", "stage7_final_reference", "stage8_final_reference"):'
+                fence_new = fence_line.replace('"stage8_final_reference")', '"stage8_final_reference", "stage9_final_reference")')
+                if (len(prior) == 1 and new_text.splitlines() == [replacement if line == prior[0] else line for line in old_text.splitlines()]) or (
+                        old_text.splitlines().count(fence_line) == 1 and new_text.splitlines() == [fence_new if line == fence_line else line for line in old_text.splitlines()]):
                     paths.remove(verifier)
+            except (OSError, UnicodeError):
+                pass
+    # Only this exact optional-console symbol correction is non-structural.
+    composition = "tools/verify_composition.py"
+    if composition in paths:
+        old_composition = subprocess.run(["git", "show", base + ":" + composition], cwd=ROOT, capture_output=True)
+        if old_composition.returncode == 0:
+            try:
+                old_text = old_composition.stdout.decode("utf-8").splitlines()
+                new_text = (ROOT / composition).read_text(encoding="utf-8").splitlines()
+                prior = '                           or (panel_console and symbol == "eg_console_run_cooperative"))'
+                corrected = '                           or ((panel_console or {"automation-dispatch", "serial-console"} <= expected) and symbol == "eg_console_run_cooperative"))'
+                if old_text.count(prior) == 1 and new_text == [corrected if line == prior else line for line in old_text]:
+                    paths.remove(composition)
+                    paths.append("features/automation-dispatch/manifest.json")
+                    changed += [key(r) for r in cases if r["case"] == "automation-management-serial"]
             except (OSError, UnicodeError):
                 pass
     selector = "tools/build_selection.py"
@@ -245,7 +264,7 @@ def comparison(base, head, cases):
         if old.returncode == 0:
             try:
                 prior = {key(r): r for r in json.loads(old.stdout)["cases"]}
-                changed = [key(r) for r in cases if prior.get(key(r)) != r]
+                changed += [key(r) for r in cases if prior.get(key(r)) != r]
             except (ValueError, KeyError, TypeError):
                 return paths, [], True
         # First migration has no old catalog. Its exact historical

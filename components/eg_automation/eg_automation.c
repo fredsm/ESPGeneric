@@ -228,6 +228,13 @@ esp_err_t eg_automation_put(eg_automation_t *m,const eg_automation_rule_t *rule)
     if(!existing)++m->count;
     /* Copy before clearing runtime, including when source aliases slot. */
     eg_automation_rule_t copy=*rule;
+    /* Retain only validated, referenced text; never expose unused bytes. */
+    memset(copy.text,0,sizeof(copy.text));
+    for(unsigned a=0;a<copy.argument_count;++a){
+        if(copy.arguments[a].type!=EG_TOOL_VALUE_TEXT)continue;
+        size_t offset=copy.arguments[a].value;
+        memcpy(copy.text+offset,rule->text+offset,strlen(rule->text+offset)+1);
+    }
     m->slots[i]=(eg_automation_slot_t){.rule=copy,.due_us=EG_AUTOMATION_NO_DEADLINE};
     event_boundary(m,i);
     return ESP_OK;

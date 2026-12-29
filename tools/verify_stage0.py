@@ -90,7 +90,7 @@ def evaluate_budget(budgets, board, selection, case, actual):
                 entry["baseline"][key_] <= entry["limit"][key_], "invalid budget values")
     # Preserve earlier gates; closure stages additionally fence measured growth.
     limit = dict(entry["limit"])
-    for name in ("stage6_final_reference", "stage7_final_reference", "stage8_final_reference"):
+    for name in ("stage6_final_reference", "stage7_final_reference", "stage8_final_reference", "stage9_final_reference"):
         ref = budgets.get(name, {})
         measured = ref.get("measurements", {}).get(key)
         if measured is None:

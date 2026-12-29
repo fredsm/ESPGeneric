@@ -67,7 +67,11 @@ int main(void)
     meta[2]=EG_REF_WAIT;
     uint32_t token;assert(eg_management_submit(&mgmt,EG_MGMT_REMOTE,EG_MGMT_OP_AUTO_PUT,meta,64,&token)==EG_MGMT_DENIED&&!token);
     policy.write_groups=0;assert(eg_management_set_policy(&mgmt,policy)==EG_MGMT_OK);
-    command("auto enable 1");command("auto on");now=2000000;command("auto run 1");
+    command("auto enable 1");command("auto on");command("auto run 1");
+    assert(eg_automation_next_due(&m)==2000000);
+    assert(eg_automation_dispatch_step(&m,0,0)==ESP_OK&&!admitted);
+    assert(eg_automation_dispatch_step(&m,1999999,0)==ESP_OK&&!admitted);
+    now=2000000;
     assert(!admitted);assert(eg_automation_dispatch_step(&m,now,0)==ESP_OK&&admitted==1);
     command("auto disable 1");assert(eg_automation_dispatch_step(&m,now,0)==ESP_OK&&!m.tool_token);
     q[0]=EG_AUTO_READ_STATUS;
@@ -76,6 +80,12 @@ int main(void)
     command("auto add 5 3 3 1 60 4294967296");assert(m.count==4);
     command("auto remove 4");assert(m.count==3);
     command("auto off");assert(!m.enabled&&mgmt.policy.write_groups==0);
+    /* Unreferenced text cannot leak through the local rule configuration. */
+    policy.write_groups=group;assert(eg_management_set_policy(&mgmt,policy)==EG_MGMT_OK);
+    uint8_t unused[EG_AUTO_TEXT_BYTES];memset(unused,0x41,sizeof(unused));unused[0]=1;unused[1]=0;
+    assert(run(EG_MGMT_OP_AUTO_TEXT,unused,sizeof(unused),&r)==EG_MGMT_OK);
+    assert(eg_automation_read(&m,1,&rule));
+    for(size_t i=0;i<sizeof(rule.text);++i)assert(!rule.text[i]);
     assert(eg_management_shutdown(&mgmt)==EG_MGMT_OK&&eg_automation_shutdown(&m)==ESP_OK&&eg_tools_shutdown(&tools));
     return 0;
 }

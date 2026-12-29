@@ -2,7 +2,8 @@
 #include <string.h>
 
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_automation_t)<=1536,"automation resident budget");
+_Static_assert(sizeof(eg_automation_t)<=1360,"automation resident budget");
+_Static_assert(sizeof(eg_automation_slot_t)<=160,"automation slot budget");
 _Static_assert(sizeof(eg_automation_rule_t)<=128,"automation definition budget");
 #endif
 _Static_assert(EG_AUTOMATION_LIMIT<=8,"automation event latch mask");
@@ -78,7 +79,7 @@ static uint64_t add_deadline(uint64_t now,uint64_t delta)
 static void schedule(eg_automation_slot_t *s,uint64_t due)
 {
     if(due==EG_AUTOMATION_NO_DEADLINE){s->exhausted=true;return;}
-    s->due_us=due;s->state=EG_AUTO_ARMED;s->token=0;s->error=ESP_OK;
+    s->due_us=due;s->state=EG_AUTO_ARMED;
 }
 static bool occupied(const eg_automation_slot_t *s)
 {return s->state==EG_AUTO_ARMED||s->state==EG_AUTO_PENDING||s->state==EG_AUTO_CLAIMED;}
@@ -200,7 +201,11 @@ bool eg_automation_status(const eg_automation_t *m,uint16_t id,eg_automation_sta
     uint8_t i=index_of(m,id);
     if(i==EG_AUTOMATION_NONE)return false;
     const eg_automation_slot_t *s=&m->slots[i];
-    out->id=id;out->token=s->token;out->error=s->error;out->state=s->state;out->due_us=occupied(s)?s->due_us:EG_AUTOMATION_NO_DEADLINE;
+    out->id=id;out->state=s->state;
+    if(s->state==EG_AUTO_CLAIMED)out->token=m->sequence;
+    else if(s->state==EG_AUTO_COMPLETED||s->state==EG_AUTO_FAILED){
+        out->token=s->last.token;out->error=s->last.error?s->last.error:s->last.cleanup_error;
+    }out->due_us=occupied(s)?s->due_us:EG_AUTOMATION_NO_DEADLINE;
     out->enabled=s->rule.enabled!=0;out->global_enabled=m->enabled;out->quarantined=m->quarantined;
     out->last=s->last;
     if(i==m->active&&m->tool_token){out->tool_token=m->tool_token;out->timeout_us=m->timeout_us;}
@@ -273,7 +278,7 @@ esp_err_t eg_automation_arm(eg_automation_t *m,uint16_t id,uint64_t now,uint64_t
     if(!s->rule.enabled||s->rule.trigger!=EG_AUTOMATION_MANUAL)return ESP_ERR_INVALID_STATE;
     m->last_now=now;
     if(s->state==EG_AUTO_ARMED||s->state==EG_AUTO_PENDING||s->state==EG_AUTO_CLAIMED)return ESP_OK;
-    s->due_us=due;s->state=EG_AUTO_ARMED;s->token=0;s->error=ESP_OK;
+    s->due_us=due;s->state=EG_AUTO_ARMED;
     return ESP_OK;
 }
 esp_err_t eg_automation_start(eg_automation_t *m,uint64_t now)
@@ -332,7 +337,7 @@ static void calendars(eg_automation_t *m,uint64_t now,uint64_t utc)
         if(!valid||!m->enabled||!s->rule.enabled){s->activated=false;continue;}
         s->activated=true;
         if(fire&&matches(&s->rule,minute)){
-            s->state=EG_AUTO_PENDING;s->due_us=now;s->token=0;s->error=ESP_OK;
+            s->state=EG_AUTO_PENDING;s->due_us=now;
         }else if(s->state!=EG_AUTO_PENDING){
             uint64_t due=calendar_due(m,&s->rule,now);
             if(due==EG_AUTOMATION_NO_DEADLINE)disarm(s);else schedule(s,due);
@@ -417,8 +422,8 @@ esp_err_t eg_automation_claim(eg_automation_t *m,eg_automation_rule_t *out,uint3
         eg_automation_slot_t *s=&m->slots[i];
         if(!s->rule.enabled||s->state!=EG_AUTO_PENDING)continue;
         m->cursor=(uint8_t)((i+1)%EG_AUTOMATION_LIMIT);m->active=i;
-        s->state=EG_AUTO_CLAIMED;s->token=++m->sequence;s->due_us=EG_AUTOMATION_NO_DEADLINE;
-        *out=s->rule;*token=s->token;
+        s->state=EG_AUTO_CLAIMED;++m->sequence;s->due_us=EG_AUTOMATION_NO_DEADLINE;
+        *out=s->rule;*token=m->sequence;
         if(m->sequence==UINT32_MAX){
             m->event_latches=0;
             for(size_t j=0;j<EG_AUTOMATION_LIMIT;++j)disarm(&m->slots[j]);
@@ -430,9 +435,8 @@ esp_err_t eg_automation_claim(eg_automation_t *m,eg_automation_rule_t *out,uint3
 static void settle(eg_automation_t *m,uint8_t outcome,esp_err_t error,esp_err_t cleanup,eg_tool_result_t result)
 {
     eg_automation_slot_t *s=&m->slots[m->active];
-    s->last=(eg_automation_result_t){.token=s->token,.outcome=outcome,.error=error,.cleanup_error=cleanup};
+    s->last=(eg_automation_result_t){.token=m->sequence,.outcome=outcome,.error=error,.cleanup_error=cleanup};
     if(outcome==EG_AUTO_OUTCOME_SUCCESS)s->last.result=result;
-    s->error=error?error:cleanup;
     s->state=outcome==EG_AUTO_OUTCOME_SUCCESS?EG_AUTO_COMPLETED:EG_AUTO_FAILED;
     m->active=EG_AUTOMATION_NONE;m->tool_token=0;m->cancel_requested=false;
     m->timeout_us=EG_AUTOMATION_NO_DEADLINE;
@@ -452,7 +456,7 @@ static void settle(eg_automation_t *m,uint8_t outcome,esp_err_t error,esp_err_t 
 esp_err_t eg_automation_finish(eg_automation_t *m,uint32_t token,esp_err_t error)
 {
     if(!mutable(m)||m->tool_token)return ESP_ERR_INVALID_STATE;
-    if(!token||m->active==EG_AUTOMATION_NONE||m->slots[m->active].token!=token)return ESP_ERR_NOT_FOUND;
+    if(!token||m->active==EG_AUTOMATION_NONE||m->sequence!=token)return ESP_ERR_NOT_FOUND;
     settle(m,error?EG_AUTO_OUTCOME_FAILED:EG_AUTO_OUTCOME_SUCCESS,error,ESP_OK,(eg_tool_result_t){0});
     return ESP_OK;
 }
@@ -502,7 +506,7 @@ static esp_err_t reconcile(eg_automation_t *m,uint64_t now)
 esp_err_t eg_automation_cancel_run(eg_automation_t *m,uint32_t token)
 {
     if(!mutable(m))return ESP_ERR_INVALID_STATE;
-    if(!token||!m->tool_token||m->active==EG_AUTOMATION_NONE||m->slots[m->active].token!=token)
+    if(!token||!m->tool_token||m->active==EG_AUTOMATION_NONE||m->sequence!=token)
         return ESP_ERR_NOT_FOUND;
     m->cancel_requested=true;return ESP_OK;
 }

@@ -19,6 +19,12 @@
 #include "eg_automation.h"
 #ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
 #include "eg_automation_dispatch.h"
+#ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
+#include "eg_automation_management.h"
+#endif
+#ifdef EG_BUILD_HAS_AUTOMATION_REFERENCE
+#include "eg_automation_reference.h"
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #ifdef EG_BUILD_HAS_POWER
@@ -278,6 +284,17 @@ static const eg_system_diagnostic_sources_t system_diagnostics={
 #ifdef EG_BUILD_HAS_SYSTEM_TIME
 static eg_time_t system_time;
 #endif
+#if defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) && defined(EG_BUILD_HAS_AUTOMATION_PERSISTENCE)
+static esp_err_t management_automation_save(void *ctx,const uint8_t *request,size_t n,eg_management_value_t *out)
+{
+    (void)request;
+    if(!out||n)return ESP_ERR_INVALID_ARG;
+    if(!automation.started||lifecycle.mode!=EG_BOOT_NORMAL)return ESP_ERR_INVALID_STATE;
+    *out=(eg_management_value_t){.length=1};
+    out->bytes[0]=(uint8_t)eg_automation_store_save(ctx,&automation,&config);
+    return ESP_OK;
+}
+#endif
 static const eg_management_operation_t management_ops[]={
     {.id=EG_MGMT_OP_CAPABILITIES,.name="capabilities",.group=EG_MGMT_SYSTEM,
      .access=EG_MGMT_READ,.response_max=16,.handle=eg_management_capabilities,.context=&capabilities},
@@ -311,6 +328,24 @@ static const eg_management_operation_t management_ops[]={
     {.id=EG_MGMT_OP_TOOL_RUN,.name="tool-run",.group=EG_MGMT_TOOLS,.access=EG_MGMT_WRITE,
      .required=EG_CAP_TOOLS,.request_size=2,.response_max=EG_MGMT_TOOL_RUN_BYTES,.handle=eg_management_tool_run,.context=&tools},
 #endif
+#ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
+    {.id=EG_MGMT_OP_AUTO_READ,.name="automation-read",.group=EG_MGMT_AUTOMATION,.access=EG_MGMT_READ,
+     .request_size=3,.response_max=EG_MANAGEMENT_BYTES,.handle=eg_automation_manage_read,.context=&automation},
+    {.id=EG_MGMT_OP_AUTO_PUT,.name="automation-put",.group=EG_MGMT_AUTOMATION,.access=EG_MGMT_WRITE,
+     .required=EG_CAP_AUTOMATION,.request_size=EG_AUTO_META_BYTES,.handle=eg_automation_manage_put,.context=&automation},
+    {.id=EG_MGMT_OP_AUTO_TEXT,.name="automation-text",.group=EG_MGMT_AUTOMATION,.access=EG_MGMT_WRITE,
+     .required=EG_CAP_AUTOMATION,.request_size=EG_AUTO_TEXT_BYTES,.handle=eg_automation_manage_text,.context=&automation},
+    {.id=EG_MGMT_OP_AUTO_COMMAND,.name="automation-command",.group=EG_MGMT_AUTOMATION,.access=EG_MGMT_WRITE,
+     .required=EG_CAP_AUTOMATION,.request_size=EG_AUTO_COMMAND_BYTES,.handle=eg_automation_manage_command,.context=&automation},
+#ifdef EG_BUILD_HAS_AUTOMATION_PERSISTENCE
+    {.id=EG_MGMT_OP_AUTO_SAVE,.name="automation-save",.group=EG_MGMT_AUTOMATION,.access=EG_MGMT_WRITE,
+     .required=EG_CAP_AUTOMATION,.response_max=1,.handle=management_automation_save,.context=&automation_store},
+#endif
+#ifdef EG_BUILD_HAS_AUTOMATION_REFERENCE
+    {.id=EG_MGMT_OP_AUTO_REFERENCE,.name="automation-reference",.group=EG_MGMT_AUTOMATION,.access=EG_MGMT_WRITE,
+     .required=EG_CAP_AUTOMATION,.request_size=3,.handle=eg_automation_reference_install,.context=&automation},
+#endif
+#endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_STORAGE
     {.id=EG_MGMT_OP_STORAGE_STATUS,.name="storage-status",.group=EG_MGMT_STORAGE,.access=EG_MGMT_READ,
      .response_max=EG_MGMT_STORAGE_STATUS_MAX,.handle=eg_management_storage_status,.context=&storage},
@@ -324,7 +359,7 @@ static int32_t management_init(void)
 #endif
     if(eg_management_init(&management,management_ops,sizeof(management_ops)/sizeof(management_ops[0]),
         &capabilities,&events)==EG_MGMT_OK){
-#if defined(EG_BUILD_HAS_MANAGEMENT_CONFIG) || defined(EG_BUILD_HAS_MANAGEMENT_TOOLS) || defined(EG_BUILD_HAS_MANAGEMENT_STORAGE)
+#if defined(EG_BUILD_HAS_MANAGEMENT_CONFIG) || defined(EG_BUILD_HAS_MANAGEMENT_TOOLS) || defined(EG_BUILD_HAS_MANAGEMENT_STORAGE) || defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT)
         /* Opt-in config reads; no management write permission at boot. */
         eg_management_policy_t policy=management.policy;
 #ifdef EG_BUILD_HAS_MANAGEMENT_CONFIG
@@ -335,6 +370,9 @@ static int32_t management_init(void)
 #endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_STORAGE
         policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_STORAGE);
+#endif
+#ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
+        policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_AUTOMATION);
 #endif
         if(eg_management_set_policy(&management,policy)!=EG_MGMT_OK){
             (void)eg_management_shutdown(&management);
@@ -1096,6 +1134,9 @@ static const eg_manager_t managers[] = {
 #ifdef EG_BUILD_HAS_MANAGEMENT_STORAGE
         |EG_MANAGER_BIT(M_STORAGE)
 #endif
+#ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
+        |EG_MANAGER_BIT(M_AUTOMATION)
+#endif
      ,.init=management_init,.stop=management_stop},
 #endif
 #ifdef EG_BUILD_HAS_DISPLAY
@@ -1354,6 +1395,9 @@ static void console_command(eg_console_command_t command, void *context)
         eg_capabilities_set_ready(&capabilities, EG_CAP_SERIAL_CONSOLE, false);
         return;
     case EG_CONSOLE_HELP:
+#ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
+        puts("auto help - local automation management");
+#endif
         puts("help | status | memory | capabilities | managers | resources\n"
              "config show | config boot normal | config boot safe\n"
              "config report on | config report off | config save | config discard | exit");
@@ -1572,7 +1616,15 @@ static uint32_t automation_console_wait(void *context)
     return ms>=UINT32_MAX?UINT32_MAX-1:(uint32_t)ms;
 }
 #if !defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_WEB_PANEL)
-static bool automation_console_line(char *line,void *ctx){(void)line;(void)ctx;return false;}
+static bool automation_console_line(char *line,void *ctx)
+{
+    (void)ctx;
+#ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
+    return eg_automation_console_line(line,&management);
+#else
+    (void)line;return false;
+#endif
+}
 static int32_t automation_console_close(void *ctx){(void)ctx;return ESP_OK;}
 #endif
 #endif
@@ -1808,11 +1860,20 @@ static bool ui_run(void)
 #if defined(EG_BUILD_HAS_TOOL_CONSOLE) && defined(EG_BUILD_HAS_ADDON_MANAGER)
 static bool tools_and_addons_line(char *line,void *context)
 {
+#ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
+    if(eg_automation_console_line(line,&management))return true;
+#endif
     if(eg_addon_console_line(line,&addons,&saved_tool_prefs,&config))return true;
     return eg_tool_console_line(line,context);
 }
 #endif
 
+#if defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) && defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_ADDON_MANAGER) && !defined(EG_BUILD_HAS_WEB_PANEL)
+static bool automation_and_tools_line(char *line,void *ctx)
+{
+    return eg_automation_console_line(line,&management)||eg_tool_console_line(line,ctx);
+}
+#endif
 #if defined(EG_BUILD_HAS_WEB_PANEL) && defined(EG_BUILD_HAS_SERIAL_CONSOLE)
 typedef struct {
     eg_panel_console_t panel;
@@ -1823,6 +1884,9 @@ typedef struct {
 static bool panel_session_line(char *line,void *ctx)
 {
     eg_panel_session_t *s=ctx;
+#ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
+    if(eg_automation_console_line(line,&management))return true;
+#endif
     if(eg_panel_console_line(line,&s->panel))return true;
 #ifdef EG_BUILD_HAS_TOOL_CONSOLE
 #ifdef EG_BUILD_HAS_ADDON_MANAGER
@@ -1907,6 +1971,8 @@ void app_main(void)
     const eg_console_hooks_t hooks={
 #ifdef EG_BUILD_HAS_ADDON_MANAGER
                                     .line=tools_and_addons_line,
+#elif defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT)
+                                    .line=automation_and_tools_line,
 #else
                                     .line=eg_tool_console_line,
 #endif

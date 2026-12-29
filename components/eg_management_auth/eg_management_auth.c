@@ -2,7 +2,7 @@
 #include "mbedtls/sha256.h"
 #include "mbedtls/platform_util.h"
 
-_Static_assert(EG_AUTH_GROUP_MASK==EG_MGMT_ALL_GROUPS,"auth wire group mask");
+_Static_assert(EG_AUTH_GROUP_MASK==(EG_MGMT_GROUP(EG_MGMT_AUTOMATION)-1u),"auth wire group mask");
 _Static_assert(sizeof(eg_management_auth_t)<=52,"auth resident budget");
 
 static bool equal_digest(const uint8_t *a,const uint8_t *b)
@@ -42,7 +42,7 @@ eg_config_save_result_t eg_management_auth_provision(eg_management_auth_t *a,eg_
     const eg_config_state_t *core,const uint8_t *token,size_t length,uint16_t reads,uint16_t writes)
 {
     if(!can_provision(a,m,core))return EG_SAVE_BLOCKED;
-    if(!reads||(reads&~EG_MGMT_ALL_GROUPS)||(writes&~reads))return EG_SAVE_INVALID;
+    if(!reads||(reads&~EG_AUTH_GROUP_MASK)||(writes&~reads))return EG_SAVE_INVALID;
     eg_auth_record_t record={.read_groups=reads,.write_groups=writes};
     eg_config_save_result_t result=EG_SAVE_INVALID;
     if(digest(token,length,record.digest))result=eg_auth_store_save(&a->store,core,&record);

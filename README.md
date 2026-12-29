@@ -126,3 +126,5 @@ Stage 9J-9L adds bounded Event Manager triggers, source/detail filters, signed v
 Stage 9M-9O adds optional `automation-persistence`: versioned CRC-checked NVS definitions and enablement, explicit compare-before-save, safe inert restoration and no runtime checkpoint writes. No filesystem, PSRAM or additional task.
 
 Stage 9P-9R adds optional `automation-dispatch`: cooperative normal-boot execution in the existing owner task, merged tool/automation wake deadlines and deadline-aware automatic light sleep on coordinated headless compositions. No new task, timer, queue or mandatory power/clock dependency.
+
+Stage 9S-9U adds optional `automation-management` and `automation-reference`: bounded trusted-local rule configuration, status, manual invocation, explicit save, serial commands and disabled reference templates. Remote privileges, default compositions, and the existing persistence format remain unchanged.

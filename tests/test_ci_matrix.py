@@ -59,6 +59,9 @@ class CISelectionTests(unittest.TestCase):
             names = {r["case"] for r in rows if r["target"] == target}
             self.assertTrue({"management-tools","stage8-network-panel"} <= names)
         self.assertLess(len(rows), 20)
+        rows, mode, _ = self.select(paths=["components/eg_automation/eg_automation.c"])
+        self.assertEqual(mode,"fast")
+        self.assertTrue({"esp32s3/automation-dispatch-ui","esp32p4/automation-dispatch-ui"} <= set(map(key,rows)))
         rows, mode, _ = self.select(paths=["components/eg_ethernet_common/eg_ethernet_common.c"])
         self.assertEqual(mode, "fast")
         self.assertTrue(any("ethernet-native" in r["expect"] for r in rows if r["target"]=="esp32p4"))

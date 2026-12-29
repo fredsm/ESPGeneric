@@ -8,6 +8,13 @@ static eg_config_state_t config;
 static eg_network_t network;
 static unsigned starts,stops,provisions,revokes;
 static bool fail_start,fail_stop,lose_link;
+static const eg_management_operation_t tool_op={.name="tool-run",.group=EG_MGMT_TOOLS,.access=EG_MGMT_WRITE};
+static bool scope;
+size_t eg_management_count(const eg_management_t *mg){assert(mg==&m);return scope?1:0;}
+const eg_management_operation_t *eg_management_at(const eg_management_t *mg,size_t i)
+{assert(mg==&m);return scope&&!i?&tool_op:NULL;}
+eg_management_code_t eg_management_set_policy(eg_management_t *mg,eg_management_policy_t p)
+{assert(mg==&m);m.policy=p;return EG_MGMT_OK;}
 bool eg_server_sleep_quiescent(const eg_server_t *x)
 {return x->initialized&&!x->active&&!x->quarantined;}
 esp_err_t eg_net_pump(eg_network_t *x,TickType_t ticks){assert(x==&network&&!ticks);return ESP_OK;}
@@ -31,13 +38,15 @@ esp_err_t eg_server_pump(eg_server_t *x)
 eg_config_save_result_t eg_management_auth_provision(eg_management_auth_t *au,eg_management_t *mg,
     const eg_config_state_t *c,const uint8_t *token,size_t n,uint16_t read,uint16_t write)
 {
-    assert(au==&a&&mg==&m&&c==&config&&n==32&&read==3&&!write);
+    assert(au==&a&&mg==&m&&c==&config&&n==32&&read==m.policy.read_groups);
+    assert(!write||(scope&&write==EG_MGMT_GROUP(EG_MGMT_TOOLS)));
     for(size_t i=0;i<n;++i)assert(token[i]==(i<16?0x11:0x22));
+    a.store.status=EG_CONFIG_LOADED;a.store.value.read_groups=read;a.store.value.write_groups=write;
     ++provisions;return EG_SAVE_OK;
 }
 eg_config_save_result_t eg_management_auth_revoke(eg_management_auth_t *au,eg_management_t *mg,
     const eg_config_state_t *c)
-{assert(au==&a&&mg==&m&&c==&config);++revokes;return EG_SAVE_OK;}
+{assert(au==&a&&mg==&m&&c==&config);++revokes;a.store.value.write_groups=0;return EG_SAVE_OK;}
 static void line(eg_panel_console_t *p,const char *text)
 {
     char b[64];memset(b,0,sizeof(b));strcpy(b,text);
@@ -52,7 +61,7 @@ static void stage(eg_panel_console_t *p)
 int main(void)
 {
     eg_panel_console_t p={.server=&s,.management=&m,.auth=&a,.config=&config};
-    s.initialized=true;s.network=&network;m.initialized=true;m.policy.read_groups=EG_MGMT_ALL_GROUPS;a.initialized=true;
+    s.initialized=true;s.network=&network;m.initialized=true;m.policy.read_groups=3;a.initialized=true;
     char unrelated[]="tool list";assert(!eg_panel_console_line(unrelated,&p)&&!strcmp(unrelated,"tool list"));
     assert(eg_panel_console_wait(&p)==UINT32_MAX);
     line(&p,"panel begin 4097 1");assert(!p.https);
@@ -75,6 +84,14 @@ int main(void)
     assert(eg_panel_console_wait(&p)==10);
     line(&p,"panel stop");assert(stops==1&&!p.https&&!p.started);
     line(&p,"panel revoke");assert(revokes==1);
+    line(&p,"panel tools on");assert(!m.policy.write_groups);
+    scope=true;m.policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_TOOLS)|EG_MGMT_GROUP(EG_MGMT_STORAGE);
+    line(&p,"panel token1 11111111111111111111111111111111");
+    line(&p,"panel token2 22222222222222222222222222222222");
+    line(&p,"panel provision tools");assert(provisions==2&&m.policy.write_groups==EG_MGMT_GROUP(EG_MGMT_TOOLS)&&p.tool_granted);
+    line(&p,"panel tools off");assert(!m.policy.write_groups&&!p.tool_granted);
+    line(&p,"panel tools on");assert(m.policy.write_groups&&p.tool_granted);
+    stage(&p);line(&p,"panel start sta");lose_link=true;assert(eg_panel_console_wait(&p)==UINT32_MAX&&!p.https&&!m.policy.write_groups);lose_link=false;
     stage(&p);fail_start=true;line(&p,"panel start sta");assert(!p.https&&!p.started);fail_start=false;
     stage(&p);line(&p,"panel start sta");lose_link=true;assert(eg_panel_console_wait(&p)==UINT32_MAX&&!p.https);lose_link=false;
     stage(&p);line(&p,"panel start sta");fail_stop=true;assert(eg_panel_console_close(&p)==ESP_FAIL&&p.https&&p.started);

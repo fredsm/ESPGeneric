@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "management-storage",
+  "kind": "feature",
+  "component": "eg_management_storage",
+  "targets": ["esp32s3", "esp32p4"],
+  "modes": ["board-specific", "generic-configurable"],
+  "requires": ["management", "storage"],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": ["eg_management_storage_status"]
+}

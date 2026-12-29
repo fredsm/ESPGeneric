@@ -16,6 +16,31 @@ static void clear_identity(eg_panel_console_t *p)
 }
 static bool idle(const eg_panel_console_t *p)
 {return p->server&&eg_server_sleep_quiescent(p->server)&&!p->started;}
+static bool tool_scope(const eg_panel_console_t *p)
+{
+    if(!p->management||!(p->management->policy.read_groups&EG_MGMT_GROUP(EG_MGMT_TOOLS)))return false;
+    for(size_t i=0;i<eg_management_count(p->management);++i){
+        const eg_management_operation_t *op=eg_management_at(p->management,i);
+        if(op&&op->group==EG_MGMT_TOOLS&&op->access==EG_MGMT_WRITE&&!strcmp(op->name,"tool-run"))return true;
+    }
+    return false;
+}
+static esp_err_t tool_policy(eg_panel_console_t *p,bool on)
+{
+    if(!p->management||!p->management->initialized)return on?ESP_ERR_INVALID_STATE:ESP_OK;
+    const uint16_t bit=EG_MGMT_GROUP(EG_MGMT_TOOLS);
+    eg_management_policy_t policy=p->management->policy;
+    if(on){
+        if(!tool_scope(p)||!p->auth||p->auth->store.status!=EG_CONFIG_LOADED||
+           !(p->auth->store.value.write_groups&bit))return ESP_ERR_INVALID_STATE;
+        policy.write_groups|=bit;
+    }else policy.write_groups&=(uint16_t)~bit;
+    if(policy.write_groups!=p->management->policy.write_groups){
+        if(eg_management_set_policy(p->management,policy)!=EG_MGMT_OK)return ESP_ERR_INVALID_STATE;
+        p->tool_granted=on;
+    }else if(!on)p->tool_granted=false;
+    return ESP_OK;
+}
 static uint8_t *cert(eg_panel_console_t *p){return (uint8_t *)(p->https+1);}
 static char *word(char **p)
 {
@@ -58,17 +83,19 @@ esp_err_t eg_panel_console_close(eg_panel_console_t *p)
 {
     if(!p)return ESP_ERR_INVALID_ARG;
     clear_token(p);
+    esp_err_t policy_error=p->tool_granted?tool_policy(p,false):ESP_OK;
     if(p->started){
         if(p->server->quarantined)return ESP_ERR_INVALID_STATE;
         if(p->server->active){esp_err_t e=eg_server_stop(p->server);if(e)return e;}
     }
-    clear_identity(p);return ESP_OK;
+    clear_identity(p);return policy_error;
 }
 uint32_t eg_panel_console_wait(eg_panel_console_t *p)
 {
     if(!p||!p->started)return UINT32_MAX;
     if(p->server->active)(void)eg_server_pump(p->server);
     if(!p->server->active){
+        if(p->tool_granted)(void)tool_policy(p,false);
         if(!p->server->quarantined)clear_identity(p);
         return UINT32_MAX;
     }
@@ -85,8 +112,11 @@ bool eg_panel_console_line(char *line,eg_panel_console_t *p)
     if(!action||cursor){if(action&&!strncmp(action,"token",5))clear_token(p);goto done;}
     if(!strcmp(action,"status")&&!arg){report(p);error=ESP_OK;goto done;}
     if(!strcmp(action,"stop")&&!arg){error=eg_panel_console_close(p);goto done;}
+    if(!strcmp(action,"tools")&&arg&&!b&&(!strcmp(arg,"on")||!strcmp(arg,"off"))){
+        error=tool_policy(p,!strcmp(arg,"on"));goto done;
+    }
     if(!idle(p)){error=ESP_ERR_INVALID_STATE;goto done;}
-    if(!strcmp(action,"clear")&&!arg){clear_identity(p);clear_token(p);error=ESP_OK;}
+    if(!strcmp(action,"clear")&&!arg){clear_identity(p);clear_token(p);error=p->tool_granted?tool_policy(p,false):ESP_OK;}
     else if(!strcmp(action,"begin")){
         uint16_t cl,kl;
         if(!number(arg,&cl)||!number(b,&kl))goto done;
@@ -106,16 +136,20 @@ bool eg_panel_console_line(char *line,eg_panel_console_t *p)
         if(!arg||b||strlen(arg)!=32||(second&&p->token_parts!=1)||
            unhex(arg,p->token+(second?16:0),16)!=16){clear_token(p);goto done;}
         p->token_parts=second?2:1;error=ESP_OK;
-    }else if(!strcmp(action,"provision")&&!arg){
+    }else if(!strcmp(action,"provision")&&!b&&(!arg||!strcmp(arg,"tools"))){
         if(p->token_parts!=2){clear_token(p);goto done;}
+        bool allow_tools=arg!=NULL;
+        if((allow_tools&&!tool_scope(p))||tool_policy(p,false)){clear_token(p);error=ESP_ERR_INVALID_STATE;goto done;}
         uint16_t groups=p->management->policy.read_groups&
-            (EG_MGMT_GROUP(EG_MGMT_SYSTEM)|EG_MGMT_GROUP(EG_MGMT_CONFIG));
+            (EG_MGMT_GROUP(EG_MGMT_SYSTEM)|EG_MGMT_GROUP(EG_MGMT_CONFIG)|
+             EG_MGMT_GROUP(EG_MGMT_STORAGE)|EG_MGMT_GROUP(EG_MGMT_TOOLS));
         eg_config_save_result_t r=eg_management_auth_provision(p->auth,p->management,p->config,
-            p->token,sizeof(p->token),groups,0);
+            p->token,sizeof(p->token),groups,allow_tools?EG_MGMT_GROUP(EG_MGMT_TOOLS):0);
         clear_token(p);printf("Provision result=%u\n",(unsigned)r);
-        error=(r==EG_SAVE_OK||r==EG_SAVE_UNCHANGED)?ESP_OK:ESP_FAIL;
+        error=(r==EG_SAVE_OK||r==EG_SAVE_UNCHANGED)?tool_policy(p,allow_tools):ESP_FAIL;
     }else if(!strcmp(action,"revoke")&&!arg){
         clear_token(p);
+        if(tool_policy(p,false)){error=ESP_ERR_INVALID_STATE;goto done;}
         eg_config_save_result_t r=eg_management_auth_revoke(p->auth,p->management,p->config);
         printf("Revoke result=%u\n",(unsigned)r);error=(r==EG_SAVE_OK||r==EG_SAVE_UNCHANGED)?ESP_OK:ESP_FAIL;
     }else if(!strcmp(action,"start")&&arg&&!b&&p->https&&p->cert_used==p->cert_len&&p->key_used==p->key_len){

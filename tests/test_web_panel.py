@@ -26,7 +26,7 @@ class WebPanelTests(unittest.TestCase):
         fingerprint=base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
         self.assertIn("sha256-"+fingerprint,(p/"eg_web_panel.c").read_text())
         self.assertLessEqual(len(html.encode()),8192)
-        self.assertEqual(set(re.findall(r'data-op="(\d+)"',html)),{"1","2","3","4","6","8"})
+        self.assertEqual(set(re.findall(r'data-op="(\d+)"',html)),{"1","2","3","4","6","8","10","11","12"})
         self.assertNotRegex(html,r"localStorage|sessionStorage|document\.cookie|innerHTML|setInterval|https?://")
         self.assertEqual(script.count('fetch("/api/v1"'),1)
         self.assertIn('credentials:"omit"',script)

@@ -249,7 +249,7 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
 
 # Explicit sleep is opt-in by composition; unknown future modules fail closed.
 POWER_SLEEP_MODULES = frozenset({
-    "power", "tool-runtime", "peripheral-manager", "management", "management-config", "management-api", "management-auth", "management-http", "management-https", "web-panel", "system-info", "system-diagnostics", "system-time", "battery", "battery-adc", "connectivity", "network", "storage", "wifi-native", "wifi-hotspot",
+    "power", "tool-runtime", "peripheral-manager", "management", "management-config", "management-api", "management-auth", "management-http", "management-https", "web-panel", "management-tools", "management-storage", "system-info", "system-diagnostics", "system-time", "battery", "battery-adc", "connectivity", "network", "storage", "wifi-native", "wifi-hotspot",
     "wifi-hosted", "ble-native", "ethernet-native", "ethernet-spi",
     "storage-flash", "storage-sdspi", "storage-sdmmc", "gpio", "i2c", "spi", "uart",
 })
@@ -257,6 +257,10 @@ POWER_SLEEP_MODULES = frozenset({
 
 def power_sleep_supported(selected):
     allowed = POWER_SLEEP_MODULES
+    if "management-tools" in selected:
+        # Reviewed reference tools and add-on preference metadata only.
+        # Existing tool runtime and storage guards still block live sessions.
+        allowed |= {"reference-tools", "addon-manager"}
     if "peripheral-power" in selected:
         # Only reviewed providers whose close releases or quarantines every
         # hardware claim. Active sessions always block the runtime guard.

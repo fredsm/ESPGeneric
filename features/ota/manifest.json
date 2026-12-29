@@ -24,6 +24,7 @@
     "eg_ota_write",
     "eg_ota_finish",
     "eg_ota_cancel",
-    "eg_ota_progress"
+    "eg_ota_progress",
+    "eg_ota_manifest_check"
   ]
 }

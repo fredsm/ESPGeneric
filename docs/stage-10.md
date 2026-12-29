@@ -6,8 +6,8 @@ no-PSRAM builds. Existing providers and all default compositions are retained.
 | Increment | Scope | Status |
 | --- | --- | --- |
 | 10A–10C | OTA lifecycle, A/B layouts, read-only compatibility discovery | Complete; CI 52596285578 green |
-| 10D–10F | Native flash streaming, verification and cancellation | Implemented; native CI pending |
-| 10G–10I | Signed release metadata, identity and version policy | Planned |
+| 10D–10F | Native flash streaming, verification and cancellation | Implemented; native size gates failed in CI 52598382684 |
+| 10G–10I | Signed release metadata, identity and version policy | Implemented; Fast CI pending |
 | 10J–10L | HTTPS download and connectivity coordination | Planned |
 | 10M–10O | Local storage and trusted local streaming | Planned |
 | 10P–10R | Trial acceptance/rollback, power and lifecycle coordination | Planned |
@@ -167,3 +167,87 @@ forbids activation/rollback/resume symbols. Fast CI selects four OTA cases
 plus ten baseline cases; unrelated shared verifier changes still run full CI.
 Physical flash writes, timing, peak stack and heap qualification remain
 pending.
+
+
+## 10G-10I: authenticated staging and compatibility policy
+
+The optional OTA feature now requires signed metadata before reserving an
+installation token, and authenticates every complete stream before it can
+be marked STAGED. The read-only identity check remains available but is
+not an authorization mechanism. No unsigned or caller-supplied trust-key
+override. The embedded deployment anchor defaults empty, so an ordinary
+OTA CI build can discover its slots but cannot admit an install.
+
+### Fixed wire format (EGU1)
+
+Exactly 148 bytes, no JSON parser, allocation, certificate chain, or
+variable-length fields on the device. The first 84 bytes are signed using
+ECDSA P-256 / SHA-256. Numeric fields are little endian, except the raw
+signature scalars.
+
+| Offset | Length | Field |
+| ---: | ---: | --- |
+| 0 | 4 | ASCII EGU1 |
+| 4 | 4 | Schema 1, layout 1, algorithm 1, flags 0 |
+| 8 | 4 | Exact image bytes |
+| 12 | 6 | Major, minor, patch (uint16 each) |
+| 18 | 2 | Reserved, zero |
+| 20 | 32 | Binary compatibility SHA-256 |
+| 52 | 32 | SHA-256 of exact native binary |
+| 84 | 64 | Raw ECDSA r and s, 32 bytes big endian each |
+
+The compatibility digest binds the board, target, memory variant,
+partition layout and module set. Only canonical three-field versions
+(0 through 65535 per field, no padding or suffix) strictly newer than
+the running SDK app version are permitted. Equal-version reinstall,
+downgrade and cross-composition updates are rejected. The actual staged
+native descriptor must match the signed release version. This is a
+running-image version policy, not a hardware eFuse anti-rollback floor.
+
+### Offline release preparation
+
+Use an independently protected P-256 private key outside the repository.
+OpenSSL is needed on the signing host only. Derive the SEC1 public point:
+
+```sh
+python -m tools.ota_manifest key-hex --key /secure/release-key.pem
+```
+
+Set the resulting 130-character public point as
+CONFIG_EG_OTA_TRUST_KEY_HEX in the explicitly provisioned OTA build's
+sdkconfig defaults. Never include the private key in firmware or CI.
+Use CONFIG_APP_PROJECT_VER_FROM_CONFIG=y and CONFIG_APP_PROJECT_VER
+(e.g. "0.0.2") to assign a canonical release version; prepare the initial
+running firmware with the same trust anchor and a lower canonical version.
+Build the identical target/composition/layout, then sign verified build
+artifacts without altering them:
+
+```sh
+python -m tools.ota_manifest package --build build-release --key /secure/release-key.pem --output firmware.manifest
+```
+
+Distribute the 148-byte manifest and espgeneric.bin separately. The tool
+checks artifact digests, target, native descriptor and image size, and
+refuses to overwrite an existing manifest. Key rotation, TLS download,
+local transport and activation are not introduced here.
+
+### Resource and regression gates
+
+One native mbedTLS SHA-256 context and expected digest/version are held in
+the caller-owned manager (compile-time ceiling 384 bytes). ECDSA uses the
+native P-256 primitives and temporary SDK allocations only during admission.
+No added task, queue, flash buffer, PSRAM, transport, new persistence or
+automatic retry. Hash state is freed on finish, cancellation and failure.
+All existing native image validation, no-activation and cleanup gates remain.
+Host tests use independent OpenSSL signing/verification and both target
+configurations; native CI checks actual SDK authentication symbol linkage.
+
+CI 52598382684 compiled all four native OTA compositions and verified their
+composition, but exceeded the discovery-only size limits. The measured
+native writer baseline is now recorded in stage10_auth_reference. Only
+the four OTA budgets have changed, provisionally allowing 64 KiB linked
+image/binary and 2 KiB DIRAM beyond those measurements for native crypto.
+All 227 earlier cases and their ceilings remain unchanged. Actual crypto
+size and peak runtime heap/stack must be measured before Stage 10 closure.
+Physical flash tests, secure boot/enforced rollback and activation remain
+separate; native bootloader fallback is not a distribution security boundary.

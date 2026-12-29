@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include "esp_err.h"
 #include "eg_capabilities.h"
+#include "mbedtls/sha256.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,9 +13,10 @@ extern "C" {
 #define EG_OTA_LAYOUT_VERSION 1
 #define EG_OTA_CHUNK_MAX 4096u
 #define EG_OTA_WRITE_ALIGNMENT 16u
+#define EG_OTA_MANIFEST_SIGNED_BYTES 84u
+#define EG_OTA_MANIFEST_BYTES 148u
 
-/* Immutable build identity, not an authenticity assertion. Candidate metadata
- * is bounded and must be authenticated separately before any future write. */
+/* Immutable build identity; candidate compatibility alone cannot authorize writes. */
 typedef struct {
     const char *target, *board, *variant, *version, *compatibility;
     uint8_t layout_version;
@@ -24,6 +26,11 @@ typedef struct {
     uint32_t image_bytes;
     uint8_t layout_version;
 } eg_ota_candidate_t;
+typedef struct {
+    eg_ota_candidate_t candidate;
+    uint16_t version[3];
+    uint8_t sha256[32];
+} eg_ota_manifest_info_t;
 typedef struct {
     uint32_t flash_bytes, slot_bytes;
     uint8_t running_slot, boot_slot, inactive_slot;
@@ -44,6 +51,10 @@ typedef struct {
     eg_ota_status_t status;
     eg_ota_progress_t progress;
     uint32_t sequence, native_handle;
+    mbedtls_sha256_context hash;
+    uint8_t expected_hash[32];
+    uint16_t expected_version[3];
+    bool hash_active;
 } eg_ota_t;
 
 /* Normal-boot discovery is read-only. All APIs are single owner task;
@@ -56,15 +67,19 @@ eg_ota_identity_t eg_ota_identity(void);
  * No signature, image format or version/downgrade approval is implied. */
 esp_err_t eg_ota_compatible(const eg_ota_t *ota, const eg_ota_candidate_t *candidate);
 
-/* Trusted owner-only staging API. No authentication or activation is implied.
- * Reserve one boot-local token; native flash begin is deferred until a valid
- * first chunk. Invalid chunk offsets/lengths do not advance the session.
- * First chunk must contain the complete native header. Non-final chunks must
- * be 16-byte aligned; max chunk 4096. Buffer is borrowed for the call only. */
-esp_err_t eg_ota_begin(eg_ota_t *ota, const eg_ota_candidate_t *candidate, uint32_t *token);
+/* Read-only authenticated admission for a fixed 148-byte wire manifest.
+ * Strictly newer canonical MAJOR.MINOR.PATCH; signature uses the compiled
+ * deployment trust anchor. No unsigned/caller-key override. */
+esp_err_t eg_ota_manifest_check(const eg_ota_t *ota,const uint8_t *manifest,size_t length,
+                                eg_ota_manifest_info_t *out);
+/* The same authenticated manifest is required on every begin. No flash
+ * operation until the first header passes validation. All chunks have
+ * 16-byte aligned lengths, max 4096; buffer borrowed for the call only. */
+esp_err_t eg_ota_begin(eg_ota_t *ota,const uint8_t *manifest,size_t length,uint32_t *token);
 esp_err_t eg_ota_write(eg_ota_t *ota, uint32_t token, uint32_t offset, const void *data, size_t length);
 /* Finish requires the exact advertised byte count and native image validation;
- * incomplete finish aborts. STAGED means structurally valid, not authenticated. */
+ * incomplete finish aborts. STAGED means authenticated and native-validated,
+ * but never selected for boot in this increment. */
 esp_err_t eg_ota_finish(eg_ota_t *ota, uint32_t token);
 esp_err_t eg_ota_cancel(eg_ota_t *ota, uint32_t token);
 /* Readable even after readiness is lost/cleanup quarantined. */

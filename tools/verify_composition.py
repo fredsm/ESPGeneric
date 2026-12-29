@@ -162,6 +162,9 @@ def main():
                           "esp_ota_mark_app_valid_cancel_rollback", "esp_ota_mark_app_invalid_rollback_and_reboot"} & symbols),
                     "OTA staging must not link activation, resume or rollback operations")
         panel_console = {"web-panel", "serial-console"} <= expected
+        if "ota" in expected:
+            require({"mbedtls_ecdsa_verify", "mbedtls_sha256_update", "esp_ota_get_partition_description"} <= symbols,
+                    "missing native OTA authentication linkage")
         panel_symbols = {"eg_panel_console_line", "eg_panel_console_wait", "eg_panel_console_close"}
         require((panel_symbols <= symbols) if panel_console else not (panel_symbols & symbols),
                 "unexpected physical panel console linkage")

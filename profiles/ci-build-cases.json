@@ -3105,6 +3105,66 @@
       "fast": false,
       "fixture": "",
       "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "automation-persistence",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "tool-runtime,automation,automation-persistence",
+      "expect": "automation,automation-persistence,tool-runtime",
+      "board": "",
+      "group": "automation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "automation-persistence-coexist",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "management-tools,management-storage,system-info,system-diagnostics,system-time,management-local,tool-console,automation,automation-persistence",
+      "expect": "addon-manager,automation,automation-persistence,management,management-config,management-local,management-storage,management-tools,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime",
+      "board": "",
+      "group": "automation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "automation-persistence",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "tool-runtime,automation,automation-persistence",
+      "expect": "automation,automation-persistence,tool-runtime",
+      "board": "",
+      "group": "automation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "automation-persistence-coexist",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "management-tools,management-storage,system-info,system-diagnostics,system-time,management-local,tool-console,automation,automation-persistence",
+      "expect": "addon-manager,automation,automation-persistence,management,management-config,management-local,management-storage,management-tools,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime",
+      "board": "",
+      "group": "automation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

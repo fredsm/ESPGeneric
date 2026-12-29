@@ -12,7 +12,7 @@ safe boot skips optional initialization.
 | 9D–9F | Boot, initial delay, interval and calendar trigger policies | Implemented |
 | 9G–9I | Tool Manager bridge, admission, timeout/cancellation and results | Implemented |
 | 9J–9L | Event triggers and bounded conditions | Implemented |
-| 9M–9O | Versioned persistent configuration and restore | Planned |
+| 9M–9O | Versioned persistent configuration and restore | Implemented |
 | 9P–9R | Owner dispatch, idle/wake and power coordination | Planned |
 | 9S–9U | Optional local management, UI/API and reference automations | Planned |
 | 9V–9X | Edge-case, resource-budget and compatibility closure | Planned |
@@ -42,7 +42,7 @@ wrap or alias after shutdown/reinit. Capability loss discards unclaimed work
 at the next pump. Re-enabling does not automatically replay anything.
 
 At 9A-9C there was no trigger adapter. There is still no autonomous dispatch,
-persistent storage, power hook, or UI/API route. No existing
+power hook, or UI/API route. No existing
 main-loop pacing, sleep behavior or tool invocation path changes. Future
 deadline-aware integration must respect the existing user-selectable power
 saving policy and safe boot. All mutations belong to the owner task, not
@@ -177,6 +177,56 @@ unavailable providers or to cancel a running tool when a condition changes.
 No production dispatch loop change or additional task, timer, queue,
 mandatory provider or polling is introduced here.
 
+## Persistent definitions (9M-9O)
+
+Select the independent `automation-persistence` feature to restore/save the
+same manager's definitions and global enablement. The RAM-only `automation`
+feature and minimal firmware remain unchanged. The existing eg_config
+component owns all NVS access through the existing 12 KiB settings partition;
+the automation record uses namespace `automation`, key `rules`. No partition
+change, filesystem/SD prerequisite, or long-lived NVS handle.
+
+Schema v1 is a canonical, stable-ID-sorted, little-endian variable-length
+record: 12-byte header (magic, version, global enablement, count, reserved
+bytes and CRC32), then 115 bytes per definition, at most 932 bytes total.
+Rules include trigger, initial delay/interval/cooldown, calendar and event
+filters, readiness condition, timeout, tool ID, typed arguments, text/name
+and enablement. Unused name/text bytes are zeroed; only referenced text is
+stored. Native struct padding, pointers, active execution/tokens/results,
+pending events, timestamps, deadlines and cooldown runtime never persist.
+CRC32 detects accidental corruption, not malicious tampering; NVS is local
+configuration, not a secret vault.
+
+Normal boot restore runs after Tool Manager availability, into an empty,
+disabled, unstarted manager. Definitions are checked against the current
+tool schema and trigger limits; duplicate IDs, invalid canonical fields,
+unknown versions, missing tools, unavailable bus slots, wrong NVS type/length
+and read/cleanup failures leave automation disabled without modifying flash.
+Partial restoration rolls back all definitions/subscriptions. Safe boot
+skips optional lifecycle initialization entirely; the store also explicitly
+blocks load/save when core settings indicate safe boot or invalid state.
+Restoring an enabled flag does not start any schedule, run any tool or
+initialize any additional network/sensor provider. Owner dispatch and the
+two-second startup grace are integrated in 9P-9R.
+
+Saving is an explicit owner operation, blocked during active execution,
+quarantine or unsafe core state. It rereads the saved record, checks loaded
+version/size/checksum, compares canonical bytes and writes/commits only when
+definitions or enablement differ. Unknown, corrupt or externally changed
+records are not overwritten; IO/commit/cleanup failure blocks further writes
+until a successful reload at an inert boundary. No implicit migration, erase,
+format, retry, save-on-boot, periodic save or per-run write.
+Management UI/API configuration and explicit save commands follow in 9S-9U.
+
+No second resident ruleset or retained wire buffer: store metadata is at most
+16 bytes. Each explicit load/save uses a single temporary <=932-byte record
+and bounded per-rule scratch on the owner stack. NVS SDK transient heap/stack
+usage is separate from the linked-memory budget and needs physical board
+qualification. Four new native cases isolate the persistence feature and
+local-management coexistence on both targets; measured 9J-9L CI reference
+52566408194 anchors independent +4 KiB firmware/image and +64 bytes linked
+DIRAM ceilings. The original automation-only ceilings remain unchanged.
+
 ## Validation and budgets
 
 Host tests exercise configuration/schema rejection, full catalog and sparse
@@ -194,7 +244,12 @@ cleanup quarantine. Event tests exercise subscriber saturation and release,
 filter/condition validation, signed comparison, wildcard matching, startup
 gate, FIFO boundaries, overflow, burst coalescing, grace/delay/cooldown,
 disabling/editing, running-tool feedback suppression and condition loss
-before admission. The 9A-9C resident/image regression ceilings remain fixed.
+before admission. Persistence tests exercise full catalog round-trip,
+canonical byte encoding, no boot execution or runtime serialization, safe
+boot, unsupported schemas, corruption, duplicate/missing tools, subscriber
+saturation, wrong type/length, read/init/deinit/commit failures, stale record
+protection, unchanged saves and explicit empty record. The 9A-9C resident/image
+regression ceilings remain fixed.
 
 Four appended native CI cases build the isolated and local-management coexist
 compositions on both targets, with no PSRAM requirement. Independent reference

@@ -122,3 +122,5 @@ Stage 9D-9F adds cooperative startup-grace, delayed, fixed-delay interval and UT
 Stage 9G-9I adds owner-task automation-to-tool admission via the existing background slot, finite cooperative timeouts, exact-token cancellation, per-rule scalar results and fail-closed cleanup quarantine. No foreground preemption or new execution task.
 
 Stage 9J-9L adds bounded Event Manager triggers, source/detail filters, signed value comparisons, capability-readiness conditions and coalescing/cooldown. One shared subscription only when event rules exist; no secondary event queue or hardware dependency.
+
+Stage 9M-9O adds optional `automation-persistence`: versioned CRC-checked NVS definitions and enablement, explicit compare-before-save, safe inert restoration and no runtime checkpoint writes. No filesystem, PSRAM or additional task.

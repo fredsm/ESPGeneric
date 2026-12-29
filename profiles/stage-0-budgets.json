@@ -4967,6 +4967,116 @@
       },
       "reference_commit": "df3e5b82d75e9ac7abf0b8e60a418a3e93fe95a2",
       "reference_run": 52475809614
+    },
+    "esp32s3/automation-persistence": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "automation",
+        "automation-persistence",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 178768,
+        "diram": 50551,
+        "image": 178647
+      },
+      "limit": {
+        "bin": 182864,
+        "diram": 50615,
+        "image": 182743
+      },
+      "reference_commit": "bddaff5ebe206b52dbbe0cf5dd316c83a26bfc45",
+      "reference_run": 52566408194
+    },
+    "esp32s3/automation-persistence-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-persistence",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 212880,
+        "diram": 55519,
+        "image": 212771
+      },
+      "limit": {
+        "bin": 216976,
+        "diram": 55583,
+        "image": 216867
+      },
+      "reference_commit": "bddaff5ebe206b52dbbe0cf5dd316c83a26bfc45",
+      "reference_run": 52566408194
+    },
+    "esp32p4/automation-persistence": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "automation",
+        "automation-persistence",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 188384,
+        "diram": 68260,
+        "image": 188064
+      },
+      "limit": {
+        "bin": 192480,
+        "diram": 68324,
+        "image": 192160
+      },
+      "reference_commit": "bddaff5ebe206b52dbbe0cf5dd316c83a26bfc45",
+      "reference_run": 52566408194
+    },
+    "esp32p4/automation-persistence-coexist": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-persistence",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 229776,
+        "diram": 74594,
+        "image": 229446
+      },
+      "limit": {
+        "bin": 233872,
+        "diram": 74658,
+        "image": 233542
+      },
+      "reference_commit": "bddaff5ebe206b52dbbe0cf5dd316c83a26bfc45",
+      "reference_run": 52566408194
     }
   },
   "stage2_storage_reference": {
@@ -6302,6 +6412,32 @@
         "bin": 181104,
         "image": 180788,
         "diram": 66764
+      }
+    }
+  },
+  "stage9_persistence_reference": {
+    "commit": "bddaff5ebe206b52dbbe0cf5dd316c83a26bfc45",
+    "run": 52566408194,
+    "measurements": {
+      "esp32p4/automation-coexist": {
+        "bin": 229776,
+        "diram": 74594,
+        "image": 229446
+      },
+      "esp32s3/automation": {
+        "bin": 178768,
+        "diram": 50551,
+        "image": 178647
+      },
+      "esp32s3/automation-coexist": {
+        "bin": 212880,
+        "diram": 55519,
+        "image": 212771
+      },
+      "esp32p4/automation": {
+        "bin": 188384,
+        "diram": 68260,
+        "image": 188064
       }
     }
   }

@@ -15,7 +15,7 @@ class OtaHttpsTests(unittest.TestCase):
         cases, modules = load_cases()
         rows, mode, _ = choose(cases, modules, "fast", paths=["features/ota-https/manifest.json"])
         self.assertEqual(mode, "fast")
-        self.assertEqual(len(rows), 16)
+        self.assertEqual(len(rows), 10 + sum(r['group'] == 'ota' for r in cases))
         for target in ("esp32s3", "esp32p4"):
             self.assertTrue({target + "/" + c for c in ("ota", "ota-storage-flash", "ota-https")}
                             <= set(map(key, rows)))

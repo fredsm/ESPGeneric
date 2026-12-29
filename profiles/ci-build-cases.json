@@ -3495,6 +3495,66 @@
       "fast": false,
       "fixture": "",
       "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "ota-stream",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "expect": "ota,ota-stream",
+      "board": "",
+      "features": "ota-stream",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "ota-local",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "storage-flash,storage-sdspi",
+      "expect": "ota,ota-local,ota-stream,storage,storage-flash,storage-sdspi",
+      "board": "",
+      "features": "ota-local",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "ota-stream",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "expect": "ota,ota-stream",
+      "board": "",
+      "features": "ota-stream",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "ota-local",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "storage-flash,storage-sdmmc",
+      "expect": "ota,ota-local,ota-stream,storage,storage-flash,storage-sdmmc",
+      "board": "",
+      "features": "ota-local",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

@@ -1,0 +1,126 @@
+"""CI policy tests: immutable migration, balanced smoke, complete groups, and safe impact selection."""
+import hashlib
+import json
+from collections import Counter
+import subprocess
+import unittest
+from unittest.mock import patch
+
+from tools.board_profiles import ProfileError, ROOT
+from tools.ci_matrix import BUDGETS, CATALOG, IDENTITY, choose, comparison, key, load_cases
+
+
+class CISelectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cases, cls.modules = load_cases()
+
+    def select(self, mode="fast", groups=(), paths=(), changed=(), missing=False):
+        return choose(self.cases, self.modules, mode, groups, paths, changed, missing)
+
+    def test_preserved_native_matrix(self):
+        # The first 203 rows are the exact previous native matrix. Append
+        # future cases alongside their independent budgets; intentional
+        # historical identity changes require reviewing this migration fence.
+        legacy = self.cases[:203]
+        old = [{k:r[k] for k in IDENTITY} for r in legacy]
+        digest = hashlib.sha256(json.dumps(old, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        self.assertEqual(digest, "197ed8affe560f12bf4e8f2c1319c33bbb4862cb3db2666b8c7f7a2d5fc373f1")
+        self.assertEqual(Counter(r["target"] for r in legacy), {"esp32s3":103, "esp32p4":100})
+        self.assertEqual(sum(not r["publish"] for r in legacy), 67)
+        self.assertTrue(all(bool(r["fixture"]) != r["publish"] for r in self.cases))
+        full, mode, _ = self.select("full")
+        self.assertEqual(mode, "full")
+        self.assertEqual(full, self.cases)
+
+    def test_fast_and_groups_cover_every_case(self):
+        fast, mode, _ = self.select()
+        self.assertEqual(mode, "fast")
+        names = {r["case"] for r in fast}
+        self.assertTrue({"minimal","power-psram","stage6-headless-complete","stage6-ui-complete","stage8-network-panel"} <= names)
+        self.assertEqual(Counter(r["target"] for r in fast), {"esp32s3":5, "esp32p4":5})
+        covered = set()
+        for group in {r["group"] for r in self.cases}:
+            rows, mode, _ = self.select("targeted", [group])
+            self.assertEqual(mode, "targeted")
+            self.assertEqual(set(map(key, rows)), {key(r) for r in self.cases if r["fast"] or r["group"] == group})
+            self.assertEqual({r["target"] for r in rows}, {"esp32s3","esp32p4"})
+            covered.update(map(key, rows))
+        self.assertEqual(covered, set(map(key, self.cases)))
+        rows, _, _ = self.select("targeted", ["management","peripherals"])
+        self.assertEqual(set(map(key, rows)), {key(r) for r in self.cases if r["fast"] or r["group"] in {"management","peripherals"}})
+
+    def test_impact_selection(self):
+        # A direct provider is represented both alone and in coexistence,
+        # automatically using cases which already include transitive dependencies.
+        rows, mode, _ = self.select(paths=["components/eg_management_tools/eg_management_tools.c"])
+        self.assertEqual(mode, "fast")
+        for target in ("esp32s3","esp32p4"):
+            names = {r["case"] for r in rows if r["target"] == target}
+            self.assertTrue({"management-tools","stage8-network-panel"} <= names)
+        self.assertLess(len(rows), 20)
+        rows, mode, _ = self.select(paths=["components/eg_ethernet_common/eg_ethernet_common.c"])
+        self.assertEqual(mode, "fast")
+        self.assertTrue(any("ethernet-native" in r["expect"] for r in rows if r["target"]=="esp32p4"))
+        self.assertTrue(any("ethernet-spi" in r["expect"] for r in rows if r["target"]=="esp32s3"))
+        fixture = "tests/fixtures/lcd-esp32s3.json"
+        rows, _, _ = self.select(paths=[fixture])
+        self.assertTrue({key(r) for r in self.cases if r["fixture"] == fixture} <= set(map(key, rows)))
+        board = "boards/generic/esp32s3/board.json"
+        rows, mode, _ = self.select(paths=[board])
+        self.assertEqual(mode, "fast")
+        self.assertTrue({key(r) for r in self.cases if r["target"] == "esp32s3" and
+                         r["board"] in ("", "generic-esp32s3")} <= set(map(key, rows)))
+        new = "esp32s3/management"
+        self.assertIn(new, set(map(key, self.select(changed=[new])[0])))
+        rows, _, _ = self.select(paths=["main/app_main.c","components/eg_config/eg_config.c","docs/stage-8.md"])
+        self.assertEqual(rows, self.select()[0])
+        for paths in (["CMakeLists.txt"], ["sdkconfig.defaults"], ["tools/build.py"], ["components/unknown/file.c"]):
+            self.assertEqual(self.select(paths=paths)[:2], (self.cases, "full"))
+        self.assertEqual(self.select(missing=True)[:2], (self.cases, "full"))
+
+    def test_invalid_selection_and_comparison(self):
+        for mode, groups in (("targeted", []), ("fast", ["storage"]), ("full", ["tools"]), ("targeted", ["not-a-group"])):
+            with self.assertRaises(ProfileError):
+                self.select(mode, groups)
+        self.assertEqual(comparison("0"*40, "a"*40, self.cases), ([], [], True))
+        with patch("tools.ci_matrix.subprocess.run", side_effect=subprocess.CalledProcessError(1, "git")):
+            self.assertEqual(comparison("b"*40, "a"*40, self.cases), ([], [], True))
+        changed = dict(self.cases[0], group="foundation")
+        prior = json.dumps({"cases":[changed,*self.cases[1:]]}).encode()
+        with patch("tools.ci_matrix.subprocess.run", side_effect=[
+                subprocess.CompletedProcess([],0,(CATALOG+"\0components/eg_storage/eg_storage.c\0").encode()),
+                subprocess.CompletedProcess([],0,prior)]) as run:
+            paths, rows, missing = comparison("b"*40, "a"*40, self.cases)
+            self.assertFalse(missing)
+            self.assertEqual(rows, [key(self.cases[0])])
+            self.assertIn("--no-renames", run.call_args_list[0].args[0])
+            self.assertIn(CATALOG, paths)
+        # Limit-only changes must compile the affected case even when no
+        # source or catalog row changed.
+        prior = json.loads((ROOT/BUDGETS).read_text(encoding="utf-8"))
+        ident = "esp32s3/management"
+        prior["cases"][ident]["limit"]["bin"] -= 1
+        with patch("tools.ci_matrix.subprocess.run", side_effect=[
+                subprocess.CompletedProcess([],0,(BUDGETS+"\0").encode()),
+                subprocess.CompletedProcess([],0,json.dumps(prior).encode())]):
+            _, rows, missing = comparison("b"*40, "a"*40, self.cases)
+            self.assertFalse(missing)
+            self.assertEqual(rows, [ident])
+
+    def test_shared_native_gates_and_artifact_controls(self):
+        workflow = (ROOT/".github/workflows/firmware-ci.yml").read_text(encoding="utf-8")
+        script = (ROOT/"tools/ci_build.sh").read_text(encoding="utf-8")
+        for check in ("--validate --save-profile", "verify_composition", "verify_stage0",
+                      "CONFIG_PM_ENABLE", "CONFIG_ESP_HOSTED", "CONFIG_SPIRAM", "CONFIG_ESP_WIFI_NVS_ENABLED",
+                      "CONFIG_FATFS_VOLUME_COUNT", "artifacts.json"):
+            self.assertIn(check, script)
+        self.assertIn("fromJSON(needs.profiles.outputs.matrix)", workflow)
+        self.assertIn("if: matrix.publish", workflow)
+        self.assertIn("matrix.fast && needs.profiles.outputs.mode != 'full'", workflow)
+        self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", workflow)
+        self.assertIn("python3 -m unittest discover -s tests -v", workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()

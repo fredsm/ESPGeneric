@@ -56,7 +56,7 @@ idf.py -B build/generic-esp32s3/f4r0/diagnostics -DIDF_TARGET=esp32s3 -DESPGENER
 
 The dependency resolver automatically includes the diagnostics feature. Build options also include `ESPGENERIC_PRESET` (`minimal` or `diagnostics`), `ESPGENERIC_FEATURES`, and `ESPGENERIC_EXCLUDE` (comma-separated module IDs). See [firmware composition](docs/build-composition.md).
 
-CI builds both modes and both processors through the frontend with default and representative PSRAM variants, runs host tests, verifies actual component and ELF symbol inclusion/exclusion, verifies actual partition/flash maps and artifact digests, enforces per-variant measured size budgets, and publishes firmware, reusable profiles, artifact manifests and budget reports.
+CI uses fast native builds on every check-in (10 representative S3/P4 cases plus affected configurations), targeted subsystem builds on demand, and full regression at stage closure/releases. All modes run the complete host suite and share the same native composition, ELF, partition/flash, digest and size checks. All 203 historical native cases remain available. See [CI validation modes](docs/ci-validation.md).
 
 ## Design
 

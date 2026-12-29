@@ -31,7 +31,7 @@ static esp_err_t tool_policy(eg_panel_console_t *p,bool on)
     const uint16_t bit=EG_MGMT_GROUP(EG_MGMT_TOOLS);
     eg_management_policy_t policy=p->management->policy;
     if(on){
-        if(!tool_scope(p)||!p->auth||p->auth->store.status!=EG_CONFIG_LOADED||
+        if(!policy.enabled||!tool_scope(p)||!p->auth||p->auth->store.status!=EG_CONFIG_LOADED||
            !(p->auth->store.value.write_groups&bit))return ESP_ERR_INVALID_STATE;
         policy.write_groups|=bit;
     }else policy.write_groups&=(uint16_t)~bit;
@@ -159,12 +159,15 @@ bool eg_panel_console_line(char *line,eg_panel_console_t *p)
         clear_token(p);
         /* Existing connection owner must already have enabled the link. */
         error=eg_net_pump(p->server->network,0);
-        if(error)goto done;
+        if(error){if(p->tool_granted)(void)tool_policy(p,false);goto done;}
         eg_https_identity_t id={.certificate=cert(p),.key=cert(p)+p->cert_len,
             .certificate_len=p->cert_len,.key_len=p->key_len};
         error=eg_web_panel_start(p->server,p->https,kind,443,p->management,p->auth,&id);
         p->started=error==ESP_OK||p->server->quarantined;
-        if(error&&!p->started)clear_identity(p);
+        if(error){
+            if(p->tool_granted)(void)tool_policy(p,false);
+            if(!p->started)clear_identity(p);
+        }
         if(!error)report(p);
     }
 done:

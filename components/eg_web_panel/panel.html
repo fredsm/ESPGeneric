@@ -81,7 +81,7 @@ async function read(button){
  if(op===10)resetTools();
  const args=button.dataset.arg===undefined?[]:op===11?[id&255,id>>8]:[id];
  const controller=new AbortController();pending=controller;refreshButtons();
- status.textContent="Reading "+button.textContent+"â€¦";result.textContent="";const timer=setTimeout(()=>controller.abort(),6000);
+ status.textContent="Reading "+button.textContent+"...";result.textContent="";const timer=setTimeout(()=>controller.abort(),6000);
  try{
   const response=await fetch("/api/v1",{method:"POST",headers:{"Content-Type":"application/octet-stream",Authorization:"Bearer "+token.value},body:new Uint8Array([1,op&255,op>>8,args.length,...args]),signal:controller.signal,credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer"});
   if(controller.signal.aborted)return;
@@ -93,8 +93,8 @@ async function read(button){
   if(b.length<9||b.length>73||b[0]!==1||b[2]+256*b[3]!==op||b[8]!==b.length-9)throw Error("Invalid API response");
   if(b[1])throw Error((names[b[1]]||"Unknown response")+" (native "+new DataView(b.buffer).getInt32(4,true)+")");
   result.textContent=decode(op,b.subarray(9),id);status.textContent=button.textContent+" loaded.";
- }catch(e){if(op===11)resetTools();if(!controller.signal.aborted||token.value)status.textContent=controller.signal.aborted?(op===11?"Outcome unknown. Refresh tools before another run.":"Request timed out. Try again manually."):e.message}
- finally{clearTimeout(timer);pending=null;refreshButtons()}
+ }catch(e){if(op===11)resetTools();if(!controller.signal.aborted||token.value)status.textContent=op===11?"Refresh tools. "+(controller.signal.aborted?"Outcome unknown.":e.message):controller.signal.aborted?"Request timed out. Retry manually.":e.message}
+ finally{clearTimeout(timer);pending=null;if(op===11&&controller.signal.aborted)resetTools();else refreshButtons()}
 }
 buttons.forEach(x=>x.onclick=()=>read(x));
 </script></body></html>

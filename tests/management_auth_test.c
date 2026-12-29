@@ -103,6 +103,15 @@ static void codec(void)
     frame[0]=2;assert(!eg_management_api_decode(frame,68,&req));frame[0]=1;
     frame[1]=frame[2]=0;assert(!eg_management_api_decode(frame,68,&req));
     assert(!eg_management_api_decode(NULL,4,&req));
+    /* Exhaust the byte-sized length field and physical wire lengths. */
+    for(unsigned declared=0;declared<256;++declared){
+        frame[0]=1;frame[1]=1;frame[2]=0;frame[3]=(uint8_t)declared;
+        for(size_t size=0;size<=sizeof(frame);++size){
+            bool valid=declared<=EG_MANAGEMENT_BYTES&&size==4+declared;
+            assert(eg_management_api_decode(frame,size,&req)==valid);
+            if(!valid)assert(!req.operation&&!req.data&&!req.length);
+        }
+    }
     size_t n=999;assert(eg_management_api_encode(0x1234,EG_MGMT_OK,0,frame,64,out,73,&n));
     assert(n==73&&out[1]==0&&out[2]==0x34&&out[3]==0x12&&!memcmp(out+9,frame,64));
     assert(!eg_management_api_encode(1,EG_MGMT_OK,0,frame,64,out,72,&n)&&!n);

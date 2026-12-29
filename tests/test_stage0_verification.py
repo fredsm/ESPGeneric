@@ -20,7 +20,7 @@ class Stage0VerificationTests(unittest.TestCase):
         self.budgets = read_json(ROOT / "profiles/stage-0-budgets.json")
 
     def test_size_parser_and_budget(self):
-        text = "│ DIRAM │ 48,879 │ 14.3 │ 292881 │ 341760 │\nTotal image size: 168843 bytes (.bin may be padded larger)\n"
+        text = "\u2502 DIRAM \u2502 48,879 \u2502 14.3 \u2502 292881 \u2502 341760 \u2502\nTotal image size: 168843 bytes (.bin may be padded larger)\n"
         actual = parse_size_report(text)
         actual["bin"] = 168960
         self.assertTrue(evaluate_budget(self.budgets, self.board, self.selection, "minimal", actual)["passed"])
@@ -95,6 +95,56 @@ class Stage0VerificationTests(unittest.TestCase):
         self.assertEqual(p4["baseline"], {"bin":256704, "diram":69314, "image":256378})
         self.assertEqual(ref["measurements"]["esp32p4/peripheral-tools"],
                          {"bin":301584, "diram":80994, "image":301236})
+
+    def test_stage8_final_regression_fence(self):
+        ref = self.budgets["stage8_final_reference"]
+        self.assertEqual(ref["run"], 52466861542)
+        cases = {k for k in self.budgets["cases"] if
+                 k.split("/")[1].startswith(("management", "system-services", "system-time", "web-panel", "remote-management"))}
+        self.assertEqual(len(cases), 42)
+        self.assertEqual(set(ref["measurements"]), cases)
+        self.assertEqual(ref["growth"], {"bin":4096, "image":4096, "diram":512})
+        for key, actual in ref["measurements"].items():
+            target, case = key.split("/")
+            entry = self.budgets["cases"][key]
+            board = {"id":entry.get("board", "generic-"+target), "target":target,
+                     "memory":{"id":entry["variant"]}}
+            selection = {"mode":entry["mode"], "selected":entry["selected"]}
+            report = evaluate_budget(self.budgets, board, selection, case, actual)
+            self.assertTrue(report["passed"], key)
+            for metric, limit in report["limit"].items():
+                self.assertEqual(limit, min(entry["limit"][metric], actual[metric]+ref["growth"][metric]))
+                self.assertFalse(evaluate_budget(self.budgets, board, selection, case,
+                                                dict(actual, **{metric:limit+1}))["passed"], key)
+
+    def test_stage8_closure_compositions(self):
+        from tools.board_profiles import resolve
+        from tools.build_selection import resolve as select
+        boards, modules = load_registry(), load_modules()
+        presets = load_presets(modules)
+        refs = self.budgets["stage8_closure_reference"]["measurements"]
+        for target in ("esp32s3", "esp32p4"):
+            for case in ("stage8-local-complete", "stage8-network-panel"):
+                entry = self.budgets["cases"][target+"/"+case]
+                board = resolve(boards, entry.get("board", "generic-"+target), entry["variant"])
+                drivers = [x for x in entry["selected"] if modules[x]["kind"]=="driver"]
+                features = [x for x in entry["selected"] if modules[x]["kind"]=="feature"]
+                chosen = select(modules, presets, board, entry["mode"], features=features, drivers=drivers)
+                self.assertEqual(sorted(chosen["selected"]), entry["selected"])
+                self.assertEqual(board["memory"]["psram_mb"], 0)
+                selected = set(chosen["selected"])
+                self.assertFalse(selected & {"display","touch","input","ui-manager","wifi-hosted","ble-native"})
+                self.assertTrue({"management-tools","management-storage","system-time","serial-console"} <= selected)
+                local = case.endswith("local-complete")
+                base = "management-local" if local else ("wifi-native" if target=="esp32s3" else "ethernet-native")
+                self.assertEqual(entry["baseline"], refs[target+"/"+base])
+                if local:
+                    self.assertFalse(selected & {"connectivity","network","management-api","management-auth","management-http","management-https","web-panel"})
+                    self.assertTrue({"tool-console","management-local"} <= selected)
+                else:
+                    self.assertTrue({base,"network","management-https","web-panel"} <= selected)
+                    self.assertLess(entry["limit"]["bin"], 1024*1024)
+                self.assertEqual(entry["reference_run"], 52466861542)
 
     def test_flash_map_guards(self):
         with tempfile.TemporaryDirectory() as directory:

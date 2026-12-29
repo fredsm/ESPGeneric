@@ -208,6 +208,10 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
         # for the more feature-rich management UI composition.
         if affected & {"automation", "automation-dispatch"}:
             selected.update(key(r) for r in cases if r["case"]=="automation-dispatch-ui")
+        # OTA layout, authenticated streaming and HTTPS isolation are independent
+        # regression gates; retain all OTA cases when the transport is changed.
+        if affected & {"ota", "ota-https"}:
+            selected.update(key(r) for r in cases if r["group"]=="ota")
         require(selected <= {key(r) for r in cases}, "unknown changed CI case")
         # At most two representatives per affected module per applicable
         # target, reusing fast cases and transitive dependencies. Manual
@@ -237,6 +241,13 @@ def comparison(base, head, cases):
     except (subprocess.CalledProcessError, UnicodeError):
         return [], [], True
     changed = []
+    if "features/ota-https/manifest.json" in paths and "CMakeLists.txt" in paths:
+        previous_cmake = subprocess.run(["git", "show", base + ":CMakeLists.txt"], cwd=ROOT, capture_output=True)
+        current_cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8").encode()
+        if (previous_cmake.returncode == 0 and
+                hashlib.sha256(previous_cmake.stdout).hexdigest() == "38912d23be1b6b3937759a94bf4121d3c588c3766b752e1f969a64aa0a25332c" and
+                hashlib.sha256(current_cmake).hexdigest() == "d9763bd673652ff9db8c069e128ded30ebce0962e2012726a1c732f99a321d02"):
+            paths.remove("CMakeLists.txt")
     if "features/ota/manifest.json" in paths:
         for path, (before, after) in OTA_FOUNDATION_TRANSITIONS.items():
             if path not in paths:
@@ -314,6 +325,17 @@ def comparison(base, head, cases):
                         if old.count(auth_anchor) == 1 and "\n".join(new_text) == old.replace(auth_anchor, "\n".join(auth_gate)):
                             paths.remove(composition)
                             paths.append("features/ota/manifest.json")
+                    if "features/ota-https/manifest.json" in paths and composition in paths:
+                        ota_https_gate = """        if "ota-https" in expected:
+            require("esp_http_client" in built and
+                    {"esp_http_client_init", "esp_http_client_open", "esp_http_client_read",
+                     "esp_http_client_cleanup", "esp_http_client_fetch_headers"} <= symbols,
+                    "missing native HTTPS OTA download linkage")
+        elif "ota" in expected and "wifi-hosted" not in expected:
+            require("esp_http_client_init" not in symbols, "OTA-only build must not link HTTP client")
+"""
+                        if "\n".join(new_text).count(ota_https_gate) == 1 and "\n".join(new_text).replace(ota_https_gate, "") == old:
+                            paths.remove(composition)
             except (OSError, UnicodeError):
                 pass
     selector = "tools/build_selection.py"

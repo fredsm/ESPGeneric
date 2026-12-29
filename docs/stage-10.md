@@ -7,8 +7,8 @@ no-PSRAM builds. Existing providers and all default compositions are retained.
 | --- | --- | --- |
 | 10A–10C | OTA lifecycle, A/B layouts, read-only compatibility discovery | Complete; CI 52596285578 green |
 | 10D–10F | Native flash streaming, verification and cancellation | Implemented; native size gates failed in CI 52598382684 |
-| 10G–10I | Signed release metadata, identity and version policy | Implemented; Fast CI pending |
-| 10J–10L | HTTPS download and connectivity coordination | Planned |
+| 10G–10I | Signed release metadata, identity and version policy | Complete; Fast CI 52605313555 green |
+| 10J–10L | HTTPS download and connectivity coordination | Implemented; Fast CI pending |
 | 10M–10O | Local storage and trusted local streaming | Planned |
 | 10P–10R | Trial acceptance/rollback, power and lifecycle coordination | Planned |
 | 10S–10U | Management, optional web panel and release packaging | Planned |
@@ -251,3 +251,70 @@ All 227 earlier cases and their ceilings remain unchanged. Actual crypto
 size and peak runtime heap/stack must be measured before Stage 10 closure.
 Physical flash tests, secure boot/enforced rollback and activation remain
 separate; native bootloader fallback is not a distribution security boundary.
+
+## 10J-10L: native HTTPS release transport
+
+Select ota-https explicitly; it resolves OTA and Network/Connection
+Managers but never selects a physical provider, power manager, web panel,
+display, storage, or PSRAM. Existing OTA-only builds retain their signed
+local staging API and have no HTTP client. S3 native Wi-Fi STA and P4 native
+Ethernet are the new no-PSRAM native test compositions. Compatible hosted
+or SPI Ethernet providers can use the same logical STA/Ethernet path.
+
+The trusted owner task invokes eg_ota_https_download explicitly with a
+manifest URL, image URL, caller-provisioned TLS CA (PEM including NUL or
+DER), an exclusive connection lease owner (M_OTA in the core application),
+a selected logical uplink, a caller-owned 1024-byte scratch buffer and
+a result snapshot. URLs are limited to 512 characters and CA to 8192 bytes.
+Use direct HTTPS URLs with HTTP 200 and exact Content-Length: no redirects,
+chunked/compressed bodies, embedded credentials, automatic retry, resume,
+insecure fallback, or default trust store. Certificate and hostname
+verification are performed by native ESP-TLS; provision a correct clock
+for certificate validity checking. Native TLS uses dynamic buffers only
+in the selected composition. No connection is opened at boot.
+
+Sequence:
+- Admit only an already READY STA/Ethernet with matching live IP, current
+  native default interface and connection generation. Take one additional
+  Connection Manager lease; never enable a radio or change routing.
+- Fetch exactly 148 bytes using a bound HTTPS client; close the client.
+  Authenticate the manifest via eg_ota_begin before opening the image
+  connection or writing flash.
+- Fetch the exact signed image length. Coalesce short native reads into
+  aligned 1024-byte chunks (last chunk may be shorter). Use the existing
+  OTA token and stream/hash/native verification. Confirm complete native
+  HTTP body before finish. No boot selection or activation.
+- Pump network state without waiting between native calls; reject stale
+  generation, changed IP/default route, or revoked lease. Bind both TLS
+  sockets to the selected SDK network interface. Close each client before
+  starting the next; release only this operation's lease. Cancel the
+  owned OTA token on any error, retain independent cleanup diagnostics,
+  and preserve pre-existing radio owners. No retry or implicit failover.
+
+One synchronous owner-task call; 3-second native transport timeouts and
+a 120-second cooperative deadline checked between SDK calls. This is
+not a hard real-time DNS/TLS deadline; SDK operations may block until they
+return. No new task, periodic timer, queue, retained HTTP client, dedicated
+firmware allocation or persistent download state. Temporary coordination
+state is bounded to 96 bytes on the native 32-bit targets, plus manifest
+and SDK call stack; the caller provides the scratch buffer. SDK TLS heap
+and stack peak remain to be qualified on hardware. The caller must not
+invoke the adapter from event callbacks or run a second OTA API concurrently.
+Explicit sleep remains excluded for OTA compositions; power/lifecycle
+coordination, cooperative cancellation/activation and management exposure
+remain later work. Existing UI/serial is not a download frontend yet.
+
+### CI and budget gates
+
+Fast CI retains all four signed OTA-only/FAT cases plus two new HTTPS
+cases and ten smoke builds. No existing ceilings or identities are changed.
+The new HTTPS budgets are provisional: existing native uplink baseline
+plus up to 384 KiB linked binary/image (capped by the 1 MiB slot) and
+16 KiB linked DIRAM. Stage 10 closure will fence actual measured growth.
+Host regression simulates short reads, TLS/init failures, redirects,
+wrong/missing/duplicate length, chunking/encoding, signature rejection,
+lost link and changed route/IP, deadline expiry, incomplete data,
+flash/verification failure and cleanup quarantine. Native verification
+requires real HTTP client linkage and excludes activation/rollback
+operations. Physical TLS handshake, heap/stack and transfer timing are
+not proven by the host stubs or native compilation.

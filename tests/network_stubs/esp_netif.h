@@ -27,3 +27,5 @@ int esp_netif_set_route_prio(esp_netif_t *n,int p);
 esp_netif_t *esp_netif_get_default_netif(void);
 
 esp_err_t esp_netif_dhcps_start(esp_netif_t *n);
+
+esp_err_t esp_netif_get_netif_impl_name(esp_netif_t *n,char *name);

@@ -5673,6 +5673,53 @@
       },
       "reference_run": 52140821051,
       "reference_commit": "64d94621f1354e78eb386e9f13dd3ff6d3a3c4cf"
+    },
+    "esp32s3/ota-https": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "network",
+        "ota",
+        "ota-https",
+        "wifi-native"
+      ],
+      "baseline": {
+        "bin": 650192,
+        "diram": 84079,
+        "image": 650071
+      },
+      "limit": {
+        "bin": 1043408,
+        "diram": 100463,
+        "image": 1043287
+      },
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
+    },
+    "esp32p4/ota-https": {
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "connectivity",
+        "ethernet-native",
+        "network",
+        "ota",
+        "ota-https"
+      ],
+      "baseline": {
+        "bin": 373792,
+        "diram": 76474,
+        "image": 373420
+      },
+      "limit": {
+        "bin": 767008,
+        "diram": 92858,
+        "image": 766636
+      },
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "reference_commit": "48322a111a7cdfd978f4f9214d4879ee64cc6f8b",
+      "reference_run": 52184794002
     }
   },
   "stage2_storage_reference": {

@@ -116,3 +116,5 @@ Stage 8S-8U adds independent `management-tools` and `management-storage` adapter
 Stage 8V-8X closes management failure paths, pins 42 measured S3/P4 native size regression fences, and adds four local-only/native-network panel compositions. The minimal/default firmware is unchanged; physical TLS, network and runtime heap qualification remain separate. See [Stage 8 closure](docs/stage-8.md).
 
 Stage 9A-9C adds an opt-in headless automation catalog, eight fixed rule slots, typed configuration and a cooperative explicit-deadline scheduler. Global automation defaults OFF; the foundation does not invoke tools or create tasks, timers or queues. See [Stage 9](docs/stage-9.md).
+
+Stage 9D-9F adds cooperative startup-grace, delayed, fixed-delay interval and UTC weekday/minute calendar policies to the same optional manager. No new task, timer, mandatory clock provider or unattended tool dispatch.

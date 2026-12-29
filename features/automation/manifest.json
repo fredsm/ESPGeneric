@@ -11,7 +11,7 @@
   "link_symbols": [
     "eg_automation_init", "eg_automation_shutdown", "eg_automation_count", "eg_automation_read", "eg_automation_at",
     "eg_automation_status", "eg_automation_put", "eg_automation_remove", "eg_automation_set_enabled",
-    "eg_automation_set_rule_enabled", "eg_automation_arm", "eg_automation_pump", "eg_automation_next_due",
+    "eg_automation_set_rule_enabled", "eg_automation_arm", "eg_automation_start", "eg_automation_pump_time", "eg_automation_pump", "eg_automation_next_due",
     "eg_automation_claim", "eg_automation_finish", "eg_automation_quiescent"
   ]
 }

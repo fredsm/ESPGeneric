@@ -10,9 +10,16 @@ extern "C" {
 #define EG_AUTOMATION_NO_DEADLINE UINT64_MAX
 #define EG_AUTOMATION_NONE UINT8_MAX
 
-/* 9A-9C: only explicit owner requests. Boot/interval/calendar/event
- * trigger adapters and unattended tool admission are separate stages. */
-typedef enum { EG_AUTOMATION_MANUAL } eg_automation_trigger_t;
+#define EG_AUTOMATION_BOOT_GRACE_US UINT64_C(2000000)
+#define EG_AUTOMATION_MAX_DELAY_S UINT32_C(2592000)
+/* Same supported UTC range as the optional Stage 8 Time Service. */
+#define EG_AUTOMATION_UTC_MIN_US UINT64_C(946684800000000)
+#define EG_AUTOMATION_UTC_END_US UINT64_C(4102444800000000)
+
+typedef enum {
+    EG_AUTOMATION_MANUAL, EG_AUTOMATION_BOOT, EG_AUTOMATION_DELAYED,
+    EG_AUTOMATION_INTERVAL, EG_AUTOMATION_CALENDAR
+} eg_automation_trigger_t;
 typedef enum {
     EG_AUTO_IDLE, EG_AUTO_ARMED, EG_AUTO_PENDING, EG_AUTO_CLAIMED,
     EG_AUTO_COMPLETED, EG_AUTO_FAILED
@@ -30,7 +37,9 @@ typedef struct {
     eg_automation_argument_t arguments[EG_TOOL_ARG_LIMIT];
     char name[EG_AUTOMATION_NAME_MAX+1];
     char text[EG_TOOL_TEXT_LIMIT+1];
-    uint16_t id, tool_id;
+    uint32_t initial_delay_s, interval_s;
+    uint16_t id, tool_id, utc_minute; /* 0..1439 */
+    uint8_t weekdays; /* Sunday bit 0 .. Saturday bit 6 */
     uint8_t argument_count, trigger, enabled;
 } eg_automation_rule_t;
 
@@ -40,6 +49,7 @@ typedef struct {
     uint32_t token;
     esp_err_t error;
     uint8_t state;
+    bool activated, exhausted;
 } eg_automation_slot_t;
 
 typedef struct {
@@ -56,10 +66,11 @@ typedef struct {
     eg_tools_t *tools;
     eg_capabilities_t *caps;
     const eg_event_bus_t *events;
-    uint64_t last_now;
+    uint64_t last_now, boot_ready_us, utc_us, utc_sample_us;
+    uint32_t utc_floor_minute; /* high-water mark across clock corrections */
     uint32_t sequence;
     uint8_t active, cursor, count;
-    bool initialized, enabled;
+    bool initialized, enabled, started;
 } eg_automation_t;
 
 /* Zero-initialize once. Same owner task as tools; no callbacks, ISR,
@@ -84,9 +95,19 @@ esp_err_t eg_automation_set_enabled(eg_automation_t *,bool enabled);
 esp_err_t eg_automation_set_rule_enabled(eg_automation_t *,uint16_t id,bool enabled);
 /* Explicit absolute monotonic deadline (now <= due < NO_DEADLINE).
  * Repeated arms coalesce: do not move an existing occurrence or add a
- * second one while pending/claimed. No automatic trigger semantics yet. */
+ * second one while pending/claimed. Only manual rules accept explicit arms. */
 esp_err_t eg_automation_arm(eg_automation_t *,uint16_t id,uint64_t now,uint64_t due);
+/* Owner calls once after boot/restore; starts 2 s startup grace. Boot
+ * rules are armed only if both gates are enabled at this boundary.
+ * Delayed/interval rules activate on start or first subsequent enabled pump.
+ * No tool execution; a future owner dispatcher will call these APIs. */
+esp_err_t eg_automation_start(eg_automation_t *,uint64_t now);
+/* Monotonic-only pump also invalidates any previous UTC observation.
+ * UTC pump accepts a trusted contemporaneous epoch in microseconds, or 0
+ * for unavailable. Calendar uses UTC weekdays/minutes, no catch-up;
+ * first observation and clock corrections skip the current minute. */
 esp_err_t eg_automation_pump(eg_automation_t *,uint64_t now);
+esp_err_t eg_automation_pump_time(eg_automation_t *,uint64_t now,uint64_t utc_us);
 uint64_t eg_automation_next_due(const eg_automation_t *);
 /* Claim one due candidate, round-robin across slots. Never executes a
  * tool; the future bridge must recheck explicit unattended eligibility,

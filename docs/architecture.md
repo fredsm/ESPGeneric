@@ -73,7 +73,7 @@ capabilities and functional managers through an immutable catalog and one
 bounded cooperative owner-task request slot. Its local policy defaults to
 system read-only; remote admission is denied until a later authenticated
 transport is implemented. No manager task, hardware owner, remote server,
-persistent management setting or new default dependency is introduced.
+persistent management setting or new default dependency is introduced. Stage 8G-8I adds opt-in management access to existing core settings: compare-before-save delegates to the unchanged NVS adapter with reboot-only application. The optional local management console is read-only through the same single owner request slot; existing explicit serial configuration save and safe-boot recovery are preserved.
 
 System information and diagnostics are optional on-demand projections of
 existing core state. Optional system time tracks boot-local provenance

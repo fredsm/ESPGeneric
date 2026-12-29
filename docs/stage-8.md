@@ -147,13 +147,71 @@ create another resource ownership hierarchy. No default network service.
   and cleanup quarantine. Real-clock/RTC/GNSS/network qualification
   remains separate from native builds and host regression tests.
 
+## 8G-8I - Configuration, persistence and local management
+
+- 8G independently selects `management-config` (requires management only).
+  Operation 8, config, reads a ten-byte snapshot of the existing core
+  configuration: supported schema, load status, write eligibility,
+  saved safe-boot, boot-report, power-saving booleans, and signed NVS
+  error as four little-endian bytes. No reload, file browsing, secrets,
+  credentials, persistent shadow or additional hardware dependency.
+  Config reads are enabled at boot only with this feature; management
+  writes remain denied by default.
+- 8H operation 9, config-save, takes exactly six bytes: three expected
+  saved booleans followed by three replacement booleans, in the same
+  order as the snapshot. Strict validation and compare-before-save
+  reject invalid or stale input, and invalid/unsupported/unavailable
+  storage stays read-only. Explicit trusted owner-task write policy is
+  required. Use the existing `eg_config_save` adapter, partition,
+  namespace and record schema (v1/v2 compatibility retained): return
+  one byte EG_SAVE_OK/EG_SAVE_UNCHANGED on success; handler errors
+  report blocked/stale/invalid or NVS failure. Unchanged saves perform
+  no flash I/O. NVS errors quarantine subsequent writes until the
+  existing boot reload; no retry, erase, format, migration or new
+  partition. Settings take effect on next boot, like the existing
+  console; there is no direct reset, live power/radio update, or
+  automatic change to access policy. Power-saving flag can be stored
+  for a later power-enabled build. The value comparison is not a
+  revision counter; callers must stage against current saved values.
+  Management access policy stays volatile until authenticated
+  provisioning is designed in 8J-8L.
+- 8I separately selects `management-local`, reusing management-config
+  and the existing primary SDK serial-console. Commands: `manage list`,
+  `manage capabilities`, `manage config`, `manage health`,
+  `manage diagnostics`, `manage time`. The bounded fixed parser uses
+  the existing 64-byte line buffer, owner task, and single request slot.
+  List displays immutable catalog metadata and current admission
+  status; reads submit/pump/query through management, return numeric
+  code/native error plus explicit hex record bytes. Missing optional
+  services return NOT_FOUND; busy or denied operations are not drained
+  or retried. No arbitrary commands, writes, extra transport, task,
+  polling, heap buffer or authentication claim. The original human
+  readable config show/stage/save/discard commands remain unchanged,
+  including safe-boot recovery while optional management is inactive.
+  Physical console is a trusted local interface only, never a remote
+  bridge. The same owner API is available without serial or display.
+- Six native budget cases, three per target: configuration-only
+  addition to system services, configuration with existing service
+  coexistence, and local management with native console. Measured
+  8D-8F references from run 52436631619 (all eight new service cases
+  green; two unrelated display/touch infrastructure failures).
+  Config cases add at most 4 KiB image/bin and 256 bytes linked DIRAM;
+  local case includes the existing native console driver, 32 KiB
+  image/bin and 8 KiB linked DIRAM allowance. No new resident context.
+  Config-only retains existing management sleep guard; local console
+  retains existing sleep exclusion. CI separately retries SDK image
+  pulls at most three times before failing; compilation itself is
+  never retried or ignored. Host tests exercise unchanged/invalid/
+  stale edits, actual stub NVS commit/reload/failure, policy revocation,
+  busy slot preservation, and optional parser isolation.
+
 ## Remaining groups
 
 | Group | Scope |
 | --- | --- |
 | 8A-8C | Management foundation, cooperative execution and access policy |
 | 8D-8F | Implemented: system information, time, health and diagnostics |
-| 8G-8I | Configuration, persistence and local management interfaces |
+| 8G-8I | Implemented: configuration, persistence and local management interfaces |
 | 8J-8L | Versioned API, access policy, authentication and provisioning |
 | 8M-8O | Optional native HTTP/HTTPS server, connection and power coordination |
 | 8P-8R | Optional lightweight Web Panel |

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "management-local",
+  "kind": "feature",
+  "component": "eg_management_local",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "management-config",
+    "serial-console"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_management_local_read"
+  ]
+}

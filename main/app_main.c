@@ -17,6 +17,12 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_MANAGEMENT
 #include "eg_management.h"
+#ifdef EG_BUILD_HAS_MANAGEMENT_CONFIG
+#include "eg_management_config.h"
+#endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_LOCAL
+#include "eg_management_local.h"
+#endif
 #ifdef EG_BUILD_HAS_SYSTEM_INFO
 #include "eg_system_info.h"
 #endif
@@ -234,6 +240,12 @@ static const eg_management_operation_t management_ops[]={
     {.id=EG_MGMT_OP_TIME_SET,.name="time-set",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_WRITE,
      .request_size=8,.handle=eg_time_management_set,.context=&system_time},
 #endif
+#ifdef EG_BUILD_HAS_MANAGEMENT_CONFIG
+    {.id=EG_MGMT_OP_CONFIG,.name="config",.group=EG_MGMT_CONFIG,.access=EG_MGMT_READ,
+     .response_max=EG_MGMT_CONFIG_BYTES,.handle=eg_management_config_read,.context=&config},
+    {.id=EG_MGMT_OP_CONFIG_SAVE,.name="config-save",.group=EG_MGMT_CONFIG,.access=EG_MGMT_WRITE,
+     .request_size=EG_MGMT_CONFIG_SAVE_BYTES,.response_max=1,.handle=eg_management_config_save,.context=&config},
+#endif
 };
 static int32_t management_init(void)
 {
@@ -242,7 +254,18 @@ static int32_t management_init(void)
     if(err)return err;
 #endif
     if(eg_management_init(&management,management_ops,sizeof(management_ops)/sizeof(management_ops[0]),
-        &capabilities,&events)==EG_MGMT_OK)return ESP_OK;
+        &capabilities,&events)==EG_MGMT_OK){
+#ifdef EG_BUILD_HAS_MANAGEMENT_CONFIG
+        /* Opt-in config reads; no management write permission at boot. */
+        eg_management_policy_t policy=management.policy;
+        policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_CONFIG);
+        if(eg_management_set_policy(&management,policy)!=EG_MGMT_OK){
+            (void)eg_management_shutdown(&management);
+        }else return ESP_OK;
+#else
+        return ESP_OK;
+#endif
+    }
 #ifdef EG_BUILD_HAS_SYSTEM_TIME
     eg_time_shutdown(&system_time);
 #endif
@@ -1147,6 +1170,34 @@ static void console_config(const eg_config_t *pending)
 #endif
 }
 
+#ifdef EG_BUILD_HAS_MANAGEMENT_LOCAL
+static void console_management(eg_console_command_t command)
+{
+    if(lifecycle.states[M_MANAGEMENT]!=EG_MANAGER_ACTIVE){puts("Management unavailable");return;}
+    if(!management.policy.enabled){puts("Management denied");return;}
+    if(command==EG_CONSOLE_MANAGE_LIST){
+        for(size_t i=0;i<eg_management_count(&management);++i){
+            const eg_management_operation_t *op=eg_management_at(&management,i);
+            printf("%u %s %s input=%u output=%u admission=%u\n",(unsigned)op->id,op->name,
+                op->access==EG_MGMT_READ?"read":"write",(unsigned)op->request_size,
+                (unsigned)op->response_max,(unsigned)eg_management_availability(&management,op->id,EG_MGMT_LOCAL));
+        }
+        return;
+    }
+    const char *name=command==EG_CONSOLE_MANAGE_CAPABILITIES?"capabilities":
+        command==EG_CONSOLE_MANAGE_HEALTH?"health":command==EG_CONSOLE_MANAGE_DIAGNOSTICS?"diagnostics":
+        command==EG_CONSOLE_MANAGE_TIME?"time":"config";
+    eg_management_result_t result;
+    eg_management_code_t code=eg_management_local_read(&management,name,&result);
+    printf("%s code=%u error=%" PRId32,name,(unsigned)code,(int32_t)result.handler_error);
+    if(code==EG_MGMT_OK){
+        fputs(" data=",stdout);
+        for(unsigned i=0;i<result.value.length;++i)printf("%02x",(unsigned)result.value.bytes[i]);
+    }
+    puts("");
+}
+#endif
+
 static void console_command(eg_console_command_t command, void *context)
 {
     eg_config_t *pending = context;
@@ -1163,6 +1214,9 @@ static void console_command(eg_console_command_t command, void *context)
         puts("help | status | memory | capabilities | managers | resources\n"
              "config show | config boot normal | config boot safe\n"
              "config report on | config report off | config save | config discard | exit");
+#ifdef EG_BUILD_HAS_MANAGEMENT_LOCAL
+        puts("manage list | manage capabilities | manage config | manage health | manage diagnostics | manage time");
+#endif
 #ifdef EG_BUILD_HAS_STORAGE
         puts("storage (read-only status)");
 #endif
@@ -1230,6 +1284,12 @@ static void console_command(eg_console_command_t command, void *context)
         console_config(pending);
 #endif
         break;
+#ifdef EG_BUILD_HAS_MANAGEMENT_LOCAL
+    case EG_CONSOLE_MANAGE_LIST: case EG_CONSOLE_MANAGE_CAPABILITIES:
+    case EG_CONSOLE_MANAGE_HEALTH: case EG_CONSOLE_MANAGE_DIAGNOSTICS:
+    case EG_CONSOLE_MANAGE_TIME: case EG_CONSOLE_MANAGE_CONFIG:
+        console_management(command); break;
+#endif
     case EG_CONSOLE_CONFIG_SHOW: console_config(pending); break;
     case EG_CONSOLE_BOOT_NORMAL:
     case EG_CONSOLE_BOOT_SAFE:

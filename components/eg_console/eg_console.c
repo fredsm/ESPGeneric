@@ -12,6 +12,14 @@ static const struct {
     {"config boot safe", EG_CONSOLE_BOOT_SAFE}, {"config report on", EG_CONSOLE_REPORT_ON},
     {"config report off", EG_CONSOLE_REPORT_OFF}, {"config save", EG_CONSOLE_SAVE},
     {"config discard", EG_CONSOLE_DISCARD}, {"exit", EG_CONSOLE_EXIT},
+#ifdef EG_CONSOLE_MANAGEMENT
+    {"manage list", EG_CONSOLE_MANAGE_LIST},
+    {"manage capabilities", EG_CONSOLE_MANAGE_CAPABILITIES},
+    {"manage health", EG_CONSOLE_MANAGE_HEALTH},
+    {"manage diagnostics", EG_CONSOLE_MANAGE_DIAGNOSTICS},
+    {"manage time", EG_CONSOLE_MANAGE_TIME},
+    {"manage config", EG_CONSOLE_MANAGE_CONFIG},
+#endif
 #ifdef EG_CONSOLE_POWER_ENABLED
     {"power", EG_CONSOLE_POWER},
     {"config powersaving on", EG_CONSOLE_POWER_SAVING_ON},

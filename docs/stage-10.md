@@ -1,20 +1,20 @@
-# Stage 10 — OTA and firmware distribution
+# Stage 10 â€” OTA and firmware distribution
 
 Independent opt-in OTA for ESP32-S3 and ESP32-P4, including headless,
 no-PSRAM builds. Existing providers and all default compositions are retained.
 
 | Increment | Scope | Status |
 | --- | --- | --- |
-| 10A–10C | OTA lifecycle, A/B layouts, read-only compatibility discovery | Complete; CI 52596285578 green |
-| 10D–10F | Native flash streaming, verification and cancellation | Complete; covered by signed native streaming in later CI |
-| 10G–10I | Signed release metadata, identity and version policy | Complete; Fast CI 52605313555 green |
-| 10J–10L | HTTPS download and connectivity coordination | Complete; Fast CI 52611848725 green |
-| 10M–10O | Local storage and trusted local streaming | Complete; Fast CI 52615500406 green |
-| 10P–10R | Trial acceptance/rollback, power and lifecycle coordination | Implemented; Fast CI pending |
-| 10S–10U | Management, optional web panel and release packaging | Planned |
-| 10V–10X | Edge cases, budgets, regression and closure | Planned |
+| 10Aâ€“10C | OTA lifecycle, A/B layouts, read-only compatibility discovery | Complete; CI 52596285578 green |
+| 10Dâ€“10F | Native flash streaming, verification and cancellation | Complete; covered by signed native streaming in later CI |
+| 10Gâ€“10I | Signed release metadata, identity and version policy | Complete; Fast CI 52605313555 green |
+| 10Jâ€“10L | HTTPS download and connectivity coordination | Complete; Fast CI 52611848725 green |
+| 10Mâ€“10O | Local storage and trusted local streaming | Complete; Fast CI 52615500406 green |
+| 10Pâ€“10R | Trial acceptance/rollback, power and lifecycle coordination | Implemented; Fast CI pending |
+| 10Sâ€“10U | Management, optional web panel and release packaging | Planned |
+| 10Vâ€“10X | Edge cases, budgets, regression and closure | Planned |
 
-## 10A–10C: read-only foundation
+## 10Aâ€“10C: read-only foundation
 
 Select `ota` explicitly via `tools/build.py --feature ota`. There is no
 network, storage, display, console, tool or PSRAM dependency. The optional
@@ -76,7 +76,7 @@ are **not signature, image-format, version or authenticity verification**;
 untrusted firmware must not be installed until later stages provide those
 gates. No normal OTA update is available in this increment. Explicit
 coordinated sleep remains conservative for an OTA-selected composition
-until 10P–10R integrates OTA admission and sleep guards.
+until 10Pâ€“10R integrates OTA admission and sleep guards.
 
 ### Validation
 
@@ -679,3 +679,42 @@ growth and the factory binary to 512 KiB with linked DIRAM <=96 KiB S3 /
 128 KiB P4. Those are provisional CI gates, not measured runtime memory.
 Two new native configurations independently compile main and recovery
 for both processors; the 251 existing native cases are retained (253 total).
+
+
+## 10AB (in progress): authenticated SD release staging
+
+The initial SD workflow prepares a removable-media release without changing
+any native firmware composition, flash partition, runtime allocation, or
+existing A/B and single-slot boot policy. Use the generated independent
+recovery build directory (containing `identity.json`) as the deployment
+identity. A real provisioned public anchor is required; an empty CI anchor
+cannot stage releases.
+
+```sh
+python -m tools.single_recovery stage-sd --recovery-build RECOVERY_BUILD --release RELEASE --card SD_ROOT
+```
+
+The host checks the exact layout, board/composition compatibility, minimum
+provisioning version, P-256 signature, native S3/P4 image header and version,
+length and SHA-256. It writes `EGUPDATE/firmware.bin` in bounded chunks,
+flushes and verifies the staged image, and writes `firmware.mft` last. Both
+names fit FAT 8.3. An existing directory is never overwritten; an incomplete
+folder after power loss must be inspected and explicitly removed before
+restaging. Safely eject the card after staging. `--backup` instead archives
+an authenticated release in `EGBACKUP`, without modifying `EGUPDATE`.
+It is not a snapshot of current flash, NVS or user files and not an authorization
+to restore an older release.
+
+For development, `tools.single_recovery send --release SD_ROOT/EGUPDATE
+--port PORT` accepts the staged pair using the existing paced UART path.
+The independent recovery still enforces its live checkpoint and all original
+signature, target, size and hash checks. Host staging does not advance the
+checkpoint or select a boot partition. A staged older image may still be
+rejected by the live device version policy.
+
+Remaining 10AB work: native recovery-side SD mounting with explicitly verified
+board bindings; a full pre-erase media pass; safe current-image backup and
+an exact authenticated previous-image restoration policy that cannot permit
+arbitrary downgrade or trial-boot loops. Only then will SD-only recovery
+without a UART host be available. Actual SD removal and power interruption
+still require hardware qualification.

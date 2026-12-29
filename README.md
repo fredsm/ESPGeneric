@@ -112,3 +112,5 @@ Stage 8M-8O adds opt-in native `management-http` (fixed health only on plaintext
 Stage 8P-8R adds optional `web-panel`: one embedded HTTPS read-only browser page, existing authenticated binary API, explicit trusted start, and physical local provisioning/start/stop when serial-console is separately selected. TLS identity is caller-provided or staged in RAM; an already-ready link is required. No default listener, external web assets or display dependency.
 
 Stage 8S-8U adds independent `management-tools` and `management-storage` adapters: explicitly authorized synchronous uptime/free-heap reference tools and read-only volume health, exposed through the same optional HTTPS Web Panel. No arbitrary remote execution, file access, new task or default write grant.
+
+Stage 8V-8X closes management failure paths, pins 42 measured S3/P4 native size regression fences, and adds four local-only/native-network panel compositions. The minimal/default firmware is unchanged; physical TLS, network and runtime heap qualification remain separate. See [Stage 8 closure](docs/stage-8.md).

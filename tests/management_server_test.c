@@ -112,5 +112,17 @@ static void exchange(void)
     eg_https_exchange_complete(&x,1);assert(x.phase==EG_HTTPS_EMPTY&&!x.token[0]);
     assert(eg_https_exchange_offer(&x,token,frame,4));assert(eg_https_exchange_close(&x)&&!x.accepting&&!x.token[0]);
     assert(!eg_https_exchange_offer(&x,token,frame,4)&&!eg_https_exchange_collect(&x,out,&n)&&!n);
+    /* Closing a claimed request must retain the bridge until the owner finishes. */
+    eg_https_exchange_open(&x);assert(eg_https_exchange_offer(&x,token,frame,4)&&eg_https_exchange_take(&x));
+    assert(!eg_https_exchange_close(&x)&&!x.accepting&&x.token[0]);
+    eg_https_exchange_timeout(&x);assert(!eg_https_exchange_close(&x)&&x.phase==EG_HTTPS_ABANDONED);
+    eg_https_exchange_complete(&x,1);assert(!x.accepting&&x.phase==EG_HTTPS_EMPTY&&!x.token[0]);
+    assert(eg_https_exchange_close(&x));
+    /* A late notification or oversized result never reaches the next exchange. */
+    eg_https_exchange_open(&x);eg_https_exchange_complete(&x,1);
+    assert(!eg_https_exchange_collect(&x,out,&n)&&!n);
+    assert(eg_https_exchange_offer(&x,token,frame,4)&&eg_https_exchange_take(&x));
+    eg_https_exchange_complete(&x,sizeof(out)+1);
+    assert(eg_https_exchange_collect(&x,out,&n)&&!n&&x.phase==EG_HTTPS_EMPTY);
 }
 int main(void){coordinator();exchange();return 0;}

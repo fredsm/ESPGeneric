@@ -459,18 +459,78 @@ create another resource ownership hierarchy. No default network service.
   retained cleanup, plus browser and console grant lifecycle.
   Actual hardware TLS/heap high-water measurements remain qualification.
 
-## Remaining groups
+## 8V-8X - Validation, measured regression fences and closure
+
+- 8V closes failure-path gaps without adding firmware state. A failed
+  panel startup (network pump failure, native start failure or uncertain
+  cleanup) drops only the console-owned tool-write grant. The retained
+  identity is not freed while native cleanup remains quarantined. A
+  disabled owner policy cannot enable the grant. Browser failed or
+  interrupted tool invocations invalidate the ready catalog; another run
+  requires explicit refresh, never an automatic retry. The asset remains
+  under 8 KiB and the CSP hash is updated. Host checks also exercise
+  every API length byte against wire lengths 0-69; a claimed HTTPS
+  exchange during close/timeout, oversized response and stale completion;
+  malformed duplicate tool IDs and unrelated owner policy preservation.
+- 8W pins all 42 existing Stage 8 native configurations to actual linked
+  measurements from the successful 200/200-job CI run 52466861542,
+  commit 37da6d6c2ff4173f1962809d718bf0a4a75a3904.
+  Each effective image/bin limit is the lesser of its earlier limit and
+  measured +4096 bytes; DIRAM is the lesser of its earlier limit and
+  measured +512 bytes. No earlier budget is relaxed. Measurements:
+
+| Case | S3 binary / DIRAM (bytes) | P4 binary / DIRAM (bytes) |
+| --- | ---: | ---: |
+| management | 170688 / 49111 | 179072 / 66800 |
+| management-tools | 176176 / 49271 | 185568 / 66980 |
+| management-storage | 175360 / 49207 | 184304 / 66896 |
+| web-panel | 472672 / 55887 | 533648 / 75870 |
+| remote-management | 511152 / 60695 | 580240 / 81914 |
+
+  All other measured image, binary and DIRAM values are in
+  `profiles/stage-0-budgets.json` under `stage8_final_reference`.
+  DIRAM includes linked code, data and BSS; this is not runtime heap
+  usage or a TLS handshake high-water measurement.
+- 8X adds four native closure cases. On both targets,
+  `stage8-local-complete` composes headless management/local console,
+  reference/tool console and storage status without any network, API,
+  TLS, display or PSRAM. Initial CI ceilings: +20 KiB image/bin, +3 KiB
+  DIRAM over measured management-local. `stage8-network-panel` composes
+  the real S3 native Wi-Fi station (generic f4r0) or P4 native Ethernet
+  (existing P4 Function EV Board f16r0 profile) with the HTTPS panel,
+  tools, storage and system services, without display or PSRAM. Its
+  initial limits use measured native network-driver baselines:
+  S3 +256 KiB and P4 +288 KiB image/bin, +16 KiB DIRAM each.
+  These new allowances cover TLS, HTTP and existing services together,
+  not incremental management state. The existing 1 MiB app partition
+  remains unchanged. All four use exact composition/ELF isolation,
+  partition/digest and size checks; the physical network initialization
+  and ready-link policy remain explicit.
+- No new default dependency, task, timer, queue, heap pool, driver,
+  persistent schema or listener was introduced during closure. Stage 8
+  implementation and regression fences are complete; final native CI
+  must pass before declaring the closure verified.
+
+Physical qualification remains separate: confirm actual board routing,
+station/Ethernet readiness, trusted certificate/name and token provisioning,
+wrong-interface rejection, TLS reconnect and cleanup behavior, heap
+minimum/largest block across repeated handshakes and simultaneous local
+tools, current draw and sleep restoration. Do not use synthetic fixtures
+as flashable firmware. CI is a compilation, linkage and host-test gate,
+not proof of physical hardware operation.
+
+## Completed implementation groups
 
 | Group | Scope |
 | --- | --- |
-| 8A-8C | Management foundation, cooperative execution and access policy |
+| 8A-8C | Implemented: management foundation, cooperative execution and access policy |
 | 8D-8F | Implemented: system information, time, health and diagnostics |
 | 8G-8I | Implemented: configuration, persistence and local management interfaces |
 | 8J-8L | Implemented: versioned API, access policy, authentication and provisioning |
 | 8M-8O | Implemented: optional native HTTP/HTTPS server, connection and power coordination |
 | 8P-8R | Implemented: optional lightweight Web Panel and trusted local provisioning |
 | 8S-8U | Implemented: scoped remote reference tools, storage status and panel controls |
-| 8V-8X | Edge cases, measured memory budgets and closure |
+| 8V-8X | Implemented: fault regressions, measured memory fences and final optional compositions |
 
 Automation/scheduling remain Stage 9; OTA, firmware distribution and
 rollback remain Stage 10.

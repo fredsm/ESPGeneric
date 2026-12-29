@@ -32,6 +32,39 @@ jobs:
         include:
           - target: esp32s3
             variant: f4r0
+            case: stage8-local-complete
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: management-tools,management-storage,system-info,system-diagnostics,system-time,management-local,tool-console
+            expect: addon-manager,management,management-config,management-local,management-storage,management-tools,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime
+          - target: esp32s3
+            variant: f4r0
+            case: stage8-network-panel
+            mode: generic-configurable
+            preset: minimal
+            drivers: wifi-native
+            features: management-tools,management-storage,system-info,system-diagnostics,system-time,web-panel,management-config,serial-console
+            expect: addon-manager,connectivity,management,management-api,management-auth,management-config,management-http,management-https,management-storage,management-tools,network,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-runtime,web-panel,wifi-native
+          - target: esp32p4
+            variant: f4r0
+            case: stage8-local-complete
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: management-tools,management-storage,system-info,system-diagnostics,system-time,management-local,tool-console
+            expect: addon-manager,management,management-config,management-local,management-storage,management-tools,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-console,tool-runtime
+          - target: esp32p4
+            board: esp32-p4-function-ev-board-v1-5-2
+            variant: f16r0
+            case: stage8-network-panel
+            mode: board-specific
+            preset: minimal
+            drivers: ethernet-native
+            features: management-tools,management-storage,system-info,system-diagnostics,system-time,web-panel,management-config,serial-console
+            expect: addon-manager,connectivity,ethernet-native,management,management-api,management-auth,management-config,management-http,management-https,management-storage,management-tools,network,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-runtime,web-panel
+          - target: esp32s3
+            variant: f4r0
             case: management-tools
             mode: generic-configurable
             preset: minimal
@@ -1754,7 +1787,7 @@ jobs:
                 grep -Fx "CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF=y" "$out/sdkconfig"
                 grep -Fx "# CONFIG_ESP_NETIF_REPORT_DATA_TRAFFIC is not set" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "power-wifi" || "$CASE" == "wifi-native" || "$CASE" == "wifi-hotspot" || "$CASE" == "wifi-ble" || "$CASE" == "wifi-ethernet" || "$CASE" == "connectivity-full" ]]; then
+              if [[ "$CASE" == "power-wifi" || "$CASE" == "wifi-native" || "$CASE" == "wifi-hotspot" || "$CASE" == "wifi-ble" || "$CASE" == "wifi-ethernet" || "$CASE" == "connectivity-full" || ( "$CASE" == "stage8-network-panel" && "$TARGET" == "esp32s3" ) ]]; then
                 grep -Fx "# CONFIG_ESP_WIFI_NVS_ENABLED is not set" "$out/sdkconfig"
                 if [[ "$CASE" == "wifi-hotspot" || "$CASE" == "wifi-ethernet" || "$CASE" == "connectivity-full" ]]; then
                   grep -Fx "CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y" "$out/sdkconfig"
@@ -1765,7 +1798,7 @@ jobs:
                 grep -Fx "CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=12" "$out/sdkconfig"
                 grep -Fx "CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=12" "$out/sdkconfig"
               fi
-              if [[ "$CASE" == "ethernet-native" || "$CASE" == "power-ethernet" ]]; then
+              if [[ "$CASE" == "ethernet-native" || "$CASE" == "power-ethernet" || ( "$CASE" == "stage8-network-panel" && "$TARGET" == "esp32p4" ) ]]; then
                 grep -Fx "CONFIG_ETH_USE_ESP32_EMAC=y" "$out/sdkconfig"
                 grep -Fx "# CONFIG_ETH_USE_SPI_ETHERNET is not set" "$out/sdkconfig"
               fi

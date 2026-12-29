@@ -4720,6 +4720,147 @@
       "reference_commit": "c9ce83f31757e46293d3404f31b2b4575a38f273",
       "reference_run": 52457476214,
       "board": "peripheral-services-esp32p4"
+    },
+    "esp32s3/stage8-local-complete": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 192464,
+        "image": 192351,
+        "diram": 53751
+      },
+      "limit": {
+        "bin": 212944,
+        "image": 212831,
+        "diram": 56823
+      },
+      "reference_commit": "37da6d6c2ff4173f1962809d718bf0a4a75a3904",
+      "reference_run": 52466861542
+    },
+    "esp32s3/stage8-network-panel": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "management-http",
+        "management-https",
+        "management-storage",
+        "management-tools",
+        "network",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime",
+        "web-panel",
+        "wifi-native"
+      ],
+      "baseline": {
+        "bin": 650688,
+        "image": 650567,
+        "diram": 84159
+      },
+      "limit": {
+        "bin": 912832,
+        "image": 912711,
+        "diram": 100543
+      },
+      "reference_commit": "37da6d6c2ff4173f1962809d718bf0a4a75a3904",
+      "reference_run": 52466861542
+    },
+    "esp32p4/stage8-local-complete": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "management",
+        "management-config",
+        "management-local",
+        "management-storage",
+        "management-tools",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-console",
+        "tool-runtime"
+      ],
+      "baseline": {
+        "bin": 206720,
+        "image": 206396,
+        "diram": 72830
+      },
+      "limit": {
+        "bin": 227200,
+        "image": 226876,
+        "diram": 75902
+      },
+      "reference_commit": "37da6d6c2ff4173f1962809d718bf0a4a75a3904",
+      "reference_run": 52466861542
+    },
+    "esp32p4/stage8-network-panel": {
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "addon-manager",
+        "connectivity",
+        "ethernet-native",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-config",
+        "management-http",
+        "management-https",
+        "management-storage",
+        "management-tools",
+        "network",
+        "reference-tools",
+        "serial-console",
+        "storage",
+        "system-diagnostics",
+        "system-info",
+        "system-time",
+        "tool-runtime",
+        "web-panel"
+      ],
+      "baseline": {
+        "bin": 374176,
+        "image": 373814,
+        "diram": 76554
+      },
+      "limit": {
+        "bin": 669088,
+        "image": 668726,
+        "diram": 92938
+      },
+      "reference_commit": "37da6d6c2ff4173f1962809d718bf0a4a75a3904",
+      "reference_run": 52466861542,
+      "board": "esp32-p4-function-ev-board-v1-5-2"
     }
   },
   "stage2_storage_reference": {
@@ -5782,6 +5923,253 @@
         "bin": 562832,
         "diram": 87516,
         "image": 562454
+      }
+    }
+  },
+  "stage8_final_reference": {
+    "commit": "37da6d6c2ff4173f1962809d718bf0a4a75a3904",
+    "run": 52466861542,
+    "growth": {
+      "bin": 4096,
+      "image": 4096,
+      "diram": 512
+    },
+    "measurements": {
+      "esp32p4/management": {
+        "bin": 179072,
+        "image": 178756,
+        "diram": 66800
+      },
+      "esp32p4/management-api": {
+        "bin": 182816,
+        "image": 182506,
+        "diram": 66824
+      },
+      "esp32p4/management-auth": {
+        "bin": 200272,
+        "image": 199960,
+        "diram": 68678
+      },
+      "esp32p4/management-auth-coexist": {
+        "bin": 242272,
+        "image": 241934,
+        "diram": 80590
+      },
+      "esp32p4/management-config": {
+        "bin": 182544,
+        "image": 182220,
+        "diram": 66824
+      },
+      "esp32p4/management-config-coexist": {
+        "bin": 224544,
+        "image": 224196,
+        "diram": 78754
+      },
+      "esp32p4/management-http": {
+        "bin": 358896,
+        "image": 358540,
+        "diram": 73396
+      },
+      "esp32p4/management-https": {
+        "bin": 525040,
+        "image": 524678,
+        "diram": 75870
+      },
+      "esp32p4/management-https-coexist": {
+        "bin": 562864,
+        "image": 562492,
+        "diram": 87524
+      },
+      "esp32p4/management-local": {
+        "bin": 206720,
+        "image": 206396,
+        "diram": 72830
+      },
+      "esp32p4/management-services": {
+        "bin": 221072,
+        "image": 220734,
+        "diram": 78730
+      },
+      "esp32p4/management-storage": {
+        "bin": 184304,
+        "image": 183982,
+        "diram": 66896
+      },
+      "esp32p4/management-tools": {
+        "bin": 185568,
+        "image": 185250,
+        "diram": 66980
+      },
+      "esp32p4/remote-management": {
+        "bin": 580240,
+        "image": 579872,
+        "diram": 81914
+      },
+      "esp32p4/system-services": {
+        "bin": 181664,
+        "image": 181340,
+        "diram": 66824
+      },
+      "esp32p4/system-services-coexist": {
+        "bin": 223664,
+        "image": 223326,
+        "diram": 78754
+      },
+      "esp32p4/system-time-network": {
+        "bin": 312800,
+        "image": 312436,
+        "diram": 72678
+      },
+      "esp32p4/system-time-sources": {
+        "bin": 261808,
+        "image": 261496,
+        "diram": 69514
+      },
+      "esp32p4/web-panel": {
+        "bin": 533648,
+        "image": 533294,
+        "diram": 75870
+      },
+      "esp32p4/web-panel-coexist": {
+        "bin": 571488,
+        "image": 571110,
+        "diram": 87524
+      },
+      "esp32p4/web-panel-console": {
+        "bin": 579408,
+        "image": 579044,
+        "diram": 81874
+      },
+      "esp32s3/management": {
+        "bin": 170688,
+        "image": 170571,
+        "diram": 49111
+      },
+      "esp32s3/management-api": {
+        "bin": 173712,
+        "image": 173595,
+        "diram": 49135
+      },
+      "esp32s3/management-auth": {
+        "bin": 184128,
+        "image": 184019,
+        "diram": 49443
+      },
+      "esp32s3/management-auth-coexist": {
+        "bin": 216288,
+        "image": 216171,
+        "diram": 57835
+      },
+      "esp32s3/management-config": {
+        "bin": 173472,
+        "image": 173359,
+        "diram": 49135
+      },
+      "esp32s3/management-config-coexist": {
+        "bin": 205632,
+        "image": 205511,
+        "diram": 57535
+      },
+      "esp32s3/management-http": {
+        "bin": 328240,
+        "image": 328127,
+        "diram": 54859
+      },
+      "esp32s3/management-https": {
+        "bin": 464064,
+        "image": 463947,
+        "diram": 55887
+      },
+      "esp32s3/management-https-coexist": {
+        "bin": 493072,
+        "image": 492955,
+        "diram": 64111
+      },
+      "esp32s3/management-local": {
+        "bin": 192464,
+        "image": 192351,
+        "diram": 53751
+      },
+      "esp32s3/management-services": {
+        "bin": 202848,
+        "image": 202727,
+        "diram": 57511
+      },
+      "esp32s3/management-storage": {
+        "bin": 175360,
+        "image": 175251,
+        "diram": 49207
+      },
+      "esp32s3/management-tools": {
+        "bin": 176176,
+        "image": 176059,
+        "diram": 49271
+      },
+      "esp32s3/remote-management": {
+        "bin": 511152,
+        "image": 511043,
+        "diram": 60695
+      },
+      "esp32s3/system-services": {
+        "bin": 172768,
+        "image": 172655,
+        "diram": 49135
+      },
+      "esp32s3/system-services-coexist": {
+        "bin": 204928,
+        "image": 204807,
+        "diram": 57535
+      },
+      "esp32s3/system-time-network": {
+        "bin": 283984,
+        "image": 283867,
+        "diram": 54223
+      },
+      "esp32s3/system-time-sources": {
+        "bin": 236752,
+        "image": 236643,
+        "diram": 51247
+      },
+      "esp32s3/web-panel": {
+        "bin": 472672,
+        "image": 472555,
+        "diram": 55887
+      },
+      "esp32s3/web-panel-coexist": {
+        "bin": 501712,
+        "image": 501583,
+        "diram": 64111
+      },
+      "esp32s3/web-panel-console": {
+        "bin": 510304,
+        "image": 510191,
+        "diram": 60655
+      }
+    }
+  },
+  "stage8_closure_reference": {
+    "commit": "37da6d6c2ff4173f1962809d718bf0a4a75a3904",
+    "run": 52466861542,
+    "measurements": {
+      "esp32p4/ethernet-native": {
+        "bin": 374176,
+        "image": 373814,
+        "diram": 76554
+      },
+      "esp32p4/management-local": {
+        "bin": 206720,
+        "image": 206396,
+        "diram": 72830
+      },
+      "esp32s3/management-local": {
+        "bin": 192464,
+        "image": 192351,
+        "diram": 53751
+      },
+      "esp32s3/wifi-native": {
+        "bin": 650688,
+        "image": 650567,
+        "diram": 84159
       }
     }
   }

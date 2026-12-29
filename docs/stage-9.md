@@ -10,7 +10,7 @@ safe boot skips optional initialization.
 | --- | --- | --- |
 | 9A–9C | Fixed rule catalog, lifecycle and cooperative occurrence scheduler | Implemented |
 | 9D–9F | Boot, initial delay, interval and calendar trigger policies | Implemented |
-| 9G–9I | Tool Manager bridge, admission, timeout/cancellation and results | Planned |
+| 9G–9I | Tool Manager bridge, admission, timeout/cancellation and results | Implemented |
 | 9J–9L | Event triggers and bounded conditions | Planned |
 | 9M–9O | Versioned persistent configuration and restore | Planned |
 | 9P–9R | Owner dispatch, idle/wake and power coordination | Planned |
@@ -30,7 +30,7 @@ executable tool ID, and up to two typed arguments. Text is copied into a
 bounded inline store (no retained borrowed pointers). The catalog accepts
 foreground-only executable descriptors for configuration at this stage; future
 unattended admission must explicitly check the Tool Manager's background flag,
-readiness, add-on policy, and resource ownership. This stage never runs tools.
+readiness, add-on policy, and resource ownership. The 9A-9C scheduler alone never executes tools.
 
 The scheduler accepts explicit absolute monotonic microsecond deadlines. A
 caller's pump promotes due occurrences; claims are round-robin, at most one
@@ -84,10 +84,49 @@ the monotonic-only pump treats UTC as unavailable. Deadline overflow fails
 closed without wraparound or a busy-loop.
 
 The existing explicit owner-task APIs remain the only entry points. The
-production boot/restore and main-loop integration follow in 9M-9R; this
-increment adds testable trigger policies, not live unattended execution.
+production boot/restore and main-loop integration follow in 9M-9R; there is
+no live unattended dispatch at boot yet.
 Safe boot and global-OFF defaults remain unchanged. The original 9A-9C
 budgets stay enforced, not increased for trigger support.
+
+## Tool bridge (9G-9I)
+
+The optional manager's owner-task service function pumps trigger state and
+either reconciles a previously admitted run or attempts one pending occurrence.
+It reuses the Tool Manager's existing reserved background slot and resource
+admission/retirement hooks. Eligible descriptors must explicitly opt in to
+background execution. The Tool Manager remains the only executor and validates
+typed arguments, add-on policy, capability availability, resource ownership,
+slot availability and same-tool exclusion. A foreground tool is never
+preempted. Unavailable/denied/busy occurrences are skipped once with a recorded
+error; an interval waits its normal period instead of repeatedly retrying.
+
+There is no alternate execution engine, resource lease, task, timer or queue.
+The future owner dispatcher calls the automation service before the existing
+Tool Manager pump (to enforce timeout/cancellation) and again afterwards
+(to harvest terminal status before background slot reuse). It combines their
+next deadlines; the bridge itself never pumps either tool slot. Each service
+call admits at most one occurrence. No existing main-loop behavior changes.
+
+A rule's timeout is 30 seconds by default (0 in the definition), or a finite
+configured 1-600 seconds. It starts at admission, covers a waiting tool even
+if the tool has no step deadline, and is cooperative: it cannot interrupt a
+blocking provider callback. A global/per-rule disable latches cancellation of
+the exact owned token even if re-enabled before service. An explicit cancel
+uses the automation occurrence token. The bridge requests cancellation using
+the associated Tool Manager run token only. An external foreground run or
+foreign/reused background token is never cancelled. Shutdown cancels only
+its own live run. If private stop or shared lease retirement fails, the
+existing Tool Manager retains the slot/resources; automation quarantines
+itself, disarms pending work, drops readiness and refuses restart/shutdown.
+No implicit cleanup retry or unsafe owner release.
+
+Per rule, one last outcome survives subsequent scheduling until edit/removal:
+success with optional scalar result, failed, skipped, cancelled, timeout,
+cleanup failure, or lost/replaced token. The record holds the occurrence
+token, primary error and separate cleanup error. A partial result on failure
+is not published as success. The active status carries the exact tool run
+token and monotonic timeout. It is not a history buffer or persistent log.
 
 ## Validation and budgets
 
@@ -98,6 +137,11 @@ token exhaustion; no tool callback or resource admission may run. Trigger
 tests cover startup grace, disabled/late boot rules, initial delays, long
 interval execution, reactivation, UTC acquisition/loss, weekday/midnight
 rollover, clock jumps/backward corrections, missed minutes and overflow.
+Bridge tests use real Tool Manager callbacks: typed inputs and scalar results,
+foreground coexistence, background/same-tool contention, denied admission,
+add-on denial, failed start, timeout with no tool deadline, exact cancellation,
+gate toggles, readiness loss, foreign slot reuse, event guards, shutdown and
+cleanup quarantine. The 9A-9C resident/image regression ceilings remain fixed.
 
 Four appended native CI cases build the isolated and local-management coexist
 compositions on both targets, with no PSRAM requirement. Independent reference

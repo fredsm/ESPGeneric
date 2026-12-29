@@ -98,3 +98,5 @@ Stage 7P-7R adds optional DS3231 read-only UTC calendar access and bounded RX-on
 Stage 7S-7U adds opt-in peripheral power admission, read-only diagnostics and bounded foreground reference tools integrated with the existing Tool/Add-on Managers.
 
 Stage 7V-7X completes peripheral lifecycle/fault validation, measured S3/P4 regression fences and independent headless/status-only and battery/backlight coexistence build coverage. Physical board qualification remains separate.
+
+Stage 8A-8C adds the independent management foundation with immutable operation metadata, one bounded owner-task request, local read/write group policy and fail-closed remote admission. See [Stage 8](docs/stage-8.md).

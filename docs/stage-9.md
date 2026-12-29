@@ -11,7 +11,7 @@ safe boot skips optional initialization.
 | 9A–9C | Fixed rule catalog, lifecycle and cooperative occurrence scheduler | Implemented |
 | 9D–9F | Boot, initial delay, interval and calendar trigger policies | Implemented |
 | 9G–9I | Tool Manager bridge, admission, timeout/cancellation and results | Implemented |
-| 9J–9L | Event triggers and bounded conditions | Planned |
+| 9J–9L | Event triggers and bounded conditions | Implemented |
 | 9M–9O | Versioned persistent configuration and restore | Planned |
 | 9P–9R | Owner dispatch, idle/wake and power coordination | Planned |
 | 9S–9U | Optional local management, UI/API and reference automations | Planned |
@@ -128,6 +128,55 @@ token, primary error and separate cleanup error. A partial result on failure
 is not published as success. The active status carries the exact tool run
 token and monotonic timeout. It is not a history buffer or persistent log.
 
+## Event triggers and conditions (9J-9L)
+
+Rules may now select a single declared Event Manager type: manager state,
+boot complete, storage volume, connection state, network interface or power
+policy. Source and detail can be exact or wildcard (255); an optional signed
+32-bit value comparison supports any, equal, not equal, less/greater and
+inclusive bounds. Payload meanings are the existing provider contracts; no
+new sensor, display, network or other hardware is required. An event that
+occurs before the explicit automation start boundary is not replayed (use
+the boot trigger for boot execution).
+
+A rule can require a mask of existing capability readiness bits (all must be
+ready). This applies to every trigger at tool admission, and additionally
+at event delivery and latch consumption for event rules. An otherwise due
+occurrence denied at admission records a skipped result and does not poll
+for the condition. Configuration rejects unknown capability bits, unknown
+event types/comparisons and non-event rules with event filter fields.
+
+The first configured event rule reserves one of the existing four Event
+Manager subscriber slots. Additional rules share it; removal/replacement
+of the last releases it, as does normal shutdown. A missing bus or exhausted
+subscriber table rejects event configuration without modifying catalog
+membership. No subscriber is used in compositions without event rules.
+Global/per-rule enablement, explicit start and manager readiness are required
+for delivery. The callback inspects at most eight definitions and sets one
+bit per matching rule; only its own FIFO-boundary counter and latch mutate.
+It never invokes a tool, acquires resources, schedules a timer, changes bus
+subscriptions, or posts another event.
+
+The owner pump consumes latched bits and sets the existing monotonic
+deadline, with optional initial delay and startup-grace protection. Events
+while armed, pending or claimed coalesce/drop rather than queue another
+occurrence. After settling an event occurrence, the same slot retains a
+cooldown deadline internally (1 second default; configurable in seconds
+up to 30 days). A subsequent event consumed before that deadline is dropped,
+not retried. Timing uses owner observation, not an event timestamp: the
+original bus has no timestamp. Events already queued before rule edit,
+enable/start or completion are ignored for that rule via a bounded FIFO
+count; disabling discards the latch and unclaimed occurrence. A dropped bus
+event remains dropped (the existing Event Manager's overflow counter
+continues to report it); no replay or secondary queue is introduced.
+
+The existing Tool Manager's exact ownership, background eligibility,
+timeout, availability and resource admission checks remain mandatory.
+Event-driven conditions act as admission guards, not permission to start
+unavailable providers or to cancel a running tool when a condition changes.
+No production dispatch loop change or additional task, timer, queue,
+mandatory provider or polling is introduced here.
+
 ## Validation and budgets
 
 Host tests exercise configuration/schema rejection, full catalog and sparse
@@ -141,7 +190,11 @@ Bridge tests use real Tool Manager callbacks: typed inputs and scalar results,
 foreground coexistence, background/same-tool contention, denied admission,
 add-on denial, failed start, timeout with no tool deadline, exact cancellation,
 gate toggles, readiness loss, foreign slot reuse, event guards, shutdown and
-cleanup quarantine. The 9A-9C resident/image regression ceilings remain fixed.
+cleanup quarantine. Event tests exercise subscriber saturation and release,
+filter/condition validation, signed comparison, wildcard matching, startup
+gate, FIFO boundaries, overflow, burst coalescing, grace/delay/cooldown,
+disabling/editing, running-tool feedback suppression and condition loss
+before admission. The 9A-9C resident/image regression ceilings remain fixed.
 
 Four appended native CI cases build the isolated and local-management coexist
 compositions on both targets, with no PSRAM requirement. Independent reference

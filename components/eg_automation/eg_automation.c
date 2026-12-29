@@ -3,9 +3,9 @@
 
 #if UINTPTR_MAX == UINT32_MAX
 _Static_assert(sizeof(eg_automation_t)<=1536,"automation resident budget");
-_Static_assert(sizeof(eg_automation_rule_t)<=116,"automation definition budget");
+_Static_assert(sizeof(eg_automation_rule_t)<=128,"automation definition budget");
 #endif
-_Static_assert(EG_AUTOMATION_LIMIT<EG_AUTOMATION_NONE,"automation slot index");
+_Static_assert(EG_AUTOMATION_LIMIT<=8,"automation event latch mask");
 
 static bool mutable(const eg_automation_t *m)
 {return m&&m->initialized&&!m->tools->busy&&!m->tools->closing&&!(m->events&&m->events->dispatching);}
@@ -32,15 +32,20 @@ static bool printable(const char *s,size_t size,bool nonempty)
 }
 static bool valid_rule(const eg_automation_t *m,const eg_automation_rule_t *r)
 {
-    if(!r||!r->id||!r->tool_id||r->enabled>1||r->trigger>EG_AUTOMATION_CALENDAR||
+    if(!r||!r->id||!r->tool_id||r->enabled>1||r->trigger>EG_AUTOMATION_EVENT||
         r->timeout_s>EG_AUTOMATION_MAX_TIMEOUT_S||r->argument_count>EG_TOOL_ARG_LIMIT||!printable(r->name,sizeof(r->name),true))return false;
-    if(r->initial_delay_s>EG_AUTOMATION_MAX_DELAY_S||r->interval_s>EG_AUTOMATION_MAX_DELAY_S)return false;
+    if(r->initial_delay_s>EG_AUTOMATION_MAX_DELAY_S||r->interval_s>EG_AUTOMATION_MAX_DELAY_S||
+        (r->required_ready&~EG_CAP_KNOWN_MASK))return false;
+    if(r->trigger==EG_AUTOMATION_EVENT){
+        if(r->event_type<EG_EVENT_MANAGER_STATE||r->event_type>EG_EVENT_POWER_POLICY||
+            r->event_op>EG_AUTO_EVENT_GE||(!r->event_op&&r->event_value))return false;
+    }else if(r->event_type||r->event_source||r->event_detail||r->event_op||r->event_value)return false;
     if(r->trigger==EG_AUTOMATION_CALENDAR){
         if(r->initial_delay_s||r->interval_s||r->utc_minute>=1440||!r->weekdays||(r->weekdays&0x80))return false;
     }else{
         if(r->utc_minute||r->weekdays)return false;
         if(r->trigger==EG_AUTOMATION_INTERVAL){if(!r->interval_s)return false;}
-        else if(r->interval_s)return false;
+        else if(r->trigger!=EG_AUTOMATION_EVENT&&r->interval_s)return false;
         if(r->trigger==EG_AUTOMATION_MANUAL&&r->initial_delay_s)return false;
         if(r->trigger==EG_AUTOMATION_DELAYED&&!r->initial_delay_s)return false;
     }
@@ -84,12 +89,63 @@ static void activate(eg_automation_t *m,eg_automation_slot_t *s,uint64_t now)
     uint64_t base=now<m->boot_ready_us?m->boot_ready_us:now;
     schedule(s,add_deadline(base,(uint64_t)s->rule.initial_delay_s*UINT64_C(1000000)));
 }
+static bool conditions(const eg_automation_t *m,const eg_automation_rule_t *r)
+{return (r->required_ready&~m->caps->ready)==0;}
+static bool event_matches(const eg_automation_rule_t *r,const eg_event_t *e)
+{
+    if(r->event_type!=e->type||
+        (r->event_source!=EG_AUTOMATION_EVENT_ANY&&r->event_source!=e->source)||
+        (r->event_detail!=EG_AUTOMATION_EVENT_ANY&&r->event_detail!=e->detail))return false;
+    switch(r->event_op){
+        case EG_AUTO_EVENT_ANY:return true;
+        case EG_AUTO_EVENT_EQ:return e->value==r->event_value;
+        case EG_AUTO_EVENT_NE:return e->value!=r->event_value;
+        case EG_AUTO_EVENT_LT:return e->value<r->event_value;
+        case EG_AUTO_EVENT_LE:return e->value<=r->event_value;
+        case EG_AUTO_EVENT_GT:return e->value>r->event_value;
+        case EG_AUTO_EVENT_GE:return e->value>=r->event_value;
+        default:return false;
+    }
+}
+/* Single existing bus subscriber: no invocation, scheduling, posting,
+ * subscriptions, borrowed event storage or hardware access in callback. */
+static void observe_event(const eg_event_t *e,void *context)
+{
+    eg_automation_t *m=context;
+    bool accept=m->started&&m->enabled&&ready(m)&&m->sequence!=UINT32_MAX;
+    for(uint8_t i=0;i<EG_AUTOMATION_LIMIT;++i){
+        eg_automation_slot_t *s=&m->slots[i];
+        if(!s->rule.id||s->rule.trigger!=EG_AUTOMATION_EVENT)continue;
+        if(s->ignore_events){--s->ignore_events;continue;}
+        if(accept&&s->rule.enabled&&!s->exhausted&&!occupied(s)&&conditions(m,&s->rule)&&event_matches(&s->rule,e))
+            m->event_latches|=(uint8_t)(1u<<i);
+    }
+}
+static void event_boundary(eg_automation_t *m,uint8_t i)
+{
+    m->event_latches&=(uint8_t)~(1u<<i);
+    m->slots[i].ignore_events=m->events?m->events->count:0;
+}
+static esp_err_t event_subscription(eg_automation_t *m,bool old_event,bool new_event)
+{
+    if(old_event==new_event)return ESP_OK;
+    if(new_event){
+        if(!m->events)return ESP_ERR_NOT_SUPPORTED;
+        if(!m->event_count&&!eg_events_subscribe(m->events,EG_EVENT_ANY,observe_event,m))return ESP_ERR_NO_MEM;
+        ++m->event_count;
+    }else{
+        if(m->event_count==1&&!eg_events_unsubscribe(m->events,EG_EVENT_ANY,observe_event,m))
+            return ESP_ERR_INVALID_STATE;
+        --m->event_count;
+    }
+    return ESP_OK;
+}
 static bool clock_ok(const eg_automation_t *m,uint64_t now)
 {return now!=EG_AUTOMATION_NO_DEADLINE&&now>=m->last_now;}
 
 static esp_err_t reconcile(eg_automation_t *,uint64_t now);
 
-esp_err_t eg_automation_init(eg_automation_t *m,eg_tools_t *tools,eg_capabilities_t *caps,const eg_event_bus_t *events)
+esp_err_t eg_automation_init(eg_automation_t *m,eg_tools_t *tools,eg_capabilities_t *caps,eg_event_bus_t *events)
 {
     if(!m||!tools||!caps)return ESP_ERR_INVALID_ARG;
     if(m->initialized||!tools->initialized||!tools->binding||!tools->binding->background||
@@ -113,6 +169,8 @@ esp_err_t eg_automation_shutdown(eg_automation_t *m)
         esp_err_t e=reconcile(m,m->last_now);if(e)return e;
     }
     if(m->active!=EG_AUTOMATION_NONE||m->quarantined)return ESP_ERR_INVALID_STATE;
+    if(m->event_count&&!eg_events_unsubscribe(m->events,EG_EVENT_ANY,observe_event,m))return ESP_ERR_INVALID_STATE;
+    m->event_count=0;m->event_latches=0;
     if(!eg_capabilities_set_ready(m->caps,EG_CAP_AUTOMATION,false))return ESP_ERR_INVALID_STATE;
     uint32_t sequence=m->sequence;
     memset(m,0,sizeof(*m));m->sequence=sequence;
@@ -142,7 +200,7 @@ bool eg_automation_status(const eg_automation_t *m,uint16_t id,eg_automation_sta
     uint8_t i=index_of(m,id);
     if(i==EG_AUTOMATION_NONE)return false;
     const eg_automation_slot_t *s=&m->slots[i];
-    out->id=id;out->token=s->token;out->error=s->error;out->state=s->state;out->due_us=s->due_us;
+    out->id=id;out->token=s->token;out->error=s->error;out->state=s->state;out->due_us=occupied(s)?s->due_us:EG_AUTOMATION_NO_DEADLINE;
     out->enabled=s->rule.enabled!=0;out->global_enabled=m->enabled;out->quarantined=m->quarantined;
     out->last=s->last;
     if(i==m->active&&m->tool_token){out->tool_token=m->tool_token;out->timeout_us=m->timeout_us;}
@@ -157,11 +215,16 @@ esp_err_t eg_automation_put(eg_automation_t *m,const eg_automation_rule_t *rule)
     if(i==EG_AUTOMATION_NONE){
         for(i=0;i<EG_AUTOMATION_LIMIT&&m->slots[i].rule.id;++i){}
         if(i==EG_AUTOMATION_LIMIT)return ESP_ERR_NO_MEM;
-        ++m->count;
     }
+    bool existing=m->slots[i].rule.id!=0;
+    esp_err_t err=event_subscription(m,existing&&m->slots[i].rule.trigger==EG_AUTOMATION_EVENT,
+        rule->trigger==EG_AUTOMATION_EVENT);
+    if(err)return err;
+    if(!existing)++m->count;
     /* Copy before clearing runtime, including when source aliases slot. */
     eg_automation_rule_t copy=*rule;
     m->slots[i]=(eg_automation_slot_t){.rule=copy,.due_us=EG_AUTOMATION_NO_DEADLINE};
+    event_boundary(m,i);
     return ESP_OK;
 }
 esp_err_t eg_automation_remove(eg_automation_t *m,uint16_t id)
@@ -170,11 +233,15 @@ esp_err_t eg_automation_remove(eg_automation_t *m,uint16_t id)
     uint8_t i=index_of(m,id);
     if(i==EG_AUTOMATION_NONE)return ESP_ERR_NOT_FOUND;
     if(i==m->active)return ESP_ERR_INVALID_STATE;
+    esp_err_t err=event_subscription(m,m->slots[i].rule.trigger==EG_AUTOMATION_EVENT,false);
+    if(err)return err;
+    event_boundary(m,i);
     memset(&m->slots[i],0,sizeof(m->slots[i]));--m->count;return ESP_OK;
 }
 esp_err_t eg_automation_set_enabled(eg_automation_t *m,bool enabled)
 {
     if(!mutable(m)||(enabled&&!ready(m)))return ESP_ERR_INVALID_STATE;
+    if(m->enabled!=enabled)for(uint8_t i=0;i<EG_AUTOMATION_LIMIT;++i)event_boundary(m,i);
     m->enabled=enabled;
     if(!enabled){
         if(m->tool_token)m->cancel_requested=true;
@@ -188,6 +255,7 @@ esp_err_t eg_automation_set_rule_enabled(eg_automation_t *m,uint16_t id,bool ena
     uint8_t i=index_of(m,id);
     if(i==EG_AUTOMATION_NONE)return ESP_ERR_NOT_FOUND;
     eg_automation_slot_t *s=&m->slots[i];
+    if(s->rule.enabled!=(uint8_t)enabled)event_boundary(m,i);
     s->rule.enabled=(uint8_t)enabled;
     if(!enabled){
         if(m->tool_token&&i==m->active)m->cancel_requested=true;
@@ -214,6 +282,7 @@ esp_err_t eg_automation_start(eg_automation_t *m,uint64_t now)
     if(!clock_ok(m,now)||add_deadline(now,EG_AUTOMATION_BOOT_GRACE_US)==EG_AUTOMATION_NO_DEADLINE)
         return ESP_ERR_INVALID_ARG;
     m->last_now=now;m->boot_ready_us=now+EG_AUTOMATION_BOOT_GRACE_US;m->started=true;
+    for(uint8_t i=0;i<EG_AUTOMATION_LIMIT;++i)event_boundary(m,i);
     if(m->enabled)for(size_t i=0;i<EG_AUTOMATION_LIMIT;++i){
         eg_automation_slot_t *s=&m->slots[i];
         if(s->rule.trigger==EG_AUTOMATION_BOOT||s->rule.trigger==EG_AUTOMATION_DELAYED||
@@ -281,16 +350,22 @@ esp_err_t eg_automation_pump_time(eg_automation_t *m,uint64_t now,uint64_t utc)
     m->last_now=now;
     if(!ready(m)){
         for(size_t i=0;i<EG_AUTOMATION_LIMIT;++i)deactivate(&m->slots[i]);
-        m->utc_us=0;
+        m->utc_us=0;m->event_latches=0;
         if(m->tool_token)m->cancel_requested=true;
         return ESP_ERR_INVALID_STATE;
     }
     if(m->sequence==UINT32_MAX)return ESP_OK;
     if(m->started)calendars(m,now,utc);
     if(!m->enabled)return ESP_OK;
+    uint8_t latched=m->event_latches;m->event_latches=0;
     for(size_t i=0;i<EG_AUTOMATION_LIMIT;++i){
         eg_automation_slot_t *s=&m->slots[i];
         if(!s->rule.id||!s->rule.enabled||s->rule.trigger==EG_AUTOMATION_CALENDAR)continue;
+        if(s->rule.trigger==EG_AUTOMATION_EVENT&&(latched&(1u<<i))&&!occupied(s)&&
+            conditions(m,&s->rule)&&(s->due_us==EG_AUTOMATION_NO_DEADLINE||now>=s->due_us)){
+            uint64_t base=now<m->boot_ready_us?m->boot_ready_us:now;
+            schedule(s,add_deadline(base,(uint64_t)s->rule.initial_delay_s*UINT64_C(1000000)));
+        }
         if(m->started){
             if(s->rule.trigger==EG_AUTOMATION_DELAYED||s->rule.trigger==EG_AUTOMATION_INTERVAL)
                 activate(m,s,now);
@@ -316,6 +391,7 @@ uint64_t eg_automation_next_due(const eg_automation_t *m)
         due=m->timeout_us;
     }
     if(!ready(m)||!m->enabled||m->sequence==UINT32_MAX)return due;
+    if(m->event_latches)return 0;
     for(size_t i=0;i<EG_AUTOMATION_LIMIT;++i){
         const eg_automation_slot_t *s=&m->slots[i];
         if(!s->rule.id||!s->rule.enabled)continue;
@@ -343,7 +419,10 @@ esp_err_t eg_automation_claim(eg_automation_t *m,eg_automation_rule_t *out,uint3
         m->cursor=(uint8_t)((i+1)%EG_AUTOMATION_LIMIT);m->active=i;
         s->state=EG_AUTO_CLAIMED;s->token=++m->sequence;s->due_us=EG_AUTOMATION_NO_DEADLINE;
         *out=s->rule;*token=s->token;
-        if(m->sequence==UINT32_MAX)for(size_t j=0;j<EG_AUTOMATION_LIMIT;++j)disarm(&m->slots[j]);
+        if(m->sequence==UINT32_MAX){
+            m->event_latches=0;
+            for(size_t j=0;j<EG_AUTOMATION_LIMIT;++j)disarm(&m->slots[j]);
+        }
         return ESP_OK;
     }
     return ESP_ERR_NOT_FOUND;
@@ -358,8 +437,14 @@ static void settle(eg_automation_t *m,uint8_t outcome,esp_err_t error,esp_err_t 
     m->active=EG_AUTOMATION_NONE;m->tool_token=0;m->cancel_requested=false;
     m->timeout_us=EG_AUTOMATION_NO_DEADLINE;
     if(s->rule.trigger==EG_AUTOMATION_CALENDAR)s->activated=false;
+    if(s->rule.trigger==EG_AUTOMATION_EVENT){
+        uint64_t cooldown=(uint64_t)(s->rule.interval_s?s->rule.interval_s:1)*UINT64_C(1000000);
+        s->due_us=add_deadline(m->last_now,cooldown);
+        if(s->due_us==EG_AUTOMATION_NO_DEADLINE)s->exhausted=true;
+        event_boundary(m,(uint8_t)(s-m->slots));
+    }
     if(outcome==EG_AUTO_OUTCOME_CLEANUP_FAILED){
-        m->quarantined=true;m->enabled=false;
+        m->quarantined=true;m->enabled=false;m->event_latches=0;
         for(size_t i=0;i<EG_AUTOMATION_LIMIT;++i)deactivate(&m->slots[i]);
         (void)eg_capabilities_set_ready(m->caps,EG_CAP_AUTOMATION,false);
     }
@@ -437,6 +522,9 @@ esp_err_t eg_automation_service(eg_automation_t *m,uint64_t now,uint64_t utc)
     if(err==ESP_ERR_NOT_FOUND)return ESP_OK;
     if(err)return err;
     const eg_tool_result_t empty={0};
+    if(!conditions(m,&r)){
+        settle(m,EG_AUTO_OUTCOME_SKIPPED,ESP_ERR_INVALID_STATE,ESP_OK,empty);return ESP_OK;
+    }
     const eg_tool_descriptor_t *d=eg_tools_find(m->tools,r.tool_id);
     if(!d||!d->ops||!(d->flags&EG_TOOL_BACKGROUND)){
         settle(m,EG_AUTO_OUTCOME_SKIPPED,ESP_ERR_NOT_SUPPORTED,ESP_OK,empty);return ESP_OK;

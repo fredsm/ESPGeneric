@@ -120,3 +120,5 @@ Stage 9A-9C adds an opt-in headless automation catalog, eight fixed rule slots, 
 Stage 9D-9F adds cooperative startup-grace, delayed, fixed-delay interval and UTC weekday/minute calendar policies to the same optional manager. No new task, timer, mandatory clock provider or unattended tool dispatch.
 
 Stage 9G-9I adds owner-task automation-to-tool admission via the existing background slot, finite cooperative timeouts, exact-token cancellation, per-rule scalar results and fail-closed cleanup quarantine. No foreground preemption or new execution task.
+
+Stage 9J-9L adds bounded Event Manager triggers, source/detail filters, signed value comparisons, capability-readiness conditions and coalescing/cooldown. One shared subscription only when event rules exist; no secondary event queue or hardware dependency.

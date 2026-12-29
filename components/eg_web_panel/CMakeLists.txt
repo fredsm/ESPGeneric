@@ -1,8 +1,15 @@
-idf_component_register(SRCS "eg_web_panel.c" INCLUDE_DIRS "include"
-    REQUIRES eg_management_https EMBED_TXTFILES "panel.html")
-target_link_libraries(${COMPONENT_LIB} INTERFACE "-u eg_web_panel_start")
 idf_build_get_property(eg_build_dir BUILD_DIR)
 include("${eg_build_dir}/generated/composition/selection.cmake")
+set(panel_page "panel.html")
+if("eg_ota_management" IN_LIST EG_SELECTED_COMPONENTS)
+    set(panel_page "panel_ota.html")
+endif()
+idf_component_register(SRCS "eg_web_panel.c" INCLUDE_DIRS "include"
+    REQUIRES eg_management_https EMBED_TXTFILES "${panel_page}")
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u eg_web_panel_start")
+if("eg_ota_management" IN_LIST EG_SELECTED_COMPONENTS)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE EG_PANEL_OTA=1)
+endif()
 if("eg_console" IN_LIST EG_SELECTED_COMPONENTS)
     target_sources(${COMPONENT_LIB} PRIVATE "eg_panel_console.c")
 endif()

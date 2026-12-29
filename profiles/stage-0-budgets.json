@@ -5886,6 +5886,212 @@
       },
       "reference_run": 52611848725,
       "reference_commit": "0a1bee8ded15573bf0455336ed345af753b062bd"
+    },
+    "esp32s3/ota-management": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "management",
+        "ota",
+        "ota-activation",
+        "ota-management"
+      ],
+      "baseline": {
+        "bin": 226960,
+        "image": 226851,
+        "diram": 50311
+      },
+      "limit": {
+        "bin": 251536,
+        "image": 251427,
+        "diram": 51847
+      },
+      "reference_run": 52619088340,
+      "reference_commit": "6cadb803711614f4a6494df30f34c6b2ae725d75"
+    },
+    "esp32s3/ota-console": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "management",
+        "ota",
+        "ota-activation",
+        "ota-console",
+        "ota-management",
+        "serial-console"
+      ],
+      "baseline": {
+        "bin": 226960,
+        "image": 226851,
+        "diram": 50311
+      },
+      "limit": {
+        "bin": 292496,
+        "image": 292387,
+        "diram": 54407
+      },
+      "reference_run": 52619088340,
+      "reference_commit": "6cadb803711614f4a6494df30f34c6b2ae725d75"
+    },
+    "esp32s3/ota-console-local": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management",
+        "ota",
+        "ota-activation",
+        "ota-console",
+        "ota-local",
+        "ota-management",
+        "ota-stream",
+        "serial-console",
+        "storage",
+        "storage-flash"
+      ],
+      "baseline": {
+        "bin": 316976,
+        "diram": 54503,
+        "image": 316859
+      },
+      "limit": {
+        "bin": 415280,
+        "diram": 60647,
+        "image": 415163
+      },
+      "reference_run": 52619088340,
+      "reference_commit": "6cadb803711614f4a6494df30f34c6b2ae725d75"
+    },
+    "esp32p4/ota-management": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "management",
+        "ota",
+        "ota-activation",
+        "ota-management"
+      ],
+      "baseline": {
+        "bin": 248336,
+        "image": 248024,
+        "diram": 69546
+      },
+      "limit": {
+        "bin": 272912,
+        "image": 272600,
+        "diram": 71082
+      },
+      "reference_run": 52619088340,
+      "reference_commit": "6cadb803711614f4a6494df30f34c6b2ae725d75"
+    },
+    "esp32p4/ota-console": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "management",
+        "ota",
+        "ota-activation",
+        "ota-console",
+        "ota-management",
+        "serial-console"
+      ],
+      "baseline": {
+        "bin": 248336,
+        "image": 248024,
+        "diram": 69546
+      },
+      "limit": {
+        "bin": 313872,
+        "image": 313560,
+        "diram": 73642
+      },
+      "reference_run": 52619088340,
+      "reference_commit": "6cadb803711614f4a6494df30f34c6b2ae725d75"
+    },
+    "esp32p4/ota-console-local": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "management",
+        "ota",
+        "ota-activation",
+        "ota-console",
+        "ota-local",
+        "ota-management",
+        "ota-stream",
+        "serial-console",
+        "storage",
+        "storage-flash"
+      ],
+      "baseline": {
+        "bin": 341856,
+        "diram": 74590,
+        "image": 341492
+      },
+      "limit": {
+        "bin": 440160,
+        "diram": 80734,
+        "image": 439796
+      },
+      "reference_run": 52619088340,
+      "reference_commit": "6cadb803711614f4a6494df30f34c6b2ae725d75"
+    },
+    "esp32s3/ota-web-panel": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-http",
+        "management-https",
+        "network",
+        "ota",
+        "ota-activation",
+        "ota-management",
+        "web-panel"
+      ],
+      "baseline": {
+        "bin": 476272,
+        "diram": 56143,
+        "image": 476159
+      },
+      "limit": {
+        "bin": 574576,
+        "diram": 60239,
+        "image": 574463
+      },
+      "reference_run": 52619088340,
+      "reference_commit": "6cadb803711614f4a6494df30f34c6b2ae725d75"
+    },
+    "esp32p4/ota-web-panel": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-http",
+        "management-https",
+        "network",
+        "ota",
+        "ota-activation",
+        "ota-management",
+        "web-panel"
+      ],
+      "baseline": {
+        "bin": 537280,
+        "diram": 76126,
+        "image": 536928
+      },
+      "limit": {
+        "bin": 635584,
+        "diram": 80222,
+        "image": 635232
+      },
+      "reference_run": 52619088340,
+      "reference_commit": "6cadb803711614f4a6494df30f34c6b2ae725d75"
     }
   },
   "stage2_storage_reference": {

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "ota-console",
+  "kind": "feature",
+  "component": "eg_ota_console",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "ota-management",
+    "serial-console"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_ota_console_line"
+  ]
+}

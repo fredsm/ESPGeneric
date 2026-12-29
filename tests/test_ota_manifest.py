@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from tools.board_profiles import ProfileError
-from tools.ota_manifest import key_hex, openssl, prefix, sign_manifest, version_fields
+from tools.ota_manifest import key_hex, openssl, prefix, sign_manifest, version_fields, release_pair
 from tools.ota_profile import compatibility_id
 
 
@@ -44,6 +44,16 @@ class OtaManifestTests(unittest.TestCase):
                 self.assertEqual(manifest[:20], struct.pack("<4sBBBBIHHHH", b"EGU1",1,1,1,0,128,1,2,3,0))
                 self.assertEqual(manifest[20:52], bytes.fromhex(compatibility_id(selection)))
                 self.assertEqual(manifest[52:84], hashlib.sha256(image).digest())
+                release=Path(tmp)/target
+                signed=release_pair(selection,image,key,release,key_hex(key))
+                self.assertEqual((release/"firmware.bin").read_bytes(),image)
+                self.assertEqual((release/"firmware.manifest").read_bytes(),signed)
+                self.assertEqual(signed[:84],manifest[:84])
+                with self.assertRaises(FileExistsError):
+                    release_pair(selection,image,key,release,key_hex(key))
+                with self.assertRaises(ProfileError):
+                    release_pair(selection,image,key,Path(tmp)/"wrong","04"+"00"*64)
+                self.assertFalse((Path(tmp)/"wrong").exists())
                 sig.write_bytes(der_signature(manifest[84:]))
                 self.assertIn(b"Verified OK", openssl("dgst", "-sha256", "-verify", pub, "-signature", sig, data=manifest[:84]))
                 from subprocess import CalledProcessError

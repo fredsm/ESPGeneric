@@ -79,7 +79,8 @@ static eg_config_state_t config={.value={0,1,0},.status=EG_CONFIG_DEFAULTS};
 static const eg_management_operation_t ops[]={
     {.id=1,.name="read",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,.response_max=1,.handle=read_value},
     {.id=2,.name="write",.group=EG_MGMT_CONFIG,.access=EG_MGMT_WRITE,.request_size=1,.response_max=1,.handle=write_value},
-    {.id=3,.name="restricted",.group=EG_MGMT_STORAGE,.access=EG_MGMT_READ,.response_max=1,.handle=read_value}
+    {.id=3,.name="restricted",.group=EG_MGMT_STORAGE,.access=EG_MGMT_READ,.response_max=1,.handle=read_value},
+    {.id=20,.name="ota-status",.group=EG_MGMT_OTA,.access=EG_MGMT_READ,.response_max=1,.handle=read_value}
 };
 static uint8_t token[32],rotated[32],wrong[32],reply[EG_MANAGEMENT_API_RESPONSE_MAX];
 static size_t written;
@@ -122,7 +123,7 @@ static void codec(void)
 int main(void)
 {
     codec();eg_events_init(&events);assert(eg_capabilities_init(&caps,0,0,EG_CAP_MANAGEMENT));
-    assert(eg_management_init(&management,ops,3,&caps,&events)==EG_MGMT_OK);
+    assert(eg_management_init(&management,ops,4,&caps,&events)==EG_MGMT_OK);
     const uint16_t system=EG_MGMT_GROUP(EG_MGMT_SYSTEM),cfg=EG_MGMT_GROUP(EG_MGMT_CONFIG);
     for(unsigned i=0;i<32;++i){token[i]=(uint8_t)(i+1);rotated[i]=(uint8_t)(i+71);wrong[i]=0;}
     assert(eg_management_auth_provision(&auth,&management,&config,token,32,system,0)==EG_SAVE_BLOCKED);
@@ -133,6 +134,7 @@ int main(void)
     assert(eg_management_auth_provision(&auth,&management,&config,token,32,0,0)==EG_SAVE_INVALID);
     assert(eg_management_auth_provision(&auth,&management,&config,token,32,system,cfg)==EG_SAVE_INVALID);
     assert(eg_management_auth_provision(&auth,&management,&config,token,32,EG_MGMT_GROUP(EG_MGMT_AUTOMATION),0)==EG_SAVE_INVALID&&!writes);
+    assert(eg_management_auth_provision(&auth,&management,&config,token,32,EG_MGMT_GROUP(EG_MGMT_OTA),0)==EG_SAVE_INVALID&&!writes);
     hash_error=true;
     assert(eg_management_auth_provision(&auth,&management,&config,token,32,system,0)==EG_SAVE_INVALID&&!writes);
     hash_error=false;
@@ -153,6 +155,13 @@ int main(void)
     check_reply(EG_MGMT_INVALID,1,0);
     assert(invoke(EG_AUTH_CHANNEL_TLS,token,32,read_frame,4,sizeof(reply))==EG_MGMT_OK&&calls==1);
     check_reply(EG_MGMT_OK,1,1);assert(reply[9]==0x42);
+    const uint8_t ota_frame[]={1,20,0,0};
+    eg_management_policy_t original=management.policy,ota_local=original;
+    ota_local.read_groups|=EG_MGMT_GROUP(EG_MGMT_OTA);
+    assert(eg_management_set_policy(&management,ota_local)==EG_MGMT_OK);
+    assert(invoke(EG_AUTH_CHANNEL_TLS,token,32,ota_frame,sizeof(ota_frame),sizeof(reply))==EG_MGMT_DENIED&&calls==1);
+    assert(eg_management_set_policy(&management,original)==EG_MGMT_OK);
+
     uint32_t id;
     assert(eg_management_submit(&management,EG_MGMT_REMOTE,1,NULL,0,&id)==EG_MGMT_DENIED&&!id);
     assert(eg_management_submit(&management,EG_MGMT_LOCAL,1,NULL,0,&id)==EG_MGMT_OK);

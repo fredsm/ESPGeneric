@@ -15,6 +15,7 @@ typedef enum {
     EG_MGMT_SYSTEM, EG_MGMT_CONFIG, EG_MGMT_CONNECTIVITY, EG_MGMT_STORAGE,
     EG_MGMT_POWER, EG_MGMT_TOOLS, EG_MGMT_PERIPHERALS, EG_MGMT_ADDONS,
     EG_MGMT_AUTOMATION, /* trusted local owner only; excluded from remote auth mask */
+    EG_MGMT_OTA, /* trusted local only, never included in remote auth mask */
     EG_MGMT_GROUP_COUNT
 } eg_management_group_t;
 #define EG_MGMT_GROUP(group) (UINT16_C(1) << (group))

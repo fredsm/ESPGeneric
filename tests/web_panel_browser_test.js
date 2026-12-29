@@ -6,6 +6,7 @@ const token={value:""},status={textContent:""},result={textContent:""},lock={};
 const buttons=[{dataset:{op:"1"},textContent:"Capabilities"},{dataset:{op:"2",arg:"5"},textContent:"Target"},
  {dataset:{op:"10"},textContent:"Available tools"},{dataset:{op:"11",arg:"1"},textContent:"Run uptime"},
  {dataset:{op:"12"},textContent:"Storage"}];
+if(html.includes('data-op="22"'))buttons.push({dataset:{op:"22"},textContent:"Firmware update status"});
 let sent=[],reply,fetchError=false,lateAbort=false;
 const context={document:{getElementById:id=>({token,status,result,lock})[id],querySelectorAll:()=>buttons},
  addEventListener(){},TextDecoder,Uint8Array,DataView,AbortController,Date,setTimeout,clearTimeout,
@@ -32,6 +33,11 @@ function response(op,payload,code=0){const data=new Uint8Array([1,code,op,0,0,0,
  reply=response(10,[1,1,0,6]);await buttons[2].onclick();assert.equal(buttons[3].disabled,false);
  reply=response(11,run);lateAbort=true;await buttons[3].onclick();lateAbort=false;assert.equal(buttons[3].disabled,true);assert.equal(result.textContent,"No data loaded.");
  reply=response(12,[0]);await buttons[4].onclick();assert.match(result.textContent,/No configured volumes/);
+ if(buttons.length===6){
+  const ota=new Uint8Array(32);ota[0]=1;ota[1]=1;ota[2]=6;ota[3]=1;ota[5]=1;ota[7]=1;
+  reply=response(22,ota);await buttons[5].onclick();assert.deepEqual([...sent.at(-1).options.body],[1,22,0,0]);assert.match(result.textContent,/Activated/);assert.match(result.textContent,/Restart required: yes/);
+  ota[8]=1;reply=response(22,ota);await buttons[5].onclick();assert.match(status.textContent,/Invalid firmware status/);
+ }
  reply={status:401,ok:false};await buttons[0].onclick();assert.equal(token.value,"");assert.match(status.textContent,/rejected/);
  token.value=valid;lock.onclick();assert.equal(token.value,"");assert.equal(result.textContent,"No data loaded.");
  assert.equal(buttons[3].disabled,true);

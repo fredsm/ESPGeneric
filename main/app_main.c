@@ -19,6 +19,15 @@
 #include "eg_ota.h"
 #ifdef EG_BUILD_HAS_OTA_ACTIVATION
 #include "eg_ota_activation.h"
+#ifdef EG_BUILD_HAS_OTA_MANAGEMENT
+#include "eg_ota_management.h"
+#endif
+#ifdef EG_BUILD_HAS_OTA_CONSOLE
+#include "eg_ota_console.h"
+#ifdef EG_BUILD_HAS_OTA_LOCAL
+#include "eg_ota_local.h"
+#endif
+#endif
 #endif
 #endif
 #ifdef EG_BUILD_HAS_AUTOMATION
@@ -293,6 +302,9 @@ static int32_t automation_stop(void)
 #endif
 #ifdef EG_BUILD_HAS_MANAGEMENT
 static eg_management_t management;
+#ifdef EG_BUILD_HAS_OTA_MANAGEMENT
+static const eg_ota_management_t ota_management={.ota=&ota,.lifecycle=&lifecycle};
+#endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_AUTH
 static eg_management_auth_t management_auth;
 #endif
@@ -315,6 +327,16 @@ static esp_err_t management_automation_save(void *ctx,const uint8_t *request,siz
 }
 #endif
 static const eg_management_operation_t management_ops[]={
+#ifdef EG_BUILD_HAS_OTA_MANAGEMENT
+    {.id=EG_MGMT_OP_OTA_STATUS,.name="ota-status",.group=EG_MGMT_OTA,.access=EG_MGMT_READ,
+     .response_max=EG_OTA_MANAGE_STATUS_BYTES,.handle=eg_ota_manage_status,.context=(void *)&ota_management},
+    {.id=EG_MGMT_OP_OTA_COMMAND,.name="ota-command",.group=EG_MGMT_OTA,.access=EG_MGMT_WRITE,
+     .required=EG_CAP_OTA,.request_size=EG_OTA_MANAGE_COMMAND_BYTES,.handle=eg_ota_manage_command,.context=(void *)&ota_management},
+#ifdef EG_BUILD_HAS_WEB_PANEL
+    {.id=EG_MGMT_OP_OTA_PUBLIC_STATUS,.name="ota-public-status",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
+     .response_max=EG_OTA_MANAGE_STATUS_BYTES,.handle=eg_ota_manage_public_status,.context=(void *)&ota_management},
+#endif
+#endif
     {.id=EG_MGMT_OP_CAPABILITIES,.name="capabilities",.group=EG_MGMT_SYSTEM,
      .access=EG_MGMT_READ,.response_max=16,.handle=eg_management_capabilities,.context=&capabilities},
 #ifdef EG_BUILD_HAS_SYSTEM_INFO
@@ -378,7 +400,7 @@ static int32_t management_init(void)
 #endif
     if(eg_management_init(&management,management_ops,sizeof(management_ops)/sizeof(management_ops[0]),
         &capabilities,&events)==EG_MGMT_OK){
-#if defined(EG_BUILD_HAS_MANAGEMENT_CONFIG) || defined(EG_BUILD_HAS_MANAGEMENT_TOOLS) || defined(EG_BUILD_HAS_MANAGEMENT_STORAGE) || defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT)
+#if defined(EG_BUILD_HAS_MANAGEMENT_CONFIG) || defined(EG_BUILD_HAS_MANAGEMENT_TOOLS) || defined(EG_BUILD_HAS_MANAGEMENT_STORAGE) || defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_MANAGEMENT)
         /* Opt-in config reads; no management write permission at boot. */
         eg_management_policy_t policy=management.policy;
 #ifdef EG_BUILD_HAS_MANAGEMENT_CONFIG
@@ -392,6 +414,9 @@ static int32_t management_init(void)
 #endif
 #ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
         policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_AUTOMATION);
+#endif
+#ifdef EG_BUILD_HAS_OTA_MANAGEMENT
+        policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_OTA);
 #endif
         if(eg_management_set_policy(&management,policy)!=EG_MGMT_OK){
             (void)eg_management_shutdown(&management);
@@ -1173,6 +1198,9 @@ static const eg_manager_t managers[] = {
 #ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
         |EG_MANAGER_BIT(M_AUTOMATION)
 #endif
+#ifdef EG_BUILD_HAS_OTA_MANAGEMENT
+        |EG_MANAGER_BIT(M_OTA)
+#endif
      ,.init=management_init,.stop=management_stop},
 #endif
 #ifdef EG_BUILD_HAS_DISPLAY
@@ -1426,6 +1454,38 @@ static void console_management(eg_console_command_t command)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_OTA_CONSOLE
+static bool ota_restart_requested;
+static bool ota_console_line(char *line)
+{
+#ifdef EG_BUILD_HAS_OTA_LOCAL
+    /* Fixed release pair at the root of an already mounted logical volume.
+     * Physical owner task only, no implicit mount, network or activation. */
+    if(!strncmp(line,"ota install ",12)){
+        const char *v=line+12;
+        unsigned volume=0;bool valid=*v!=0;
+        for(;*v&&valid;++v){unsigned d=(unsigned)(*v-'0');if(d>9||volume>(254u-d)/10u)valid=false;else volume=volume*10+d;}
+        if(!valid||lifecycle.mode!=EG_BOOT_NORMAL||!eg_management_quiescent(&management)||
+           !management.policy.enabled||!(management.policy.read_groups&EG_MGMT_GROUP(EG_MGMT_OTA))){
+            puts("OTA local install unavailable or invalid volume");
+        }else{
+            uint8_t scratch[EG_OTA_STREAM_BUFFER_BYTES];eg_ota_stream_result_t result;
+            esp_err_t e=eg_ota_local_install(&ota,&storage,M_OTA,(uint8_t)volume,
+                "firmware.manifest","firmware.bin",scratch,sizeof(scratch),&result);
+            printf("ota install error=%" PRId32 " cleanup=%" PRId32 " token=%" PRIu32 "\n",
+                (int32_t)e,(int32_t)result.cleanup_error,result.token);
+        }
+        fputs("> ",stdout);fflush(stdout);return true;
+    }
+#endif
+    return eg_ota_console_line(line,&management,&ota_management,&ota_restart_requested);
+}
+#if !defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_WEB_PANEL) && !defined(EG_BUILD_HAS_AUTOMATION_DISPATCH)
+static bool ota_only_line(char *line,void *ctx){(void)ctx;return ota_console_line(line);}
+static uint32_t ota_only_wait(void *ctx){(void)ctx;return UINT32_MAX;}
+static int32_t ota_only_close(void *ctx){(void)ctx;return ESP_OK;}
+#endif
+#endif
 static void console_command(eg_console_command_t command, void *context)
 {
     eg_config_t *pending = context;
@@ -1439,6 +1499,12 @@ static void console_command(eg_console_command_t command, void *context)
         eg_capabilities_set_ready(&capabilities, EG_CAP_SERIAL_CONSOLE, false);
         return;
     case EG_CONSOLE_HELP:
+#ifdef EG_BUILD_HAS_OTA_CONSOLE
+        puts("ota help - local firmware management");
+#ifdef EG_BUILD_HAS_OTA_LOCAL
+        puts("ota install VOLUME - stage the signed release pair");
+#endif
+#endif
 #ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
         puts("auto help - local automation management");
 #endif
@@ -1663,6 +1729,9 @@ static uint32_t automation_console_wait(void *context)
 static bool automation_console_line(char *line,void *ctx)
 {
     (void)ctx;
+#ifdef EG_BUILD_HAS_OTA_CONSOLE
+    if(ota_console_line(line))return true;
+#endif
 #ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
     return eg_automation_console_line(line,&management);
 #else
@@ -1904,6 +1973,9 @@ static bool ui_run(void)
 #if defined(EG_BUILD_HAS_TOOL_CONSOLE) && defined(EG_BUILD_HAS_ADDON_MANAGER)
 static bool tools_and_addons_line(char *line,void *context)
 {
+#ifdef EG_BUILD_HAS_OTA_CONSOLE
+    if(ota_console_line(line))return true;
+#endif
 #ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
     if(eg_automation_console_line(line,&management))return true;
 #endif
@@ -1912,10 +1984,16 @@ static bool tools_and_addons_line(char *line,void *context)
 }
 #endif
 
-#if defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) && defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_ADDON_MANAGER) && !defined(EG_BUILD_HAS_WEB_PANEL)
+#if (defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_CONSOLE)) && defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_ADDON_MANAGER) && !defined(EG_BUILD_HAS_WEB_PANEL)
 static bool automation_and_tools_line(char *line,void *ctx)
 {
-    return eg_automation_console_line(line,&management)||eg_tool_console_line(line,ctx);
+#ifdef EG_BUILD_HAS_OTA_CONSOLE
+    if(ota_console_line(line))return true;
+#endif
+#ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
+    if(eg_automation_console_line(line,&management))return true;
+#endif
+    return eg_tool_console_line(line,ctx);
 }
 #endif
 #if defined(EG_BUILD_HAS_WEB_PANEL) && defined(EG_BUILD_HAS_SERIAL_CONSOLE)
@@ -1928,6 +2006,9 @@ typedef struct {
 static bool panel_session_line(char *line,void *ctx)
 {
     eg_panel_session_t *s=ctx;
+#ifdef EG_BUILD_HAS_OTA_CONSOLE
+    if(ota_console_line(line))return true;
+#endif
 #ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
     if(eg_automation_console_line(line,&management))return true;
 #endif
@@ -2019,7 +2100,7 @@ void app_main(void)
     const eg_console_hooks_t hooks={
 #ifdef EG_BUILD_HAS_ADDON_MANAGER
                                     .line=tools_and_addons_line,
-#elif defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT)
+#elif defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_CONSOLE)
                                     .line=automation_and_tools_line,
 #else
                                     .line=eg_tool_console_line,
@@ -2035,10 +2116,20 @@ void app_main(void)
     const eg_console_hooks_t hooks={.line=automation_console_line,.wait_ms=automation_console_wait,
         .close=automation_console_close};
     const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
+#elif defined(EG_BUILD_HAS_OTA_CONSOLE)
+    const eg_console_hooks_t hooks={.line=ota_only_line,.wait_ms=ota_only_wait,.close=ota_only_close};
+    const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
 #else
     const int32_t error = eg_console_run(console_command, &pending);
 #endif
     if (error) ESP_LOGE(TAG, "Console unavailable: %" PRId32, error);
+#ifdef EG_BUILD_HAS_OTA_CONSOLE
+    if(ota_restart_requested&&!error&&eg_ota_manage_restart_ready(&ota_management)){
+        if(eg_lifecycle_shutdown(&lifecycle))esp_restart();
+        ESP_LOGE(TAG,"OTA restart refused: manager cleanup failed");
+        return; /* never continue using partially stopped managers */
+    }
+#endif
 #ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
     if(error)automation_owner_stop();
     else if(automation_owner_active())automation_headless_run();

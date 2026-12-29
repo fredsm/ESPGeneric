@@ -243,6 +243,10 @@ static void streaming(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *
     strcpy(desc.version,"0.0.1");
     bad_next=1;
     assert(try_begin(ota,c,&token)==ESP_ERR_INVALID_STATE&&!token);bad_next=0;
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    assert(eg_ota_trial_status(ota)==EG_OTA_TRIAL_UNKNOWN&&!eg_ota_sleep_quiescent(ota));
+    assert(!eg_ota_shutdown(ota)&&!eg_ota_init(ota,caps));
+#endif
     token=begin(ota,c);
     uint32_t stale=token;
     uint32_t another=1;
@@ -282,6 +286,10 @@ static void streaming(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *
     check(ota,token,EG_OTA_FAILED,0,ESP_FAIL);write_error=0;
     token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,32)==ESP_OK);
     boot=1;assert(eg_ota_write(ota,token,32,chunk,32)==ESP_ERR_INVALID_STATE&&!live&&aborts==4);boot=0;
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+    assert(eg_ota_trial_status(ota)==EG_OTA_TRIAL_UNKNOWN&&!eg_ota_sleep_quiescent(ota));
+    assert(!eg_ota_shutdown(ota)&&!eg_ota_init(ota,caps));
+#endif
     token=begin(ota,c);assert(eg_ota_write(ota,token,0,chunk,64)==ESP_OK);
     end_error=ESP_ERR_OTA_VALIDATE_FAILED;
     assert(eg_ota_finish(ota,token)==end_error&&!live&&aborts==4&&ends==1&&!metadata_calls);
@@ -412,6 +420,18 @@ static void activation(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t 
     t=begin(ota,c);release_error=ESP_FAIL;
     assert(eg_ota_cancel(ota,t)==ESP_FAIL&&ota->progress.state==EG_OTA_QUARANTINED&&hold_live);
 
+    /* Native metadata drift cannot make an aborted write sleep-eligible. */
+    reset_activation(ota,caps,ESP_OTA_IMG_VALID);assert(!eg_ota_power_bind(ota,hold_cb));
+    t=begin(ota,c);assert(!eg_ota_write(ota,t,0,chunk,32));boot=1;
+    assert(eg_ota_write(ota,t,32,chunk,32)==ESP_ERR_INVALID_STATE&&!live);
+    assert(eg_ota_trial_status(ota)==EG_OTA_TRIAL_UNKNOWN&&hold_live&&!eg_ota_sleep_quiescent(ota));
+    assert(!eg_ota_shutdown(ota)&&!hold_live);
+    /* A stale boot slot before selection is uncertain metadata, not retryable. */
+    reset_activation(ota,caps,ESP_OTA_IMG_VALID);assert(!eg_ota_power_bind(ota,hold_cb));
+    t=stage(ota,c);boot=1;
+    assert(eg_ota_activate(ota,t,scratch,sizeof(scratch))==ESP_ERR_INVALID_STATE&&!selections);
+    assert(ota->progress.state==EG_OTA_QUARANTINED&&hold_live&&!eg_ota_sleep_quiescent(ota));
+    assert(eg_ota_shutdown(ota)==ESP_ERR_INVALID_STATE&&hold_live);
     reset_activation(ota,caps,ESP_OTA_IMG_VALID);
     t=stage(ota,c);assert(!eg_ota_activate(ota,t,scratch,sizeof(scratch))&&!hold_live);
     assert(!eg_ota_shutdown(ota)); /* activation without optional power */

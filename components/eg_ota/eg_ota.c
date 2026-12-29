@@ -130,8 +130,11 @@ static esp_err_t close_session(eg_ota_t *ota,eg_ota_state_t state,esp_err_t erro
         ota->native_handle=0;
     }
 #ifdef EG_BUILD_HAS_OTA_ACTIVATION
-    esp_err_t hold_error=eg_ota_activation_release(ota);
-    if(hold_error)return error?error:hold_error;
+    /* An unknown boot state continues to inhibit sleep until shutdown. */
+    if(ota->trial==EG_OTA_TRIAL_VALID){
+        esp_err_t hold_error=eg_ota_activation_release(ota);
+        if(hold_error)return error?error:hold_error;
+    }
 #endif
     return error;
 }
@@ -207,8 +210,16 @@ esp_err_t eg_ota_begin(eg_ota_t *ota,const uint8_t *manifest,size_t length,uint3
     if(!token)return ESP_ERR_INVALID_ARG;
     *token=0;
     if(!ota||!ota->caps||!ready(ota)||ota->progress.state==EG_OTA_WRITING||
-       ota->progress.state==EG_OTA_QUARANTINED||ota->native_handle||ota->hash_active||
-       ota->sequence==UINT32_MAX||!inactive(ota))return ESP_ERR_INVALID_STATE;
+       ota->progress.state==EG_OTA_QUARANTINED||ota->progress.state==EG_OTA_ACTIVATED||
+       ota->progress.state==EG_OTA_ROLLBACK_SELECTED||ota->native_handle||ota->hash_active||
+       ota->sequence==UINT32_MAX)return ESP_ERR_INVALID_STATE;
+    if(!inactive(ota)){
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+        ota->trial=EG_OTA_TRIAL_UNKNOWN;
+        (void)acquire_hold(ota);
+#endif
+        return ESP_ERR_INVALID_STATE;
+    }
 #ifdef EG_BUILD_HAS_OTA_ACTIVATION
     if(ota->trial!=EG_OTA_TRIAL_VALID)return ESP_ERR_INVALID_STATE;
     esp_ota_img_states_t state;
@@ -263,7 +274,12 @@ esp_err_t eg_ota_write(eg_ota_t *ota,uint32_t token,uint32_t offset,const void *
     if(!length||length>EG_OTA_CHUNK_MAX||length>ota->progress.image_bytes-offset||
        length%EG_OTA_WRITE_ALIGNMENT||(!offset&&length<sizeof(esp_image_header_t)))return ESP_ERR_INVALID_SIZE;
     const esp_partition_t *p=inactive(ota);
-    if(!p)return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    if(!p){
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+        ota->trial=EG_OTA_TRIAL_UNKNOWN;
+#endif
+        return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    }
     if(!offset){
         esp_err_t err=check_header(data,length);
         if(err)return close_session(ota,EG_OTA_FAILED,err);
@@ -287,7 +303,12 @@ esp_err_t eg_ota_finish(eg_ota_t *ota,uint32_t token)
     if(ota->progress.written_bytes!=ota->progress.image_bytes||!ota->native_handle)
         return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_SIZE);
     const esp_partition_t *p=inactive(ota);
-    if(!p)return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    if(!p){
+#ifdef EG_BUILD_HAS_OTA_ACTIVATION
+        ota->trial=EG_OTA_TRIAL_UNKNOWN;
+#endif
+        return close_session(ota,EG_OTA_FAILED,ESP_ERR_INVALID_STATE);
+    }
     uint8_t digest[32];
     if(!ota->hash_active||mbedtls_sha256_finish(&ota->hash,digest))
         return close_session(ota,EG_OTA_FAILED,ESP_FAIL);

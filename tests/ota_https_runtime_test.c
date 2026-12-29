@@ -11,7 +11,7 @@
 enum { GOOD, BAD_TLS, REDIRECT, SHORT_MANIFEST, BAD_SIG, BAD_IMAGE_SIZE,
        CHUNKED, COMPRESSED, DUPLICATE, NO_LENGTH, READ_FAIL, INCOMPLETE,
        LINK_LOST, ROUTE_LOST, IP_CHANGED, TIMEOUT, WRITE_FAIL, FINISH_FAIL,
-       CLEANUP_FAIL, RELEASE_FAIL, QUARANTINED, INIT_FAIL };
+       CLEANUP_FAIL, RELEASE_FAIL, QUARANTINED, INIT_FAIL, BEGIN_QUARANTINE };
 static unsigned fault,kind,opened,closed,leases,releases,writes,begins,finishes,cancels;
 static int64_t clock_us;
 static eg_connectivity_t conn;
@@ -52,6 +52,7 @@ bool eg_ota_progress(const eg_ota_t *o,eg_ota_progress_t *p)
 {assert(o==&ota);*p=progress;return true;}
 esp_err_t eg_ota_begin(eg_ota_t *o,const uint8_t *m,size_t n,uint32_t *token)
 {assert(o==&ota&&m[0]==7&&n==EG_OTA_MANIFEST_BYTES&&opened==closed&&leases==1);++begins;
+ if(fault==BEGIN_QUARANTINE){*token=0;progress.state=EG_OTA_QUARANTINED;progress.cleanup_error=ESP_FAIL;return ESP_ERR_INVALID_STATE;}
  if(fault==BAD_SIG)return ESP_ERR_INVALID_CRC;
  *token=8;progress=(eg_ota_progress_t){.token=8,.image_bytes=IMAGE,.state=EG_OTA_WRITING};return ESP_OK;}
 esp_err_t eg_ota_write(eg_ota_t *o,uint32_t token,uint32_t offset,const void *data,size_t len)
@@ -123,7 +124,7 @@ int main(void)
 {
     for(unsigned k=0;k<2;++k){
         kind=k?EG_CONN_ETHERNET:EG_CONN_STA;
-        for(unsigned f=GOOD;f<=INIT_FAIL;++f){
+        for(unsigned f=GOOD;f<=BEGIN_QUARANTINE;++f){
             reset(f);eg_ota_https_result_t r;
             esp_err_t e=run(&r);
             assert(e==r.error&&opened==closed&&leases==releases&&cs.owners==(1u<<OTHER));
@@ -133,9 +134,9 @@ int main(void)
                 if(f<=COMPRESSED||f==DUPLICATE||f==NO_LENGTH||f==CLEANUP_FAIL||f==INIT_FAIL){
                     if(f!=BAD_IMAGE_SIZE)assert(!writes);
                 }
-                if(f==BAD_SIG)assert(opened==1&&!writes&&!r.token);
+                if(f==BAD_SIG||f==BEGIN_QUARANTINE)assert(opened==1&&!writes&&!r.token);
                 if(f==RELEASE_FAIL)assert(finishes==1&&cancels==1&&r.cleanup_error);
-                if(f==QUARANTINED)assert(r.cleanup_error&&progress.state==EG_OTA_QUARANTINED&&!cancels);
+                if(f==QUARANTINED||f==BEGIN_QUARANTINE)assert(r.cleanup_error&&progress.state==EG_OTA_QUARANTINED&&!cancels);
                 if(f==TIMEOUT)assert(e==ESP_ERR_TIMEOUT&&!writes);
                 if(f==LINK_LOST||f==ROUTE_LOST||f==IP_CHANGED)assert(!writes&&cancels==1);
             }

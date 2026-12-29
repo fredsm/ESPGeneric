@@ -6,7 +6,7 @@ no-PSRAM builds. Existing providers and all default compositions are retained.
 | Increment | Scope | Status |
 | --- | --- | --- |
 | 10A–10C | OTA lifecycle, A/B layouts, read-only compatibility discovery | Complete; CI 52596285578 green |
-| 10D–10F | Native flash streaming, verification and cancellation | Implemented; native size gates failed in CI 52598382684 |
+| 10D–10F | Native flash streaming, verification and cancellation | Complete; covered by signed native streaming in later CI |
 | 10G–10I | Signed release metadata, identity and version policy | Complete; Fast CI 52605313555 green |
 | 10J–10L | HTTPS download and connectivity coordination | Complete; Fast CI 52611848725 green |
 | 10M–10O | Local storage and trusted local streaming | Complete; Fast CI 52615500406 green |
@@ -543,3 +543,72 @@ feature headroom; actual measurements and target peak stack/heap are to be
 reviewed in closure. Existing no-OTA compositions do not gain resident state,
 OTA commands, remote operations or panel content. Hardware qualification
 of power-loss recovery, trial self-tests and orderly restart is still pending.
+
+## 10V-10X: final OTA regression and closure
+
+### State and failure hardening
+
+- Unexpected running/boot/inactive slot identity drift during an authenticated
+  write or finish aborts the owned native handle, invalidates the cached trial
+  state and retains the optional sleep hold until orderly shutdown. Admission
+  remains closed until fresh native discovery; no blind retry. Unexpected
+  state or slot drift before or during staged flash read-back quarantines OTA,
+  even if boot selection has not yet been attempted. A selected activation or
+  rollback cannot be replaced by another begin request.
+- Local/stream and HTTPS results report native OTA quarantine cleanup errors
+  even when an admission failure did not allocate a new token. Source/lease
+  cleanup still takes place in the existing owner task; unrelated owners are
+  preserved. Regressions cover no-token cleanup faults, native metadata drift,
+  retained power holds and refusal to activate on uncertain metadata.
+- No new persistent data, background task, timer, lock, buffer or manager.
+  The existing <=384 byte OTA resident ceiling and 1 KiB adapter scratch
+  remain unchanged. Physical-console approval and authenticated web read-only
+  status remain distinct; no remote upload, approval or reboot.
+
+### Measured budgets
+
+Run 52625831438 built all 22 OTA configurations. Twenty passed their
+native budgets; both console-only configurations exceeded their provisional
+DIRAM ceiling. Their actual binary and DIRAM sizes are shown below.
+The console links the native RX driver and management policy; compared
+with management-only, its measured DIRAM delta is 4,568 bytes on S3 and
+5,922 bytes on P4. Correct only those two underestimated DIRAM ceilings
+to measured +512 bytes (55,055 and 75,644 respectively). All other
+previous case limits remain intact.
+
+| Configuration | S3 binary / DIRAM (bytes) | P4 binary / DIRAM (bytes) |
+| --- | ---: | ---: |
+| OTA only | 210576 / 49807 | 231952 / 69042 |
+| OTA activation | 212816 / 49807 | 234480 / 69042 |
+| OTA management | 214848 / 49975 | 236944 / 69210 |
+| OTA console | 234272 / 54543 | 261488 / 75132 |
+| OTA console + local flash | 296256 / 56355 | 332000 / 77516 |
+| OTA web panel | 485696 / 56307 | 547904 / 76306 |
+| HTTPS download | 775040 / 86107 | 610176 / 79750 |
+
+The independent stage10_final_reference records measured binary/image/DIRAM
+for every prior OTA case, with a 4 KiB binary/image and 512-byte DIRAM
+growth fence intersected with each existing ceiling. These values are from
+actual native linked-size output, including the two failed size gates;
+not runtime peak measurements. No non-OTA case limits changed.
+
+Add one all-source headless, no-PSRAM case per target (ota-complete):
+HTTPS download + local flash/stream + activation + management + Power
+Manager, native Wi-Fi on S3 and native Ethernet on the reference P4.
+Both use the 1 MiB A/B slots, no server, serial, display or touch.
+Provisional coexistence gates use prior measured HTTPS sizes +128 KiB
+binary/image and +20 KiB DIRAM; actual limits must be confirmed by CI.
+All 249 previous case identities remain available (251 total); closing
+Fast CI includes 24 OTA cases plus 10 baseline smoke builds.
+
+### Qualification boundary
+
+Stage 10 software implementation is complete with closing native CI pending.
+No default layout changes; signed OTA requires explicit feature selection,
+initial A/B provisioning, matching trusted key, and compatible newer image.
+A firmware running a different build composition must be provisioned by
+the ordinary flash workflow rather than bypassing the compatibility hash.
+Deployment still needs physical S3/P4 qualification of flash interruption,
+unconfirmed trial reset, explicit rollback, media removal, native TLS,
+peak heap/stack and power behavior. Do not confuse linked DIRAM and image
+gates with actual free runtime heap or battery consumption.

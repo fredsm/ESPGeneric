@@ -173,7 +173,11 @@ esp_err_t eg_ota_https_download(eg_ota_t *ota,eg_network_t *net,unsigned kind,un
     if(!e&&!esp_http_client_is_complete_data_received(client))e=ESP_ERR_INVALID_RESPONSE;
     save_cleanup(r,dispose(&client));
     if(!e&&r->cleanup_error)e=r->cleanup_error;
-    if(!e)e=eg_ota_begin(ota,manifest,sizeof(manifest),&r->token);
+    if(!e){
+        e=eg_ota_begin(ota,manifest,sizeof(manifest),&r->token);
+        if(e&&eg_ota_progress(ota,&progress)&&progress.state==EG_OTA_QUARANTINED)
+            save_cleanup(r,progress.cleanup_error);
+    }
     if(!e){
         if(!eg_ota_progress(ota,&progress)||progress.token!=r->token)e=ESP_ERR_INVALID_STATE;
         else r->image_bytes=progress.image_bytes;

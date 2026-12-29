@@ -47,17 +47,23 @@ esp_err_t eg_ota_activate(eg_ota_t *ota,uint32_t token,void *scratch,size_t capa
     if(!scratch||capacity<EG_OTA_ACTIVATION_BUFFER_BYTES)return ESP_ERR_INVALID_ARG;
     if(!ready(ota)||!token||ota->progress.token!=token||ota->progress.state!=EG_OTA_STAGED||
        ota->trial!=EG_OTA_TRIAL_VALID||ota->native_handle||ota->hash_active||
-       (ota->hold&&!ota->held)||!native_state(ota->status.running_slot,ESP_OTA_IMG_VALID))
+       (ota->hold&&!ota->held))
         return ESP_ERR_INVALID_STATE;
     const esp_partition_t *p=eg_ota_activation_inactive(ota);
-    if(!p||!ota->progress.image_bytes||ota->progress.image_bytes>EG_OTA_SLOT_BYTES||
+    if(!p||!native_state(ota->status.running_slot,ESP_OTA_IMG_VALID)){
+        ota->trial=EG_OTA_TRIAL_UNKNOWN;
+        return eg_ota_activation_quarantine(ota,ESP_ERR_INVALID_STATE);
+    }
+    if(!ota->progress.image_bytes||ota->progress.image_bytes>EG_OTA_SLOT_BYTES||
        ota->progress.written_bytes!=ota->progress.image_bytes)
         return eg_ota_activation_fail(ota,ESP_ERR_INVALID_STATE);
     esp_err_t e=hash_flash(p,ota->progress.image_bytes,scratch,ota->expected_hash);
     if(e)return eg_ota_activation_fail(ota,e);
     /* Re-check actual slot and trial state immediately before writing metadata. */
-    if(eg_ota_activation_inactive(ota)!=p||!native_state(ota->status.running_slot,ESP_OTA_IMG_VALID))
-        return eg_ota_activation_fail(ota,ESP_ERR_INVALID_STATE);
+    if(eg_ota_activation_inactive(ota)!=p||!native_state(ota->status.running_slot,ESP_OTA_IMG_VALID)){
+        ota->trial=EG_OTA_TRIAL_UNKNOWN;
+        return eg_ota_activation_quarantine(ota,ESP_ERR_INVALID_STATE);
+    }
     e=esp_ota_set_boot_partition(p);
     if(e)return eg_ota_activation_quarantine(ota,e);
     esp_ota_img_states_t state;

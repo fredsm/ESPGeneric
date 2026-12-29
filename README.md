@@ -144,3 +144,5 @@ Stage 10M-10O adds optional ota-stream and ota-local for trusted local source ca
 Stage 10P-10R adds optional ota-activation: rehash staged flash before native boot selection, explicit healthy trial acceptance or rejection, native unconfirmed-reset rollback, and optional Power Manager NO_SLEEP ownership. No automatic confirmation or abrupt restart. See [Stage 10](docs/stage-10.md).
 
 Stage 10S-10U adds optional ota-management and ota-console, local explicit approval, trial decisions and controlled restart, a read-only status view when composed with the existing HTTPS web panel, and offline signed release-pair distribution. No remote OTA mutation, autonomous download or reboot. See [Stage 10](docs/stage-10.md).
+
+Stage 10V-10X closes the planned OTA implementation with fail-closed native slot drift and no-token source cleanup reporting, 22 measured OTA size regression fences, and two headless all-source plus power composition gates. Existing non-OTA limits and all 249 prior build identities remain available (251 total). Closing Fast CI and physical hardware qualification are separate. See [Stage 10 closure](docs/stage-10.md).

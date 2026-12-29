@@ -3405,6 +3405,66 @@
       "fast": false,
       "fixture": "tests/fixtures/presentation-full-fixture-esp32p4.json",
       "publish": false
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "ota",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "expect": "ota",
+      "board": "",
+      "features": "ota",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "ota-storage-flash",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "storage-flash",
+      "expect": "ota,storage,storage-flash",
+      "board": "",
+      "features": "ota",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "ota",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "expect": "ota",
+      "board": "",
+      "features": "ota",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "ota-storage-flash",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "storage-flash",
+      "expect": "ota,storage,storage-flash",
+      "board": "",
+      "features": "ota",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

@@ -5593,6 +5593,86 @@
       "reference_commit": "7fde487d3638846b5a364a8e04038c0928ae4e69",
       "reference_run": 52575494946,
       "board": "presentation-full-fixture-esp32p4"
+    },
+    "esp32s3/ota": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota"
+      ],
+      "baseline": {
+        "bin": 169264,
+        "image": 169155,
+        "diram": 48935
+      },
+      "limit": {
+        "bin": 185648,
+        "image": 185539,
+        "diram": 49959
+      },
+      "reference_run": 52584226735,
+      "reference_commit": "39cbbd0eb02e377e55e5982955d596fdcbf70323"
+    },
+    "esp32s3/ota-storage-flash": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "ota",
+        "storage",
+        "storage-flash"
+      ],
+      "baseline": {
+        "bin": 231536,
+        "image": 231423,
+        "diram": 51339
+      },
+      "limit": {
+        "bin": 247920,
+        "image": 247807,
+        "diram": 52363
+      },
+      "reference_run": 52140821051,
+      "reference_commit": "64d94621f1354e78eb386e9f13dd3ff6d3a3c4cf"
+    },
+    "esp32p4/ota": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "ota"
+      ],
+      "baseline": {
+        "bin": 177280,
+        "image": 176970,
+        "diram": 66624
+      },
+      "limit": {
+        "bin": 193664,
+        "image": 193354,
+        "diram": 67648
+      },
+      "reference_run": 52584226735,
+      "reference_commit": "39cbbd0eb02e377e55e5982955d596fdcbf70323"
+    },
+    "esp32p4/ota-storage-flash": {
+      "variant": "f4r0",
+      "mode": "generic-configurable",
+      "selected": [
+        "ota",
+        "storage",
+        "storage-flash"
+      ],
+      "baseline": {
+        "bin": 248224,
+        "image": 247872,
+        "diram": 69804
+      },
+      "limit": {
+        "bin": 264608,
+        "image": 264256,
+        "diram": 70828
+      },
+      "reference_run": 52140821051,
+      "reference_commit": "64d94621f1354e78eb386e9f13dd3ff6d3a3c4cf"
     }
   },
   "stage2_storage_reference": {
@@ -7172,6 +7252,38 @@
       "esp32s3/automation-persistence-coexist": 52572484596,
       "esp32s3/automation-reference-console": 52579041462,
       "esp32s3/automation-reference-ui": 52579041462
+    }
+  },
+  "stage10_foundation_reference": {
+    "run": 52584226735,
+    "commit": "39cbbd0eb02e377e55e5982955d596fdcbf70323",
+    "measurements": {
+      "esp32s3/minimal": {
+        "bin": 169264,
+        "image": 169155,
+        "diram": 48935
+      },
+      "esp32p4/minimal": {
+        "bin": 177280,
+        "image": 176970,
+        "diram": 66624
+      },
+      "esp32s3/storage-flash": {
+        "bin": 231536,
+        "image": 231423,
+        "diram": 51339
+      },
+      "esp32p4/storage-flash": {
+        "bin": 248224,
+        "image": 247872,
+        "diram": 69804
+      }
+    },
+    "measurement_runs": {
+      "esp32s3/minimal": 52584226735,
+      "esp32s3/storage-flash": 52140821051,
+      "esp32p4/minimal": 52584226735,
+      "esp32p4/storage-flash": 52140821051
     }
   }
 }

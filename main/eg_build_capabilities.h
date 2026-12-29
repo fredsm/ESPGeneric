@@ -83,5 +83,8 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_AUTOMATION
     compiled |= EG_CAP_AUTOMATION;
 #endif
+#ifdef EG_BUILD_HAS_OTA
+    compiled |= EG_CAP_OTA;
+#endif
     return compiled;
 }

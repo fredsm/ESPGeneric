@@ -100,6 +100,14 @@ if [[ ",$EXPECT," == *,power,* ]]; then
 elif grep -Fxq "CONFIG_PM_ENABLE=y" "$out/sdkconfig"; then
   echo "Unexpected native PM in build without power"; exit 1
 fi
+if [[ ",$EXPECT," == *,ota,* ]]; then
+  grep -Fx "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y" "$out/sdkconfig"
+  if [[ ",$EXPECT," == *,storage-flash,* ]]; then
+    grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.ota-storage-flash.csv"' "$out/sdkconfig"
+  else
+    grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.ota.csv"' "$out/sdkconfig"
+  fi
+fi
 python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
 python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"
 test -s "$out/artifacts.json"

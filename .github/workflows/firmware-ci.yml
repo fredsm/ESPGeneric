@@ -123,6 +123,7 @@ jobs:
             ${{ steps.build.outputs.dir }}/bootloader/bootloader.bin
             ${{ steps.build.outputs.dir }}/partition_table/partition-table.bin
             ${{ steps.build.outputs.dir }}/flasher_args.json
+            ${{ steps.build.outputs.dir }}/ota_data_initial.bin
             ${{ steps.build.outputs.dir }}/sdkconfig
             ${{ steps.build.outputs.dir }}/size.txt
             ${{ steps.build.outputs.dir }}/budget-report.json

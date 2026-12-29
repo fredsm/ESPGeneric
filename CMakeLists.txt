@@ -69,6 +69,13 @@ endif()
 if("eg_storage_flash" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.storage-flash.defaults")
 endif()
+# OTA layouts preserve the existing configuration and optional FAT offsets.
+if("eg_ota" IN_LIST EG_SELECTED_COMPONENTS)
+    list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota.defaults")
+    if("eg_storage_flash" IN_LIST EG_SELECTED_COMPONENTS)
+        list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota-storage-flash.defaults")
+    endif()
+endif()
 # Native HTTPS is explicit; keep TLS memory tuning isolated to its composition.
 if("eg_management_https" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.management-https.defaults")

@@ -30,7 +30,7 @@ def verify_server_isolation(built, symbols, expected):
                 f"unexpected native server linkage: {sorted(group)}")
 
 
-def verify_partitions(table, flash, flash_mb):
+def verify_partitions(table, flash, flash_mb, ota=False):
     # Pinned SDK v5.5.2 uses a 0xC00-byte partition table with a required
     # MD5 record followed by erased padding. Validate all bytes, not just
     # the prefix before the first non-entry marker.
@@ -57,14 +57,21 @@ def verify_partitions(table, flash, flash_mb):
     require(entries.get("phy_init") == (1, 1, 0xf000, 0x1000, 0),
             "PHY layout changed")
     labels = {"nvs", "phy_init", "factory", "eg_config"}
+    if ota:
+        labels = (labels - {"factory"}) | {"ota_0", "ota_1", "otadata"}
+        require(entries.get("ota_0") == (0, 0x10, 0x10000, 0x100000, 0) and
+                entries.get("ota_1") == (0, 0x11, 0x220000, 0x100000, 0) and
+                entries.get("otadata") == (1, 0, 0x213000, 0x2000, 0) and
+                0x320000 <= flash_mb * 1024 * 1024, "invalid OTA slot or metadata layout")
     if flash:
         labels.add("eg_data")
         require(entries.get("eg_data") == (1, 0x81, 0x113000, 0x100000, 0),
                 "internal flash data partition missing or unexpected")
         require(0x213000 <= flash_mb * 1024 * 1024, "data partition exceeds flash")
     require(set(entries) == labels, "unexpected partition layout")
-    require(entries.get("factory") == (0, 0, 0x10000, 0x100000, 0),
-            "factory layout changed")
+    if not ota:
+        require(entries.get("factory") == (0, 0, 0x10000, 0x100000, 0),
+                "factory layout changed")
     require(entries.get("eg_config") == (1, 2, 0x110000, 0x3000, 0),
             "core settings partition missing or unexpected")
 
@@ -96,7 +103,9 @@ def main():
         removable = sdspi or sdmmc
         adc = bool(expected & {"battery-adc", "adc-native"})
         scanout = bool(expected & {"lcd-rgb", "lcd-dsi"})
-        verify_partitions(table, flash, board["memory"]["flash_mb"])
+        verify_partitions(table, flash, board["memory"]["flash_mb"], "ota" in expected)
+        if "ota" in expected:
+            require("app_update" in built, "missing OTA SDK dependency")
         declared = {m["component"] for m in modules.values()}
         selected_components = {modules[ident]["component"] for ident in expected}
         require(built & declared == selected_components, "unexpected optional ESP-IDF components")
@@ -144,6 +153,11 @@ def main():
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
         verify_server_isolation(built, symbols, expected)
+        if "ota" in expected:
+            require(not ({"esp_ota_begin", "esp_ota_write", "esp_ota_end", "esp_ota_set_boot_partition"} & symbols),
+                    "OTA foundation must not link update operations")
+            require({"esp_ota_get_running_partition", "esp_ota_get_boot_partition"} <= symbols,
+                    "missing native OTA discovery")
         panel_console = {"web-panel", "serial-console"} <= expected
         panel_symbols = {"eg_panel_console_line", "eg_panel_console_wait", "eg_panel_console_close"}
         require((panel_symbols <= symbols) if panel_console else not (panel_symbols & symbols),

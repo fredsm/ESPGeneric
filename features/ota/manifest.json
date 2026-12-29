@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "ota",
+  "kind": "feature",
+  "component": "eg_ota",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_ota_init",
+    "eg_ota_shutdown",
+    "eg_ota_status",
+    "eg_ota_identity",
+    "eg_ota_compatible"
+  ]
+}

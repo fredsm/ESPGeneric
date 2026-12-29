@@ -4,6 +4,7 @@ The budget catalog is an independent identity/coverage fence. No firmware
 content or build outputs are reused by the planner.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -28,7 +29,33 @@ SHARED = {
 }
 CORE = {"eg_board", "eg_platform", "eg_system", "eg_events", "eg_lifecycle",
         "eg_resources", "eg_driver", "eg_memory", "eg_capabilities", "eg_config"}
+# The Stage 10 foundation adds a strictly isolated layout/verification branch.
+# Only these exact before/after contents in the feature-introduction commit
+# are targeted. Any other shared build/verifier edit retains full CI.
+OTA_FOUNDATION_TRANSITIONS = {
+    "CMakeLists.txt": (
+        "871278cc839cde264940ca182b097f0a9746b5002b9bd5ac48c73cb4d32211ef",
+        "38912d23be1b6b3937759a94bf4121d3c588c3766b752e1f969a64aa0a25332c",
+    ),
+    "tools/build.py": (
+        "9f028d100adbf7c009517d01e9dfa919e762d80caf342de5256288001230ede9",
+        "c1b17c79f1bd9a2ffac43945cb0b630e19b1fe3f4b6788f7bf3d1d3a254d84c2",
+    ),
+    "tools/build_selection.py": (
+        "739c004b5ff62d01a9f766973a545f0a629f0c484ab96e2f26acf2fa53246094",
+        "0759899c679bcad304b8207dbe74dcbddd8bfdbac3bfd17b1b22036812db6d68",
+    ),
+    "tools/verify_composition.py": (
+        "b6a85d1b5f4298675a29af57e56287d770b6975be932f20965214ac1c8ac138f",
+        "361f699546f743790ce18c3dfe31ab80ea18f3888b1782c340a1ebf8e7727c35",
+    ),
+    "tools/verify_stage0.py": (
+        "f9f4b0a7e9a75e891e93ffea1fac062e136016028d28261ac0e7aaabc452d319",
+        "a3a38b4804fc6575c2c3a1703e2823634c64ee5e9359efbbd765dde8455baeb7",
+    ),
+}
 SDK_ALIASES = {
+    "ota-storage-flash": {"ota"},
     "storage-fat": SHARED["eg_storage_fat"],
     "ble-wifi-coex": {"ble-native", "wifi-native"},
     "wifi-sta-only": {"wifi-native"},
@@ -138,6 +165,8 @@ def direct_changes(paths, modules, cases):
                 explicit.update(map(key, matches))
             else:
                 broad.append(name)
+        elif name in {"partitions.ota.csv", "partitions.ota-storage-flash.csv", "tools/ota_profile.py"}:
+            affected.add("ota")
         elif name.startswith("sdkconfig.") and name.endswith(".defaults"):
             module = name[len("sdkconfig."):-len(".defaults")]
             if module in modules or module in SDK_ALIASES:
@@ -208,6 +237,20 @@ def comparison(base, head, cases):
     except (subprocess.CalledProcessError, UnicodeError):
         return [], [], True
     changed = []
+    if "features/ota/manifest.json" in paths:
+        for path, (before, after) in OTA_FOUNDATION_TRANSITIONS.items():
+            if path not in paths:
+                continue
+            old = subprocess.run(["git", "show", base + ":" + path], cwd=ROOT, capture_output=True)
+            if old.returncode:
+                continue
+            try:
+                prior = old.stdout.decode("utf-8").replace("\r\n","\n")
+                current = (ROOT / path).read_text(encoding="utf-8")
+                if (hashlib.sha256(prior.encode()).hexdigest(), hashlib.sha256(current.encode()).hexdigest()) == (before, after):
+                    paths.remove(path)
+            except (OSError, UnicodeError):
+                pass
     # The migration replaces only the legacy hard-coded CLI case choices
     # with the independent budget keys. Treat every other verifier edit
     # as structural/full; the only exception is this exact parser change.

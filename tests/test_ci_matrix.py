@@ -32,6 +32,9 @@ class CISelectionTests(unittest.TestCase):
         full, mode, _ = self.select("full")
         self.assertEqual(mode, "full")
         self.assertEqual(full, self.cases)
+        stage9 = [{k:r[k] for k in IDENTITY} for r in self.cases[:227]]
+        self.assertEqual(hashlib.sha256(json.dumps(stage9,sort_keys=True,separators=(",",":")).encode()).hexdigest(),
+                         '69466cde4a7e804699cab31d2a9ca3edaec1ca2d195c9d62cefabe8c830b6506')
 
     def test_fast_and_groups_cover_every_case(self):
         fast, mode, _ = self.select()
@@ -150,6 +153,24 @@ class CISelectionTests(unittest.TestCase):
             paths,rows,missing = comparison("b"*40,"a"*40,self.cases)
             self.assertEqual(len(rows),22)
             self.assertEqual(self.select(paths=paths,changed=rows,missing=missing)[1],"fast")
+
+    def test_ota_foundation_exact_impact(self):
+        from tools.ci_matrix import OTA_FOUNDATION_TRANSITIONS
+        path="CMakeLists.txt"
+        current=(ROOT/path).read_text(encoding="utf-8")
+        self.assertEqual(len(OTA_FOUNDATION_TRANSITIONS[path][1]),64)
+        old="test prior file\n"
+        pair=(hashlib.sha256(old.encode()).hexdigest(),hashlib.sha256(current.encode()).hexdigest())
+        for source,expected in ((old,"fast"),(old+"unrelated edit\n","full")):
+            with patch.dict(OTA_FOUNDATION_TRANSITIONS,{path:pair}), patch("tools.ci_matrix.subprocess.run",side_effect=[
+                    subprocess.CompletedProcess([],0,(path+"\0features/ota/manifest.json\0").encode()),
+                    subprocess.CompletedProcess([],0,source.encode())]):
+                paths,rows,missing=comparison("b"*40,"a"*40,self.cases)
+                chosen,mode,_=self.select(paths=paths,changed=rows,missing=missing)
+                self.assertEqual(mode,expected)
+                self.assertTrue({t+"/"+c for t in ("esp32s3","esp32p4")
+                                 for c in ("ota","ota-storage-flash")} <= set(map(key,chosen)))
+        self.assertEqual(self.select(paths=[path])[1],"full")
 
     def test_shared_native_gates_and_artifact_controls(self):
         workflow = (ROOT/".github/workflows/firmware-ci.yml").read_text(encoding="utf-8")

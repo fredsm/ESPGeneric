@@ -291,6 +291,9 @@ def generate(selection, out):
     components = [m["component"] for m in selection["modules"]]
     header = ["#pragma once", "/* Host-resolved compile-time feature flags. */"]
     header += [f"#define {macro_name(ident)} 1" for ident in selection["selected"]]
+    if "ota" in selection["selected"]:
+        from tools.ota_profile import compatibility_id
+        header += [f'#define EG_OTA_COMPATIBILITY_ID "{compatibility_id(selection)}"']
     write_if_changed(out / "eg_features_generated.h", "\n".join(header) + "\n")
     write_if_changed(out / "selection.cmake",
                      'set(EG_SELECTED_COMPONENTS "' + ";".join(components) + '")\n'

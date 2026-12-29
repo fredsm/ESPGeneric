@@ -1,0 +1,3 @@
+# Native A/B layout; installation is not implemented in 10A-10C.
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.ota.csv"
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

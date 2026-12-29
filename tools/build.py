@@ -182,7 +182,8 @@ def report_artifacts(build, board, composition, request):
     check_completed_identity(build, board, composition)
     write_resolved_profile(build, request)
     artifacts = []
-    for relative in REQUIRED_ARTIFACTS:
+    from tools.ota_profile import artifact_paths
+    for relative in artifact_paths(REQUIRED_ARTIFACTS, composition):
         path = build / relative
         require(path.is_file() and path.resolve().is_relative_to(build) and path.stat().st_size > 0,
                 f"missing or invalid firmware artifact: {relative}")

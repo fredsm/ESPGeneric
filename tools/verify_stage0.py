@@ -7,6 +7,7 @@ import sys
 
 from tools.board_profiles import ROOT, read_json, require
 from tools.build import REQUIRED_ARTIFACTS, SDK_VERSION, sha256_file
+from tools.ota_profile import artifact_paths, OTA_INITIAL_ARTIFACT, OTA_DATA_OFFSET, OTA_DATA_BYTES
 
 METRICS = {"image", "bin", "diram"}
 
@@ -32,11 +33,12 @@ def verify_artifacts(build, board, selection):
             "artifact manifest has wrong build identity")
     artifacts = manifest.get("artifacts")
     require(isinstance(artifacts, list), "invalid artifact list")
+    required = artifact_paths(REQUIRED_ARTIFACTS, selection)
     seen = set()
     for artifact in artifacts:
         require(isinstance(artifact, dict), "invalid artifact entry")
         relative = artifact.get("path")
-        require(isinstance(relative, str) and relative in REQUIRED_ARTIFACTS and relative not in seen,
+        require(isinstance(relative, str) and relative in required and relative not in seen,
                 "unexpected or duplicate artifact path")
         seen.add(relative)
         path = build / relative
@@ -45,16 +47,21 @@ def verify_artifacts(build, board, selection):
         require(type(artifact.get("bytes")) is int and path.stat().st_size == artifact["bytes"] and
                 artifact.get("sha256") == sha256_file(path),
                 f"artifact size or digest mismatch: {relative}")
-    require(seen == set(REQUIRED_ARTIFACTS), "missing required artifact")
+    require(seen == set(required), "missing required artifact")
 
 
-def verify_flash_args(build, board):
+def verify_flash_args(build, board, ota=False):
     args = read_json(build / "flasher_args.json")
     expected = {
         0 if board["target"] == "esp32s3" else 0x2000: "bootloader/bootloader.bin",
         0x8000: "partition_table/partition-table.bin",
         0x10000: "espgeneric.bin",
     }
+    if ota:
+        expected[OTA_DATA_OFFSET] = OTA_INITIAL_ARTIFACT
+        initial = build / OTA_INITIAL_ARTIFACT
+        require(initial.is_file() and initial.stat().st_size == OTA_DATA_BYTES and
+                initial.read_bytes() == b"\xff" * OTA_DATA_BYTES, "invalid initial OTA data")
     require(isinstance(args, dict), "invalid flash arguments")
     files = args.get("flash_files")
     require(isinstance(files, dict), "missing flash file map")
@@ -119,7 +126,7 @@ def main():
         board = read_json(build / "generated/board/selection.json")
         selection = read_json(build / "generated/composition/selection.json")
         verify_artifacts(build, board, selection)
-        verify_flash_args(build, board)
+        verify_flash_args(build, board, 'ota' in selection['selected'])
         actual = parse_size_report((build / "size.txt").read_text(encoding="utf-8"))
         actual["bin"] = (build / "espgeneric.bin").stat().st_size
         report = evaluate_budget(read_json(ROOT / "profiles/stage-0-budgets.json"),

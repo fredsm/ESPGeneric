@@ -15,6 +15,9 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_OTA
+#include "eg_ota.h"
+#endif
 #ifdef EG_BUILD_HAS_AUTOMATION
 #include "eg_automation.h"
 #ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
@@ -237,14 +240,27 @@
 #endif
 
 static const char *const TAG = "espgeneric";
-enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI, M_PERIPHERALS, M_MANAGEMENT, M_MANAGEMENT_SERVER, M_AUTOMATION };
-_Static_assert(M_AUTOMATION < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
+enum { M_PLATFORM, M_SYSTEM, M_BOARD, M_DIAGNOSTICS, M_LOOPBACK, M_RESOURCES, M_CAPABILITIES, M_STORAGE, M_CONNECTIVITY, M_NETWORK, M_POWER, M_BATTERY, M_DISPLAY, M_TOUCH, M_INPUT, M_PRESENTATION, M_TOOLS, M_TOOL_BACKGROUND_OWNER, M_UI, M_PERIPHERALS, M_MANAGEMENT, M_MANAGEMENT_SERVER, M_AUTOMATION, M_OTA };
+_Static_assert(M_OTA < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacity");
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#ifdef EG_BUILD_HAS_OTA
+static eg_ota_t ota;
+static int32_t ota_init(void)
+{
+    esp_err_t err=eg_ota_init(&ota,&capabilities);
+    eg_ota_status_t status;
+    if(!err&&eg_ota_status(&ota,&status))
+        ESP_LOGI(TAG,"OTA ready: running=%u boot=%u inactive=%u slot=%" PRIu32,
+            (unsigned)status.running_slot,(unsigned)status.boot_slot,(unsigned)status.inactive_slot,status.slot_bytes);
+    return err;
+}
+static int32_t ota_stop(void){return eg_ota_shutdown(&ota);}
+#endif
 #ifdef EG_BUILD_HAS_STORAGE
 static eg_storage_t storage;
 #endif
@@ -1228,6 +1244,10 @@ static const eg_manager_t managers[] = {
         |EG_MANAGER_BIT(M_PERIPHERALS)
 #endif
         , .init=tools_init, .stop=tools_stop},
+#endif
+#ifdef EG_BUILD_HAS_OTA
+    {.id=M_OTA,.name="ota",.flags=EG_MANAGER_BOOT,
+     .dependencies=EG_MANAGER_BIT(M_CAPABILITIES),.init=ota_init,.stop=ota_stop},
 #endif
 #ifdef EG_BUILD_HAS_AUTOMATION
     {.id=M_AUTOMATION,.name="automation",.flags=EG_MANAGER_BOOT,

@@ -9,7 +9,7 @@ safe boot skips optional initialization.
 | Increment | Scope | Status |
 | --- | --- | --- |
 | 9A–9C | Fixed rule catalog, lifecycle and cooperative occurrence scheduler | Implemented |
-| 9D–9F | Boot, initial delay, interval and calendar trigger policies | Planned |
+| 9D–9F | Boot, initial delay, interval and calendar trigger policies | Implemented |
 | 9G–9I | Tool Manager bridge, admission, timeout/cancellation and results | Planned |
 | 9J–9L | Event triggers and bounded conditions | Planned |
 | 9M–9O | Versioned persistent configuration and restore | Planned |
@@ -41,19 +41,63 @@ active claim. Only its exact boot-local token can finish it. Tokens do not
 wrap or alias after shutdown/reinit. Capability loss discards unclaimed work
 at the next pump. Re-enabling does not automatically replay anything.
 
-There is no autonomous dispatch, startup trigger, interval/calendar adapter,
-persistent storage, power hook, or UI/API route in this increment. No existing
+At 9A-9C there was no trigger adapter. There is still no autonomous dispatch,
+persistent storage, power hook, or UI/API route. No existing
 main-loop pacing, sleep behavior or tool invocation path changes. Future
 deadline-aware integration must respect the existing user-selectable power
 saving policy and safe boot. All mutations belong to the owner task, not
 interrupts, tool callbacks or event dispatch.
+
+## Trigger policies (9D-9F)
+
+The same fixed manager adds five mutually exclusive trigger types. No new
+feature dependency is required. Seconds are bounded to 30 days; elapsed-time
+triggers use monotonic microseconds and are independent of UTC corrections.
+
+- **Manual:** the existing explicit absolute-deadline arm API, unchanged.
+- **Boot:** the owner calls the one-time start boundary after configuration
+  restore; eligible rules are armed for that boundary + two-second startup
+  grace + their initial delay. A disabled, removed or edited boot rule does
+  not replay later in that boot.
+- **Delayed:** one occurrence per enabled activation, with a positive initial
+  delay. Activation is at the start boundary or first enabled pump, never
+  before the startup grace ends. Disable/re-enable begins a fresh activation.
+- **Interval:** same initial scheduling, then one full configured period
+  (minimum one second) after the owner observes completion/failure at its
+  next pump. No overlap, catch-up burst or queued repeats.
+- **Calendar:** one UTC minute of day and a seven-bit weekday mask (Sunday bit
+  zero). Only a trusted contemporaneous UTC observation in 2000-2099 can
+  establish scheduling. The owner can use the optional Stage 8 Time Service
+  status; absent/invalid time leaves calendar rules dormant. No automatic NTP,
+  RTC/GNSS, timezone, DST or network dependency.
+
+Calendar evaluates only the newly observed matching minute, and an unclaimed
+occurrence expires when that minute ends. Initial acquisition, loss of time,
+or corrections outside two-second clock-continuity tolerance discard unclaimed
+calendar work; acquisition/correction never triggers the current minute.
+A boot-local high-water UTC minute suppresses repeated minutes after clock
+rollback (even across rule edits), intentionally skipping until time advances
+past that high-water mark. Next matching deadlines are calculated with at most
+eight bounded day candidates. No wall-clock alarm or polling task is created.
+The owner must supply a fresh time observation at its dispatch boundary;
+the monotonic-only pump treats UTC as unavailable. Deadline overflow fails
+closed without wraparound or a busy-loop.
+
+The existing explicit owner-task APIs remain the only entry points. The
+production boot/restore and main-loop integration follow in 9M-9R; this
+increment adds testable trigger policies, not live unattended execution.
+Safe boot and global-OFF defaults remain unchanged. The original 9A-9C
+budgets stay enforced, not increased for trigger support.
 
 ## Validation and budgets
 
 Host tests exercise configuration/schema rejection, full catalog and sparse
 enumeration, global/per-rule gates, monotonic deadline errors, coalescing,
 claim ownership, stale tokens, disabled and unavailable states, shutdown and
-token exhaustion; no tool callback or resource admission may run.
+token exhaustion; no tool callback or resource admission may run. Trigger
+tests cover startup grace, disabled/late boot rules, initial delays, long
+interval execution, reactivation, UTC acquisition/loss, weekday/midnight
+rollover, clock jumps/backward corrections, missed minutes and overflow.
 
 Four appended native CI cases build the isolated and local-management coexist
 compositions on both targets, with no PSRAM requirement. Independent reference

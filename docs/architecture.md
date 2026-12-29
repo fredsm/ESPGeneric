@@ -74,3 +74,9 @@ bounded cooperative owner-task request slot. Its local policy defaults to
 system read-only; remote admission is denied until a later authenticated
 transport is implemented. No manager task, hardware owner, remote server,
 persistent management setting or new default dependency is introduced.
+
+System information and diagnostics are optional on-demand projections of
+existing core state. Optional system time tracks boot-local provenance
+separately from monotonic uptime; RTC/GNSS observations borrow live
+sessions, and optional SNTP uses one caller-driven native socket query.
+No automatic clock update, new polling task or new persistent setting.

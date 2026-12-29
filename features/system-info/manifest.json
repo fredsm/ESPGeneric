@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "system-info",
+  "kind": "feature",
+  "component": "eg_system_info",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "management"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_system_identity",
+    "eg_system_health"
+  ]
+}

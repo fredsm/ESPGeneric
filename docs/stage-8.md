@@ -71,12 +71,88 @@ create another resource ownership hierarchy. No default network service.
   and boot-local token exhaustion. Native build and physical hardware
   qualification remain separate gates.
 
+## 8D-8F - Optional system information, time and diagnostics
+
+- 8D adds independently selected `system-info` (requires only management
+  and existing core). Operation ID 2, identity, selects a single bounded
+  immutable project/version/SDK/board/variant/target/architecture field;
+  no full device MAC or credentials. ID 3, health, returns a 48-byte
+  explicit little-endian record containing monotonic uptime, reset reason,
+  configured flash/PSRAM MiB, verified routing/native radio flags and
+  existing on-demand internal/PSRAM heap totals, free, minimum and largest
+  blocks. Configured memory is not physical discovery. No polling task,
+  stored snapshot, new hardware dependency or heap buffer.
+- 8E adds `system-time` (requires management only), a 24-byte ceiling
+  for boot-local time provenance. Native POSIX wall clock is set only
+  on explicit trusted owner-task acceptance; the monotonic uptime used
+  by all existing deadlines remains unchanged. UTC epoch microseconds,
+  range 2000-2099, no leap-second normalization or timezone database.
+  Boot/shutdown do not set the native clock. Time begins unavailable even
+  if native RTC retained an old value; explicit manual input or fresh
+  observation establishes the source and acceptance uptime. Reject
+  invalid, future or older-than-two-second observations, reverse
+  monotonic time, overflow and failed native setter. Observations are
+  age-adjusted within the bounded window. On-demand status detects
+  native clock jumps outside a two-second tolerance and does not report
+  a valid provenance snapshot in that case. A valid flag means an
+  accepted local observation, not authenticated clock correctness.
+- When already-selected RTC or GNSS drivers coexist with system-time,
+  small adapters borrow the caller's existing open DS3231 session or a
+  fresh GNSS snapshot and convert its validated UTC calendar using
+  existing calendar validation. No opening or closing, polling receiver,
+  bus claim, clock/oscillator write or receiver command. Caller explicitly
+  accepts the observation or discards it. No forced RTC or GNSS selection.
+- Optional `time-sntp` selects system-time and the existing IP stack.
+  No default server, DNS, Wi-Fi activation or background SDK SNTP
+  synchronizer. Caller owns an already-ready uplink lease, supplies a
+  numeric IPv4 server and drives one nonblocking UDP query over native
+  lwIP sockets. Bound source address, connected peer/port 123, random
+  originate correlation, exact 48-byte packet, version/mode/leap/stratum,
+  receive/transmit timestamp and era validation. Max two seconds monotonic
+  from start; route/address/generation changes, malformed replies,
+  timeout or cancellation close the owned socket. Failed close quarantines
+  the caller's context. No retry, socket task or persistent session.
+  Successful query produces only an observation (server transmit time,
+  not a high-precision adjusted NTP estimate); a separate explicit
+  accept sets the native clock. SNTP, RTC and GNSS are not authenticated
+  time sources; no TLS validation bypass or security trust is implied.
+  Caller must pump/cancel before releasing its own lease. Composition
+  with time-sntp remains conservatively excluded from native sleep until
+  socket ownership is integrated with the later management server.
+- ID 6 exposes the 18-byte time status (UTC epoch us, age since accepted
+  sample us, source, validity); ID 7 sets manual UTC epoch us from an
+  exact 8-byte LE argument, with no result bytes. Existing policy denies
+  writes by default; only an explicit trusted local firmware policy
+  may authorize it. Time service shares existing management boot and
+  shutdown; no new manager ID or capability bit.
+- 8F adds separately selected `system-diagnostics`, caller-owned 30-byte
+  overview (boot state, manager/claim counts, config status/error,
+  event drops/count, active/failed/blocked/retained manager masks,
+  config write eligibility) and 6-byte manager-ID detail (state and
+  error). Reads existing lifecycle, resource, event and configuration
+  structures exactly once, no log ring, probes, retry or recovery
+  action. Cleanup failure appears in both failed and retained masks.
+  ID 4 overview and ID 5 one-byte manager selector are system/read.
+  No new history, flash writes, raw pins, secrets or always-on sampler.
+- Four f4r0 compositions per target: service-only, existing management
+  services coexistence, RTC/GNSS fixture and network/SNTP. Baselines
+  measured on green CI run 52430471459; image/bin growth limits 8 KiB,
+  8 KiB, 16 KiB, 32 KiB respectively, linked DIRAM 512, 512, 1024,
+  2048 bytes. Network case includes the native socket path, not a
+  measured runtime heap guarantee. Previous gates unchanged. Optional
+  SNTP context <=48 bytes on 32-bit, stack packet <=49 bytes. Native
+  socket allocations only on explicit request; no PSRAM requirement.
+  Host stubs cover source conversion, stale/invalid samples, native
+  clock jumps/errors, network timeout, stale routes, nonce mismatch
+  and cleanup quarantine. Real-clock/RTC/GNSS/network qualification
+  remains separate from native builds and host regression tests.
+
 ## Remaining groups
 
 | Group | Scope |
 | --- | --- |
 | 8A-8C | Management foundation, cooperative execution and access policy |
-| 8D-8F | System information, time, health and diagnostics |
+| 8D-8F | Implemented: system information, time, health and diagnostics |
 | 8G-8I | Configuration, persistence and local management interfaces |
 | 8J-8L | Versioned API, access policy, authentication and provisioning |
 | 8M-8O | Optional native HTTP/HTTPS server, connection and power coordination |

@@ -17,6 +17,15 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_MANAGEMENT
 #include "eg_management.h"
+#ifdef EG_BUILD_HAS_SYSTEM_INFO
+#include "eg_system_info.h"
+#endif
+#ifdef EG_BUILD_HAS_SYSTEM_DIAGNOSTICS
+#include "eg_system_diagnostics.h"
+#endif
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+#include "eg_time.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_UI_RENDER
 #include "eg_ui_render.h"
@@ -197,18 +206,55 @@ static eg_capabilities_t capabilities;
 static eg_config_state_t config;
 #ifdef EG_BUILD_HAS_MANAGEMENT
 static eg_management_t management;
+#ifdef EG_BUILD_HAS_SYSTEM_DIAGNOSTICS
+static const eg_system_diagnostic_sources_t system_diagnostics={
+    .lifecycle=&lifecycle,.resources=&resources,.events=&events,.config=&config};
+#endif
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+static eg_time_t system_time;
+#endif
 static const eg_management_operation_t management_ops[]={
     {.id=EG_MGMT_OP_CAPABILITIES,.name="capabilities",.group=EG_MGMT_SYSTEM,
-     .access=EG_MGMT_READ,.response_max=16,.handle=eg_management_capabilities,.context=&capabilities}
+     .access=EG_MGMT_READ,.response_max=16,.handle=eg_management_capabilities,.context=&capabilities},
+#ifdef EG_BUILD_HAS_SYSTEM_INFO
+    {.id=EG_MGMT_OP_IDENTITY,.name="identity",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
+     .request_size=1,.response_max=64,.handle=eg_system_identity},
+    {.id=EG_MGMT_OP_HEALTH,.name="health",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
+     .response_max=48,.handle=eg_system_health},
+#endif
+#ifdef EG_BUILD_HAS_SYSTEM_DIAGNOSTICS
+    {.id=EG_MGMT_OP_DIAGNOSTICS,.name="diagnostics",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
+     .response_max=30,.handle=eg_system_diagnostics,.context=(void *)&system_diagnostics},
+    {.id=EG_MGMT_OP_MANAGER,.name="manager",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
+     .request_size=1,.response_max=6,.handle=eg_system_manager_diagnostic,.context=(void *)&system_diagnostics},
+#endif
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+    {.id=EG_MGMT_OP_TIME,.name="time",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
+     .response_max=18,.handle=eg_time_management_status,.context=&system_time},
+    {.id=EG_MGMT_OP_TIME_SET,.name="time-set",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_WRITE,
+     .request_size=8,.handle=eg_time_management_set,.context=&system_time},
+#endif
 };
 static int32_t management_init(void)
 {
-    return eg_management_init(&management,management_ops,sizeof(management_ops)/sizeof(management_ops[0]),
-        &capabilities,&events)==EG_MGMT_OK?ESP_OK:ESP_ERR_INVALID_STATE;
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+    esp_err_t err=eg_time_init(&system_time);
+    if(err)return err;
+#endif
+    if(eg_management_init(&management,management_ops,sizeof(management_ops)/sizeof(management_ops[0]),
+        &capabilities,&events)==EG_MGMT_OK)return ESP_OK;
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+    eg_time_shutdown(&system_time);
+#endif
+    return ESP_ERR_INVALID_STATE;
 }
 static int32_t management_stop(void)
 {
-    return eg_management_shutdown(&management)==EG_MGMT_OK?ESP_OK:ESP_ERR_INVALID_STATE;
+    if(eg_management_shutdown(&management)!=EG_MGMT_OK)return ESP_ERR_INVALID_STATE;
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+    eg_time_shutdown(&system_time);
+#endif
+    return ESP_OK;
 }
 #endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER

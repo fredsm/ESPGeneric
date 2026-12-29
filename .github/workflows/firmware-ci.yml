@@ -32,6 +32,74 @@ jobs:
         include:
           - target: esp32s3
             variant: f4r0
+            case: system-services
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: system-diagnostics,system-info,system-time
+            expect: management,system-diagnostics,system-info,system-time
+          - target: esp32s3
+            board: peripheral-services-esp32s3
+            variant: f4r0
+            case: system-services-coexist
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime
+            expect: connectivity,management,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime
+          - target: esp32s3
+            board: rtc-gnss-esp32s3
+            variant: f4r0
+            case: system-time-sources
+            mode: generic-configurable
+            preset: minimal
+            drivers: gnss-nmea,gpio-mcp23017,rtc-ds3231,sensor-bh1750,sensor-bme280,sensor-ds18b20,sensor-ina219,sensor-lis3dh,sensor-mpu6050,sensor-sht31
+            features: system-diagnostics,system-info,system-time
+            expect: gnss-nmea,gpio-mcp23017,i2c,management,onewire-native,peripheral-manager,rtc-ds3231,sensor-bh1750,sensor-bme280,sensor-ds18b20,sensor-ina219,sensor-lis3dh,sensor-mpu6050,sensor-sht31,system-diagnostics,system-info,system-time,uart
+          - target: esp32s3
+            variant: f4r0
+            case: system-time-network
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: system-diagnostics,system-info,system-time,time-sntp
+            expect: connectivity,management,network,system-diagnostics,system-info,system-time,time-sntp
+          - target: esp32p4
+            variant: f4r0
+            case: system-services
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: system-diagnostics,system-info,system-time
+            expect: management,system-diagnostics,system-info,system-time
+          - target: esp32p4
+            board: peripheral-services-esp32p4
+            variant: f4r0
+            case: system-services-coexist
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: connectivity,management,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime
+            expect: connectivity,management,peripheral-manager,power,storage,system-diagnostics,system-info,system-time,tool-runtime
+          - target: esp32p4
+            board: rtc-gnss-esp32p4
+            variant: f4r0
+            case: system-time-sources
+            mode: generic-configurable
+            preset: minimal
+            drivers: gnss-nmea,gpio-mcp23017,rtc-ds3231,sensor-bh1750,sensor-bme280,sensor-ds18b20,sensor-ina219,sensor-lis3dh,sensor-mpu6050,sensor-sht31
+            features: system-diagnostics,system-info,system-time
+            expect: gnss-nmea,gpio-mcp23017,i2c,management,onewire-native,peripheral-manager,rtc-ds3231,sensor-bh1750,sensor-bme280,sensor-ds18b20,sensor-ina219,sensor-lis3dh,sensor-mpu6050,sensor-sht31,system-diagnostics,system-info,system-time,uart
+          - target: esp32p4
+            variant: f4r0
+            case: system-time-network
+            mode: generic-configurable
+            preset: minimal
+            drivers: ''
+            features: system-diagnostics,system-info,system-time,time-sntp
+            expect: connectivity,management,network,system-diagnostics,system-info,system-time,time-sntp
+          - target: esp32s3
+            variant: f4r0
             case: management
             mode: generic-configurable
             preset: minimal
@@ -1347,7 +1415,10 @@ jobs:
           docker run --rm -v "$PWD:/project" -w /project \
             -e TARGET -e BOARD -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e FEATURES -e EXPECT espressif/idf:v5.5.2 bash -c '
               set -euo pipefail
-              if [[ "$CASE" == "management-services" ]]; then
+              if [[ "$CASE" == "system-time-sources" ]]; then
+                  mkdir -p boards/ci-peripheral-fixture
+                  cp "tests/fixtures/rtc-gnss-$TARGET.json" boards/ci-peripheral-fixture/board.json
+                elif [[ "$CASE" == "system-services-coexist" || "$CASE" == "management-services" ]]; then
                   mkdir -p boards/ci-peripheral-fixture
                   cp "tests/fixtures/peripheral-services-$TARGET.json" boards/ci-peripheral-fixture/board.json
                 elif [[ "$CASE" == "peripheral-tools-coexist" ]]; then
@@ -1478,7 +1549,7 @@ jobs:
             '
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
       - name: Upload firmware and resolved build metadata
-        if: matrix.case != 'management-services' && matrix.case != 'peripheral-tools-coexist' && matrix.case != 'peripheral-tools' && matrix.case != 'rtc-gnss' && matrix.case != 'electrical-peripherals' && matrix.case != 'motion-sensors' && matrix.case != 'environmental-sensors' && matrix.case != 'native-peripheral-coexist' && matrix.case != 'peripheral-services' && matrix.case != 'stage6-ui-complete' && matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
+        if: matrix.case != 'system-services-coexist' && matrix.case != 'system-time-sources' && matrix.case != 'management-services' && matrix.case != 'peripheral-tools-coexist' && matrix.case != 'peripheral-tools' && matrix.case != 'rtc-gnss' && matrix.case != 'electrical-peripherals' && matrix.case != 'motion-sensors' && matrix.case != 'environmental-sensors' && matrix.case != 'native-peripheral-coexist' && matrix.case != 'peripheral-services' && matrix.case != 'stage6-ui-complete' && matrix.case != 'reference-ui' && matrix.case != 'ui-render-scanout' && matrix.case != 'ui-render-fixture' && matrix.case != 'ui-input-fixture' && matrix.case != 'ui-manager-fixture' && matrix.case != 'lcd-qspi-fixture' && matrix.case != 'oled-fixture' && matrix.case != 'rgb-fixture' && matrix.case != 'dsi-fixture' && matrix.case != 'touch-cap-fixture' && matrix.case != 'touch-spi-fixture' && matrix.case != 'touch-display-fixture' && matrix.case != 'input-gpio-fixture' && matrix.case != 'input-combined-fixture' && matrix.case != 'presentation-pwm-fixture' && matrix.case != 'presentation-full-fixture'
         uses: actions/upload-artifact@v4
         with:
           name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}

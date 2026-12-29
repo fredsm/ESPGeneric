@@ -93,6 +93,6 @@ class PowerTests(unittest.TestCase):
                                         "-DCONFIG_PM_ENABLE=1", f"-DCONFIG_IDF_TARGET_{target}=1",
                                         f"-DCONFIG_ESP_DEFAULT_CPU_FREQ_MHZ={maximum}",
                                         f"-DEG_POWER_EXPLICIT_SLEEP={enabled}", f"-DCONFIG_SPIRAM={psram}",
-                                        *(["-DEG_POWER_PRESENTATION_COORDINATED=1", "-DEG_POWER_TOOLS_COORDINATED=1"] if presentation else []),
+                                        *(["-DEG_POWER_PRESENTATION_COORDINATED=1", "-DEG_POWER_TOOLS_COORDINATED=1", "-DEG_POWER_PERIPHERALS_COORDINATED=1"] if presentation else []),
                                         *includes, *map(str, sources), "-o", str(binary)], check=True)
                         subprocess.run([str(binary)], check=True)

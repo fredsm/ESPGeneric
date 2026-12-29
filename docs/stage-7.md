@@ -288,6 +288,71 @@ authoritative. No automatic hardware discovery or activation.
   backlog discard and cleanup quarantine. Hardware qualification remains
   pending; fixtures must not be flashed.
 
+## 7S-7U - Power coordination, diagnostics and reference tools
+
+- 7S adds opt-in `peripheral-power` (requires existing Power and
+  Peripheral Managers). The existing Normal/Power Saving setting and
+  temporary Performance holds are unchanged. No new locks, tasks, sleep
+  scheduler, automatic hardware start/stop or rail assumptions. The
+  reviewed provider compositions permit native light/deep sleep only
+  after the existing authoritative guard confirms all sessions closed,
+  cleanup certain, peer managers quiescent and registry claims absent.
+  Pending conversion, active UART, PWM/PCNT or raw 1-Wire ownership and
+  quarantined failures all inhibit sleep. No implicit cancellation, no
+  wake source changes, no physical receiver power switch. Power Saving
+  OFF still blocks automatic light sleep; PSRAM and unreviewed modules
+  retain their existing conservative exclusion. Operations can use
+  existing caller-scoped Performance holds if actually needed.
+- 7T adds independent `peripheral-diagnostics`: read-only caller-owned
+  aggregate (configured/provider count, availability counts, active and
+  quarantine masks, readiness/quiescence) and per-device (immutable
+  descriptor, availability, supported measurement mask). No probing,
+  periodic updates, logging, global history or extra error buffer;
+  existing session cleanup_error and native driver diagnostics retain
+  actual failures. Native GPIO output is not advertised as a readable
+  measurement. Masks use generated board device indices.
+- 7U adds independent `peripheral-tools` (requires existing reference
+  tools and peripheral diagnostics). Preserve existing tool IDs 1-3,
+  add-on IDs 0-1, and persisted settings schema. New add-on ID 2
+  "Peripherals" has only the supported tools, no mandatory driver
+  dependency or startup action. One foreground-only scratch union
+  reuses selected driver contexts, <=384 bytes static on 32-bit targets
+  when full, status-only uses two pointers; no new stack/task/heap pool.
+  Existing native SDK allocations occur only on explicit session open.
+  Logical device IDs and typed arguments are validated before hardware
+  activation, use existing manager leases and one cooperative deadline,
+  unwind on completion/error/cancel and preserve quarantine on failure.
+  On an I2C device the tool opens its own verified parent only when free;
+  another owner's bus is never borrowed without a handle or closed.
+  Raw native GPIO must be explicitly marked and uses a catalog provider
+  only when both the GPIO driver and peripheral-tools are selected.
+  GPIO direction and MCP23017 authorization masks are not changed.
+  No arbitrary pin configuration, persistent calibration writes or
+  probing; calibrated ADC values use the existing native ADC provider.
+- Headless typed invocation (or existing optional tool console) uses
+  the following stable IDs and arguments. Results are scalar and never
+  imply a stored stream. The existing display UI can list these tools
+  and marks them as requiring arguments; no new argument-editor UI.
+
+| ID | Tool | Arguments and result |
+| --- | --- | --- |
+| 4 | Peripheral Status | TEXT device ID; returns availability enum (0 unavailable, 1 unconfigured, 2 unsupported, 3 missing provider, 4 idle, 5 active, 6 quarantined). |
+| 5 | Sensor Readings | TEXT ID, U32 measurement kind (enum eg_measure_kind_t); for vector axis use kind + 256*axis (axis 0/1/2). Returns signed fixed-point measurement, <=1 s deadline. |
+| 6 | GPIO Control | TEXT ID, U32 selector pin*4+operation, local MCP pin 0-15 or native pin selector 0; op 0 read, 1 drive inactive/low, 2 drive active/high. Explicit output operation holds up to the cooperative 100 ms deadline, then returns high-Z; callers MUST pump or cancel promptly. Not a persistent output setting. |
+| 7 | Analog Monitor | TEXT ID, U32 measurement kind 5 voltage mV, 6 current mA, 7 power mW; ADC or INA219 as supported. |
+| 8 | GNSS Status | TEXT ID, U32 selector 0 fix bool, 1 lat E7, 2 lon E7, 3 altitude mm, 4 speed mm/s, 5 heading mdeg, 6 satellites, 7 quality; cooperative 10 ms polls, at most 5 s acquisition; no continuous sampling. |
+
+- Native target fixtures add these optional services to RTC/GNSS and
+  previous I2C/1-Wire providers plus two marked GPIO bindings. Existing
+  RTC/GNSS reference run 52403526831 measured both target builds; new
+  ceilings include existing native PM/tool runtime and GPIO, +40 KiB
+  image/bin and +10 KiB static DIRAM. Old gates unchanged. Tests cover
+  opt-in sleep admission with active/quarantined sessions, missing
+  providers, explicit tool invocation, signed scalar selection,
+  exclusive bus claims, cancellation and output release, GNSS success
+  and timeout, and failed cleanup. No fixture is flashable; physical
+  sensor timing/power qualification and further validation remain.
+
 ## Remaining groups
 
 | Group | Scope |
@@ -298,7 +363,7 @@ authoritative. No automatic hardware discovery or activation.
 | 7J-7L | Complete: XYZ motion contract, LIS3DH and MPU6050 |
 | 7M-7O | Complete: INA219, MCP23017 and native 1-Wire/DS18B20 |
 | 7P-7R | Complete: DS3231 RTC, UART NMEA GNSS and explicit UTC/fix reporting |
-| 7S-7U | Power coordination, diagnostics and reference tools |
+| 7S-7U | Complete: optional power coordination, diagnostics and reference tools |
 | 7V-7X | Validation and closure |
 
-Physical hardware qualification, additional sensor drivers and reference tools remain later work.
+Physical hardware qualification, additional sensor drivers and Stage 7 closure remain later work.

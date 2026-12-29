@@ -41,6 +41,15 @@
 #endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
 #include "eg_peripherals.h"
+#ifdef EG_BUILD_HAS_PERIPHERAL_POWER
+#include "eg_peripheral_power.h"
+#endif
+#ifdef EG_BUILD_HAS_PERIPHERAL_TOOLS
+#include "eg_peripheral_tools.h"
+#ifdef EG_BUILD_HAS_GPIO
+#include "eg_peripheral_gpio.h"
+#endif
+#endif
 #ifdef EG_BUILD_HAS_RTC_DS3231
 #include "eg_ds3231.h"
 #endif
@@ -191,8 +200,12 @@ static int32_t peripherals_init(void)
     defined(EG_BUILD_HAS_SENSOR_SHT31) || defined(EG_BUILD_HAS_SENSOR_BME280) || defined(EG_BUILD_HAS_SENSOR_BH1750) || \
     defined(EG_BUILD_HAS_SENSOR_LIS3DH) || defined(EG_BUILD_HAS_SENSOR_MPU6050) || \
     defined(EG_BUILD_HAS_SENSOR_INA219) || defined(EG_BUILD_HAS_GPIO_MCP23017) || defined(EG_BUILD_HAS_SENSOR_DS18B20) || \
-    defined(EG_BUILD_HAS_RTC_DS3231) || defined(EG_BUILD_HAS_GNSS_NMEA)
+    defined(EG_BUILD_HAS_RTC_DS3231) || defined(EG_BUILD_HAS_GNSS_NMEA) || \
+    (defined(EG_BUILD_HAS_PERIPHERAL_TOOLS) && defined(EG_BUILD_HAS_GPIO))
     static const eg_peripheral_provider_t providers[]={
+#if defined(EG_BUILD_HAS_PERIPHERAL_TOOLS) && defined(EG_BUILD_HAS_GPIO)
+        EG_PERIPHERAL_GPIO_PROVIDER,
+#endif
 #ifdef EG_BUILD_HAS_RTC_DS3231
         EG_DS3231_PROVIDER,
 #endif
@@ -332,7 +345,11 @@ static const eg_tool_binding_t tool_binding={
 static int32_t tools_init(void)
 {
     const eg_tool_descriptor_t *catalog=NULL;size_t count=0;
-#ifdef EG_BUILD_HAS_REFERENCE_TOOLS
+#ifdef EG_BUILD_HAS_PERIPHERAL_TOOLS
+    esp_err_t bind=eg_peripheral_tools_bind(&peripherals,&resources);
+    if(bind)return bind;
+    catalog=eg_peripheral_tools_catalog(&count);
+#elif defined(EG_BUILD_HAS_REFERENCE_TOOLS)
     catalog=eg_reference_tools(&count);
 #endif
     if (!eg_tools_init(&tools,catalog,count,&capabilities)) return ESP_ERR_INVALID_STATE;
@@ -341,7 +358,9 @@ static int32_t tools_init(void)
     eg_tool_prefs_load(&saved_tool_prefs);
     tool_prefs=saved_tool_prefs.value;
     const eg_addon_descriptor_t *groups=NULL;size_t group_count=0;
-#ifdef EG_BUILD_HAS_REFERENCE_TOOLS
+#ifdef EG_BUILD_HAS_PERIPHERAL_TOOLS
+    groups=eg_peripheral_tools_addons(&group_count);
+#elif defined(EG_BUILD_HAS_REFERENCE_TOOLS)
     groups=eg_reference_addons(&group_count);
 #endif
     err=eg_addons_init(&addons,&tools,&tool_prefs,groups,group_count);
@@ -670,8 +689,12 @@ static uint16_t power_sleep_guard(void)
         !eg_tools_quiescent(&tools)) blocked|=EG_POWER_BLOCK_TOOLS;
 #endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
-    if(lifecycle.states[M_PERIPHERALS]!=EG_MANAGER_ACTIVE ||
-       !eg_peripherals_quiescent(&peripherals))blocked|=EG_POWER_BLOCK_RESOURCES;
+    if(lifecycle.states[M_PERIPHERALS]!=EG_MANAGER_ACTIVE)blocked|=EG_POWER_BLOCK_RESOURCES;
+#ifdef EG_BUILD_HAS_PERIPHERAL_POWER
+    blocked|=eg_peripheral_power_blockers(&peripherals);
+#else
+    if(!eg_peripherals_quiescent(&peripherals))blocked|=EG_POWER_BLOCK_RESOURCES;
+#endif
 #endif
     return blocked;
 }

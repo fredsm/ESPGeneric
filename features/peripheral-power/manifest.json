@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "peripheral-power",
+  "kind": "feature",
+  "component": "eg_peripheral_power",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "power",
+    "peripheral-manager"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_peripheral_power_blockers"
+  ]
+}

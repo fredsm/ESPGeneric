@@ -94,3 +94,5 @@ Stage 7J-7L adds coherent XYZ motion observations, optional LIS3DH and MPU6050 n
 Stage 7M-7O adds optional INA219 electrical monitoring, permission-scoped MCP23017 GPIO expansion and dedicated open-drain 1-Wire with DS18B20 temperature sensing.
 
 Stage 7P-7R adds optional DS3231 read-only UTC calendar access and bounded RX-only NMEA GNSS with explicit fresh position/time snapshots and session-based UART ownership.
+
+Stage 7S-7U adds opt-in peripheral power admission, read-only diagnostics and bounded foreground reference tools integrated with the existing Tool/Add-on Managers.

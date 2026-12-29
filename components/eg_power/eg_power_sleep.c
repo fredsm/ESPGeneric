@@ -90,6 +90,9 @@ uint16_t eg_power_sleep_blockers(const eg_power_t *m, eg_power_sleep_mode_t mode
 #ifdef EG_POWER_TOOLS_COORDINATED
         |EG_CAP_TOOLS
 #endif
+#ifdef EG_POWER_PERIPHERALS_COORDINATED
+        |EG_CAP_PERIPHERALS
+#endif
 #ifdef EG_POWER_PRESENTATION_COORDINATED
         |EG_CAP_DISPLAY|EG_CAP_TOUCH
 #endif
@@ -102,6 +105,9 @@ uint16_t eg_power_sleep_blockers(const eg_power_t *m, eg_power_sleep_mode_t mode
     const uint32_t inactive_ready=EG_CAP_POWER|EG_CAP_BATTERY
 #ifdef EG_POWER_TOOLS_COORDINATED
         |EG_CAP_TOOLS
+#endif
+#ifdef EG_POWER_PERIPHERALS_COORDINATED
+        |EG_CAP_PERIPHERALS
 #endif
         ;
     if (!(m->capabilities->ready&EG_CAP_POWER) ||

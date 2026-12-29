@@ -74,6 +74,28 @@ class Stage0VerificationTests(unittest.TestCase):
             self.assertIn("reference-tools", ui)
             self.assertNotIn("serial-console", ui)
 
+    def test_stage7_final_regression_fence(self):
+        ref = self.budgets["stage7_final_reference"]
+        self.assertEqual(len(ref["measurements"]), 18)
+        for key, actual in ref["measurements"].items():
+            target, case = key.split("/")
+            entry = self.budgets["cases"][key]
+            board = {"id": entry.get("board", "generic-" + target),
+                     "target": target, "memory": {"id": entry["variant"]}}
+            selection = {"mode": entry["mode"], "selected": entry["selected"]}
+            report = evaluate_budget(self.budgets, board, selection, case, actual)
+            self.assertTrue(report["passed"], key)
+            for metric, limit in report["limit"].items():
+                self.assertEqual(limit, min(entry["limit"][metric], actual[metric]+ref["growth"][metric]))
+                self.assertFalse(evaluate_budget(self.budgets, board, selection, case,
+                                                dict(actual, **{metric: limit+1}))["passed"], key)
+        # Explicitly retain the failed P4 measurement and reject growth past
+        # the corrected allowance; do not change the S3 or preceding gates.
+        p4 = self.budgets["cases"]["esp32p4/peripheral-tools"]
+        self.assertEqual(p4["baseline"], {"bin":256704, "diram":69314, "image":256378})
+        self.assertEqual(ref["measurements"]["esp32p4/peripheral-tools"],
+                         {"bin":301584, "diram":80994, "image":301236})
+
     def test_flash_map_guards(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

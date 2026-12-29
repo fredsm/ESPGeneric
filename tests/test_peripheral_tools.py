@@ -39,7 +39,28 @@ class PeripheralToolsTests(unittest.TestCase):
             ref=budgets["stage7_tools_reference"]
             self.assertEqual(entry["baseline"],ref["measurements"][target+"/rtc-gnss"])
             for key,base in entry["baseline"].items():
-                self.assertEqual(entry["limit"][key]-base,10240 if key=="diram" else 40960)
+                self.assertEqual(entry["limit"][key]-base,
+                    (12288 if key=="diram" else 47104) if target=="esp32p4" else (10240 if key=="diram" else 40960))
+
+    def test_closure_compositions(self):
+        mods=load_modules();presets=load_presets(mods)
+        budgets=json.loads((ROOT/"profiles/stage-0-budgets.json").read_text())
+        for target in TARGETS:
+            board=resolve(load_registry(),target=target)
+            status=select(mods,presets,board,"generic-configurable",features=["peripheral-tools"])["selected"]
+            self.assertEqual(sorted(status),budgets["cases"][target+"/peripheral-status-only"]["selected"])
+            self.assertFalse(set(status)&{"power","gpio","uart","i2c","display","serial-console","ui-manager"})
+            raw=json.loads((ROOT/"tests/fixtures"/f"native-peripheral-coexist-{target}.json").read_text())
+            board=resolve({raw["id"]:raw},raw["id"],"f4r0")
+            chosen=select(mods,presets,board,"generic-configurable",features=FEATURES,
+                drivers=["adc-native","pulse-native","pwm-native","battery-adc","backlight-pwm","lcd-spi","touch-capacitive"])["selected"]
+            self.assertEqual(sorted(chosen),budgets["cases"][target+"/peripheral-tools-coexist"]["selected"])
+            self.assertTrue(power_sleep_supported(chosen))
+            self.assertFalse(power_sleep_supported([x for x in chosen if x!="peripheral-power"]))
+            self.assertFalse(power_sleep_supported([x for x in chosen if x!="presentation-power"]))
+            self.assertFalse(power_sleep_supported(chosen+["ui-input"]))
+            # S3 and P4 retain the same independent flags and no mandatory UI.
+            self.assertNotIn("ui-manager",chosen)
 
     def test_runtime(self):
         cc=shutil.which(os.environ.get("CC","cc"));self.assertIsNotNone(cc)

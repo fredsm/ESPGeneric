@@ -151,11 +151,28 @@ int main(void)
     unsigned before=i2c_reads;advance(24999);assert(i2c_reads==before);advance(1);
     eg_tool_status_t s=result(token);assert(s.state==EG_TOOL_COMPLETED&&s.result.type==EG_TOOL_VALUE_I32&&s.result.value==100);
     assert(!bus.open&&!resources.count&&ina[0]==0x3998&&!eg_peripheral_power_blockers(&manager));
+    /* Readiness can be revoked while a conversion is waiting: the tool
+     * must immediately retire its own handles, without sampling again. */
+    assert(!invoke(EG_REF_ANALOG_MONITOR,"ina219",EG_MEASURE_CURRENT_MA,&token));
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_PERIPHERALS,false));
+    assert(eg_peripheral_power_blockers(&manager)==EG_POWER_BLOCK_READY);
+    assert(eg_tools_next_due(&tools)==0);
+    assert(eg_tools_pump(&tools,now)==ESP_ERR_INVALID_STATE);
+    assert(result(token).state==EG_TOOL_FAILED&&!resources.count&&!bus.open&&ina[0]==0x3998);
+    assert(eg_capabilities_set_ready(&caps,EG_CAP_PERIPHERALS,true));
+    assert(!eg_peripheral_power_blockers(&manager));
     assert(!invoke(EG_REF_SENSOR_READING,"ina219",EG_MEASURE_POWER_MW,&token));assert(!eg_tools_cancel_run(&tools,token));
     assert(!bus.open&&!resources.count&&ina[0]==0x3998);
     eg_i2c_bus_t other={0};assert(!eg_i2c_bus_open(&other,&resources,7,"sensor-bus"));
     assert(invoke(EG_REF_ANALOG_MONITOR,"ina219",EG_MEASURE_CURRENT_MA,&token)==ESP_ERR_INVALID_STATE);
     assert(bus.open&&resources.count==3);assert(!eg_i2c_bus_close(&other));
+    /* An I2C identity/read failure before conversion must not leak its
+     * opened parent bus, or interfere with a later tool. */
+    fail_i2c=true;
+    assert(invoke(EG_REF_ANALOG_MONITOR,"ina219",EG_MEASURE_CURRENT_MA,&token)==ESP_FAIL);
+    fail_i2c=false;
+    assert(result(token).state==EG_TOOL_FAILED&&!resources.count&&!bus.open&&!clients);
+    assert(!eg_peripheral_power_blockers(&manager));
     assert(!invoke(EG_REF_PERIPHERAL_STATUS,"gpio-in",0,&token)&&result(token).result.value==EG_PERIPHERAL_IDLE);
     assert(!invoke(EG_REF_SENSOR_READING,"gpio-in",EG_MEASURE_LEVEL,&token)&&result(token).result.value==1);
     assert(invoke(EG_REF_SENSOR_READING,"gpio-out",EG_MEASURE_LEVEL,&token)==ESP_ERR_NOT_SUPPORTED&&modes[5]==GPIO_MODE_DISABLE);
@@ -171,6 +188,14 @@ int main(void)
     assert(result(token).state==EG_TOOL_COMPLETED&&result(token).result.value==481173000&&!installed&&!resources.count);
     assert(!invoke(EG_REF_GNSS_STATUS,"gnss",0,&token));advance(5000000);
     assert(result(token).state==EG_TOOL_COMPLETED&&!result(token).result.value&&!installed);
+    assert(!invoke(EG_REF_GNSS_STATUS,"gnss",1,&token));now+=5000000;
+    assert(eg_tools_pump(&tools,now)==ESP_ERR_NOT_FOUND);
+    assert(result(token).state==EG_TOOL_FAILED&&!installed&&!resources.count);
+    assert(!invoke(EG_REF_GNSS_STATUS,"gnss",0,&token));
+    fail_uart=true;now+=10000;
+    assert(eg_tools_pump(&tools,now)==ESP_FAIL);
+    fail_uart=false;
+    assert(result(token).state==EG_TOOL_FAILED&&!installed&&!resources.count);
     assert(!invoke(EG_REF_GNSS_STATUS,"gnss",0,&token));fail_delete=true;
     assert(eg_tools_cancel_run(&tools,token)==ESP_FAIL&&result(token).state==EG_TOOL_CLEANUP_FAILED);
     assert(eg_peripheral_power_blockers(&manager)==EG_POWER_BLOCK_RESOURCES&&resources.count==2);

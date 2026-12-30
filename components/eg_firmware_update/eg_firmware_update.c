@@ -8,6 +8,7 @@ _Static_assert(EG_FIRMWARE_URL_MAX==EG_REC_URL_MAX,"URL capacity mismatch");
 #endif
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
 #include "eg_firmware_sd.h"
+#include "eg_ota_single.h"
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -15,10 +16,10 @@ _Static_assert(EG_FIRMWARE_URL_MAX==EG_REC_URL_MAX,"URL capacity mismatch");
 #include <inttypes.h>
 #include "esp_timer.h"
 #include "freertos/task.h"
+#include "esp_app_desc.h"
 #ifdef EG_BUILD_HAS_OTA_SINGLE
 #include "recovery_policy.h"
 #include "eg_ota_crypto.h"
-#include "esp_app_desc.h"
 #else
 #include "eg_ota_https.h"
 #endif
@@ -278,6 +279,28 @@ static esp_err_t network_apply(const eg_firmware_update_t *u)
 }
 #endif
 
+eg_fw_update_method_t eg_firmware_update_method(void)
+{
+#if defined(EG_BUILD_HAS_FIRMWARE_SD)
+    return EG_FW_UPDATE_SD;
+#elif defined(EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS)
+    return EG_FW_UPDATE_SINGLE;
+#elif defined(EG_BUILD_HAS_OTA_SINGLE)
+    return EG_FW_UPDATE_NONE;
+#else
+    return EG_FW_UPDATE_AB;
+#endif
+}
+
+static const char *method_name(eg_fw_update_method_t method)
+{
+    switch(method){
+    case EG_FW_UPDATE_AB:return "ab";
+    case EG_FW_UPDATE_SD:return "sd";
+    case EG_FW_UPDATE_SINGLE:return "single";
+    default:return "manual recovery";
+    }
+}
 esp_err_t eg_firmware_update_apply(const eg_firmware_update_t *u,eg_fw_update_method_t method)
 {
 #if defined(EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS)
@@ -325,7 +348,8 @@ bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *rest
     const char *cmd=line[8]?line+9:"help";
     esp_err_t e=ESP_ERR_INVALID_ARG;
     if(!strcmp(cmd,"help")){
-        puts("firmware status | source | source set HTTPS_BASE | source clear | check");
+        puts("firmware status | method | source | source set HTTPS_BASE | source clear | check");
+        if(eg_firmware_update_method()!=EG_FW_UPDATE_NONE)puts("firmware update confirm (provisioned method)");
 #ifdef EG_BUILD_HAS_OTA_SINGLE
         puts("firmware recovery confirm (verified SD/UART recovery; no live app write)");
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
@@ -353,6 +377,17 @@ bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *rest
     if(!strcmp(cmd,"status")){
         eg_firmware_status_t s;e=eg_firmware_status(u->firmware,&s);
         if(!e)printf("firmware strategy=%u phase=%u running=%u boot=%u restart=%u\n",s.strategy,s.phase,s.running,s.boot,s.restart_ready);
+        if(!e){
+            bool automatic=false;esp_err_t policy=eg_config_firmware_auto_read(&automatic);
+            printf("firmware version=%.32s method=%s https=%s health=%s\n",esp_app_get_description()->version,
+                method_name(eg_firmware_update_method()),release_ca_size>1?"provisioned":"unprovisioned",
+                policy?"unavailable":automatic?"automatic":"manual");
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+            printf("firmware sd automatic restoration=%s\n",eg_ota_single_sd_auto_available()?"available":"legacy recovery (manual restoration)");
+#endif
+        }
+    }else if(!strcmp(cmd,"method")){
+        printf("firmware update method=%s\n",method_name(eg_firmware_update_method()));e=ESP_OK;
     }else if(!strcmp(cmd,"source")){
         char url[EG_FIRMWARE_URL_MAX+1];e=eg_config_firmware_url_read(url);
         if(!e&&*url&&!eg_firmware_update_url_valid(url))e=ESP_ERR_INVALID_STATE;
@@ -380,9 +415,9 @@ bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *rest
         bool enabled;e=eg_config_firmware_auto_read(&enabled);if(!e)printf("firmware automatic trial health=%s\n",enabled?"on":"off");
     }else if(!strcmp(cmd,"health auto on")||!strcmp(cmd,"health auto off")){
         if(ready(u))e=eg_config_firmware_auto_write(u->config,!strcmp(cmd,"health auto on"));
-    }else if(!strcmp(cmd,"update ab confirm")||!strcmp(cmd,"update sd confirm")||!strcmp(cmd,"update single confirm")){
+    }else if(!strcmp(cmd,"update ab confirm")||!strcmp(cmd,"update sd confirm")||!strcmp(cmd,"update single confirm")||!strcmp(cmd,"update confirm")){
         if(restart&&u->exit_requested){
-            eg_fw_update_method_t method=!strcmp(cmd,"update ab confirm")?EG_FW_UPDATE_AB:!strcmp(cmd,"update sd confirm")?EG_FW_UPDATE_SD:EG_FW_UPDATE_SINGLE;
+            eg_fw_update_method_t method=!strcmp(cmd,"update ab confirm")?EG_FW_UPDATE_AB:!strcmp(cmd,"update sd confirm")?EG_FW_UPDATE_SD:!strcmp(cmd,"update single confirm")?EG_FW_UPDATE_SINGLE:eg_firmware_update_method();
             e=eg_firmware_update_apply(u,method);
             if(!e){*restart=true;*u->exit_requested=true;puts("Verified update selected; orderly restart requested");}
         }

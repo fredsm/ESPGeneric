@@ -6,7 +6,8 @@
 #define IMAGE 2064u
 enum {GOOD, BAD_SIG, SHORT_STREAM, STREAM_FAIL, BAD_HASH, BAD_HEADER, FAIL_WRITE, FAIL_READ, FAIL_CLOSE, FAIL_RENAME, FAIL_UNMOUNT, FAIL_MOUNT};
 static unsigned fault,mounts,unmounts,opens,closes,streams,renames;
-static bool temp,update,backup,marker,other_handle,multiple,no_sd;
+static bool temp,update,backup,marker,other_handle,multiple,no_sd,auto_recovery=true;
+bool eg_ota_single_sd_auto_available(void){return auto_recovery;}
 static uint8_t image[IMAGE],manifest[148],disk_image[IMAGE],disk_manifest[148];
 static size_t bin_size,mft_size,pos;
 static eg_storage_t storage;
@@ -159,7 +160,9 @@ int main(void)
             else if(f!=FAIL_UNMOUNT&&f!=FAIL_MOUNT)assert(!temp&&opens==closes&&mounts==unmounts);
         }
     }
-    reset(GOOD);backup=true;assert(stage(&r)&&!streams&&!temp);
+    reset(GOOD);backup=true;assert(!stage(&r)&&streams==1&&!temp&&backup&&update);
+    assert(!verify(&r)&&backup);
+    reset(GOOD);backup=true;auto_recovery=false;assert(stage(&r)&&!streams&&backup);auto_recovery=true;
     reset(GOOD);marker=true;assert(stage(&r)&&!streams&&!temp);
     reset(GOOD);temp=true;assert(stage(&r)&&temp&&!streams);
     reset(GOOD);update=true;assert(stage(&r)&&update&&!streams);

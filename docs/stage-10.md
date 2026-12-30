@@ -734,7 +734,7 @@ mounts one FAT volume with at most two files and no auto-format, uses a
 conservative 400 kHz interface clock, and has one 1 KiB shared stream buffer.
 No main-application memory, radio, display, PSRAM or partition changes.
 
-**Normal update:** stage a newer compatible signed release in `EGUPDATE`,
+**Legacy manual SD recovery (superseded by 10AI for paired `firmware-sd` only):** stage a newer compatible signed release in `EGUPDATE`,
 insert the card, and use the trusted existing `eg_ota_single_select_recovery()`
 API followed by orderly restart. Factory recovery independently checks the
 full candidate signature, exact native header, version, size and SHA-256
@@ -966,10 +966,10 @@ with all staging handles closed. No formatting or automatic retry.
 
 1. Fetch and authenticate the signed manifest (strictly newer than the
    running version and the authenticated high-water checkpoint).
-2. Refuse pre-existing `EGUPDATE`, `EGSTAGE`, `EGBACKUP`, or root
-   `UPDATE.REQ` / `RESTORE.REQ` markers. Archive prior directories and clear
-   old requests explicitly before a subsequent new update; no previous
-   release or backup is automatically deleted or replaced.
+2. Refuse pre-existing `EGUPDATE`, `EGSTAGE`, or root `UPDATE.REQ` /
+   `RESTORE.REQ` markers. With legacy recovery also refuse existing backups.
+   With paired 10AI recovery, backups may coexist with staging; only independent
+   recovery may retire verified obsolete pairs (see 10AI).
 3. Create a new `EGSTAGE` directory and exclusively create its image file.
    Stream at most 1 KiB per chunk, requiring exact Content-Length, verified
    TLS, a leased ready route, and no redirects, encoding or chunked response.
@@ -1043,9 +1043,8 @@ update at boot, and no restart on a failed transfer, verification, lease
 release, console close, live boot-selection check or lifecycle shutdown.
 A/B cancellation is limited to the operation's still-staged token. Existing
 manual `firmware stage`, `activate`, `install`, `restart`, `accept` and
-`reject` remain available. SD directory/archive rules and restoration remain
-unchanged pending 10AI; download and installation cannot promise recovery of
-an older backup on their own.
+`reject` remain available. The 10AI paired SD recovery rules below supersede the manual
+directory/archive policy only when the matching recovery is provisioned.
 
 The coordinator acquires only its exclusive M_OTA lease through the existing
 connection manager. An already connected STA or Ethernet default route may
@@ -1117,3 +1116,98 @@ cover owned/borrowed connections, no eligible uplink, bounded connect wait,
 cleanup and activation failures, different strategy refusal, persistent
 manual/auto policy, heap thresholds and native trial timer failures. Physical
 trial acceptance, timeout and bootloader fallback are separate hardware gates.
+
+
+## 10AI — Paired SD backup rotation and automatic restoration
+
+The optional `firmware-sd` composition now provisions recovery ABI 0.0.2.
+It retains the existing 512 KiB factory recovery, 3 MiB application slot,
+signed manifest and checkpoint formats. The application detects that ABI
+from the factory partition descriptor; an older 0.0.1 recovery continues
+using the original manual backup/archive policy. Explicit standalone
+`--sd` maintenance recovery without the paired feature stays manual.
+Existing 0.0.1 devices need one matching recovery provisioning operation
+over USB to gain the new behavior; an application-only HTTPS update cannot
+replace its independent factory recovery. Preserve the existing checkpoint
+and partition layout when provisioning an already installed device.
+
+- Before overwrite, verify the candidate and authenticate the running flash
+  against the high-water checkpoint or its exact authorized restored image.
+  A plausible existing app without a signed checkpoint is refused; blank
+  initial provisioning has no earlier image to back up.
+- Use at most two fixed FAT-compatible backup directories: `EGBACKUP` and
+  `EGBACK2`. Reuse an exact verified backup if available, prefer an empty
+  slot, otherwise reclaim only a fully verified older pair that is **not**
+  the checkpoint-authorized backup. The manifest is written and flushed
+  last; verify the completed backup before persisting a new checkpoint.
+  No format, recursive delete or unrelated file removal. Unknown or partial
+  backup directories are left for explicit inspection; full or failed
+  media prevents erase rather than proceeding without a backup.
+- Before writing the application, commit the new checkpoint and a 32-byte
+  trial marker (`sd_trial_v1`) bound to the new signed image digest. The
+  marker is durable across install interruption or failed native trial.
+  If interrupted before marker commit, the application has not been erased;
+  the exact pinned release can be manually retried with `UPDATE.REQ`.
+- On the next factory recovery boot with that marker, independently verify
+  and restore only the exact prior signed image from either backup slot.
+  A missing, unreadable, corrupted or substituted backup never authorizes
+  an erase. Restoration can retry after a reset if interrupted; after a
+  verified write the marker is cleared before trial selection, preventing
+  automatic reinstall loops. A restored application still enters the native
+  trial state; manual or configured automatic health acceptance applies.
+- Native acceptance clears the marker after checking actual VALID state.
+  A healthy application's deliberate factory selection also clears any
+  stale marker; explicit rejection leaves it armed. Explicit physical
+  `RESTORE.REQ`, `UPDATE.REQ` and authenticated UART maintenance remain
+  available. A newer UART installation does not authorize an SD backup.
+- Retire only the exact verified staged pair after install or automatic
+  restoration to allow the next seamless download. Interrupted cleanup may
+  require manual removal of the affected reserved stage directory. The
+  high-water version never decreases, even after restoring an older image.
+
+No application data, NVS settings, unrelated SD files, signing policy,
+partition size, or existing A/B/direct HTTPS implementation is changed.
+The storage overhead is at most two backup images (up to 6 MiB) plus one
+staged candidate (up to 3 MiB), metadata and filesystem overhead. Runtime
+uses the existing 1 KiB stream buffer and fixed-size manifest records.
+Automatic restoration adds no task, timer or polling loop.
+
+## 10AJ — Unified firmware tool
+
+After selecting and initially provisioning the matching build profile, use:
+
+```text
+firmware method
+firmware status
+firmware source set https://example.org/releases/device
+firmware check
+firmware health auto on
+firmware update confirm
+```
+
+The health setting is optional and defaults to manual. The generic update
+command uses only the provisioned strategy: A/B, SD-assisted, or SD-less
+HTTPS. Manual-only recovery reports that no unattended method is available.
+The older explicit strategy commands remain valid and cannot silently
+switch layouts. Status reports current version, actual method, native
+phase, boot/restart selection, CA provisioning, trial health policy and
+SD automatic-restoration capability. Existing stream and recovery progress
+and errors are reported at the physical console. No new task, remote
+mutation endpoint or persisted duplicate strategy setting is introduced.
+The headless path is the same as on display-equipped boards.
+
+## 10AK — Validation and closure gates
+
+Retain all 261 native cases and existing budgets, including both processors'
+A/B, network recovery, legacy SD and paired SD combinations. Fast CI
+selects the OTA cases plus baseline representatives. Host fault tests
+exercise signed baseline protection, two-slot rotation, insufficient
+card space, corrupt/missing backup, interrupted write and restore,
+failed checkpoint/marker commit, explicit retry and restore, native
+acceptance/rejection marker handling, legacy recovery and all three
+unified command variants. Native size limits remain unchanged: 512 KiB
+legacy/SD factory image, S3 96 KiB and P4 128 KiB linked DIRAM; network
+recovery has its separate 1.25 MiB/160 KiB budgets. Actual runtime heap,
+physical removal and power interruption at flash/NVS/media boundaries
+and bootloader fallback are device qualification gates, not implied by
+host tests or compile-only CI. Full CI is a separate consolidated gate.

@@ -46,7 +46,7 @@ class FirmwareSdTests(unittest.TestCase):
         self.assertIsNotNone(cc)
         comp=ROOT/"components"
         includes=[ROOT/"tests"/d for d in ("ota_stubs","stubs")]
-        includes += [comp/c/"include" for c in ("eg_firmware_sd","eg_storage","eg_capabilities","eg_events","eg_platform")]
+        includes += [comp/c/"include" for c in ("eg_firmware_sd","eg_ota_single","eg_storage","eg_capabilities","eg_events","eg_platform")]
         for target in ("ESP32S3","ESP32P4"):
             with self.subTest(target=target),tempfile.TemporaryDirectory() as tmp:
                 exe=Path(tmp)/("sd.exe" if os.name=="nt" else "sd")

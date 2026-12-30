@@ -139,6 +139,9 @@ done:
     if(handle){esp_err_t abort=esp_ota_abort(handle);if(abort&&abort!=ESP_ERR_NOT_FOUND)return ESP_ERR_INVALID_STATE;}
     return e;
 }
+#ifdef EG_REC_SD
+static esp_err_t sd_trial_set(nvs_handle_t,const uint8_t *);
+#endif
 static esp_err_t uart_install(const esp_partition_t *factory,const esp_partition_t *app,nvs_handle_t nvs)
 {
     uint8_t manifest[EG_REC_MANIFEST_BYTES];
@@ -150,6 +153,9 @@ static esp_err_t uart_install(const esp_partition_t *factory,const esp_partition
     esp_err_t e=authenticated(manifest,&info);if(e)return e;
     e=load_checkpoint(nvs,&state,&len);if(e)return e;
     if(!eg_rec_admit(manifest,&info,eg_recovery_minimum,len?state.current:NULL))return ESP_ERR_INVALID_VERSION;
+#ifdef EG_REC_SD
+    e=sd_trial_set(nvs,NULL);if(e)return e;
+#endif
     /* UART advances the floor, but cannot grant a new backup authorization.
      * Same-release retry retains the existing exact backup authorization. */
     if(!len||!eg_rec_exact(manifest,state.current)){
@@ -163,6 +169,37 @@ static esp_err_t uart_install(const esp_partition_t *factory,const esp_partition
 #define UPDATE_MFT EG_REC_SD_UPDATE "/firmware.mft"
 #define BACKUP_BIN EG_REC_SD_BACKUP "/firmware.bin"
 #define BACKUP_MFT EG_REC_SD_BACKUP "/firmware.mft"
+typedef struct {const char *dir,*bin,*mft;} backup_paths_t;
+static const backup_paths_t backups[]={
+    {EG_REC_SD_BACKUP,BACKUP_BIN,BACKUP_MFT},
+    {EG_REC_SD_BACKUP2,EG_REC_SD_BACKUP2 "/firmware.bin",EG_REC_SD_BACKUP2 "/firmware.mft"}
+};
+/* Only recovery writes this marker. It pins an unfinished installation to the
+ * authenticated high-water manifest; the previous manifest is in checkpoint. */
+static esp_err_t sd_trial_set(nvs_handle_t nvs,const uint8_t *manifest)
+{
+#ifdef EG_REC_SD_AUTO
+    esp_err_t e=manifest?nvs_set_blob(nvs,EG_REC_SD_TRIAL_KEY,manifest+52,32):nvs_erase_key(nvs,EG_REC_SD_TRIAL_KEY);
+    if(!manifest&&e==ESP_ERR_NVS_NOT_FOUND)return ESP_OK;
+    return (e||nvs_commit(nvs))?ESP_ERR_INVALID_STATE:ESP_OK;
+#else
+    (void)nvs;(void)manifest;return ESP_OK;
+#endif
+}
+static esp_err_t sd_trial_pending(nvs_handle_t nvs,const eg_rec_checkpoint_t *state,size_t len,bool *pending)
+{
+    *pending=false;
+#ifdef EG_REC_SD_AUTO
+    uint8_t hash[32];size_t n=sizeof(hash);
+    esp_err_t e=nvs_get_blob(nvs,EG_REC_SD_TRIAL_KEY,hash,&n);
+    if(e==ESP_ERR_NVS_NOT_FOUND)return ESP_OK;
+    if(e)return e==ESP_ERR_NVS_INVALID_LENGTH?ESP_ERR_INVALID_VERSION:ESP_ERR_INVALID_STATE;
+    if(n!=sizeof(hash)||len!=sizeof(*state)||memcmp(hash,state->current+52,sizeof(hash)))return ESP_ERR_INVALID_VERSION;
+    *pending=true;return ESP_OK;
+#else
+    (void)nvs;(void)state;(void)len;return ESP_OK;
+#endif
+}
 static esp_err_t fd_read(void *ctx,void *data,size_t n)
 {
     int fd=*(int *)ctx;uint8_t *p=data;
@@ -228,25 +265,24 @@ static esp_err_t flash_verify(const esp_partition_t *app,const uint8_t *m,const 
     if(!e&&(mbedtls_sha256_finish(&hash,digest)||memcmp(digest,m+52,32)))e=ESP_ERR_INVALID_CRC;
     mbedtls_sha256_free(&hash);return e;
 }
-static esp_err_t verify_backup(const uint8_t *m,const eg_rec_info_t *info,uint8_t scratch[EG_REC_CHUNK])
+static esp_err_t verify_backup(const backup_paths_t *slot,const uint8_t *m,const eg_rec_info_t *info,uint8_t scratch[EG_REC_CHUNK])
 {
     uint8_t disk[EG_REC_MANIFEST_BYTES];eg_rec_info_t parsed;
-    esp_err_t e=card_manifest(BACKUP_MFT,disk,&parsed);
+    esp_err_t e=card_manifest(slot->mft,disk,&parsed);
     if(e)return e;
     if(!eg_rec_exact(m,disk))return ESP_ERR_INVALID_VERSION;
-    int fd=open(BACKUP_BIN,O_RDONLY);if(fd<0)return ESP_ERR_NOT_FOUND;
+    int fd=open(slot->bin,O_RDONLY);if(fd<0)return ESP_ERR_NOT_FOUND;
     return close_checked(fd,card_verify(fd,m,info,scratch));
 }
-static esp_err_t backup_flash(const esp_partition_t *app,const uint8_t *m,const eg_rec_info_t *info,
+static esp_err_t backup_flash(const backup_paths_t *slot,const esp_partition_t *app,const uint8_t *m,const eg_rec_info_t *info,
                               uint8_t scratch[EG_REC_CHUNK])
 {
-    /* No truncation or replacement, even after interrupted writes. If the
-     * user archives an old directory, a fresh backup can be created. */
-    if(mkdir(EG_REC_SD_BACKUP,0700)!=0){
-        if(errno==EEXIST)return verify_backup(m,info,scratch);
+    /* Create exclusively; the caller selects a safe unprotected slot. */
+    if(mkdir(slot->dir,0700)!=0){
+        if(errno==EEXIST)return verify_backup(slot,m,info,scratch);
         return ESP_FAIL;
     }
-    int fd=open(BACKUP_BIN,O_WRONLY|O_CREAT|O_EXCL,0600);
+    int fd=open(slot->bin,O_WRONLY|O_CREAT|O_EXCL,0600);
     if(fd<0)return ESP_FAIL;
     esp_err_t e=ESP_OK;
     for(uint32_t off=0;!e&&off<info->bytes;){
@@ -256,14 +292,70 @@ static esp_err_t backup_flash(const esp_partition_t *app,const uint8_t *m,const 
     }
     if(!e&&fsync(fd))e=ESP_FAIL;
     e=close_checked(fd,e);if(e)return e;
-    fd=open(BACKUP_BIN,O_RDONLY);if(fd<0)return ESP_FAIL;
+    fd=open(slot->bin,O_RDONLY);if(fd<0)return ESP_FAIL;
     e=close_checked(fd,card_verify(fd,m,info,scratch));if(e)return e;
     /* The authenticated manifest is the last, flushed commit marker. */
-    fd=open(BACKUP_MFT,O_WRONLY|O_CREAT|O_EXCL,0600);if(fd<0)return ESP_FAIL;
+    fd=open(slot->mft,O_WRONLY|O_CREAT|O_EXCL,0600);if(fd<0)return ESP_FAIL;
     e=fd_write(fd,m,EG_REC_MANIFEST_BYTES);if(!e&&fsync(fd))e=ESP_FAIL;
     e=close_checked(fd,e);if(e)return e;
-    return verify_backup(m,info,scratch);
+    return verify_backup(slot,m,info,scratch);
 }
+/* Locate the exact authorized backup, never choose by directory age. */
+static esp_err_t find_backup(const uint8_t *m,const eg_rec_info_t *info,uint8_t *scratch,const backup_paths_t **out)
+{
+    esp_err_t last=ESP_ERR_NOT_FOUND;*out=NULL;
+    for(unsigned i=0;i<2;i++){
+        esp_err_t e=verify_backup(&backups[i],m,info,scratch);
+        if(!e){*out=&backups[i];return ESP_OK;}
+        if(e==ESP_ERR_INVALID_STATE)return e;
+        if(e!=ESP_ERR_NOT_FOUND)last=e;
+    }
+    return last;
+}
+static esp_err_t rotate_backup(const esp_partition_t *app,const uint8_t *m,const eg_rec_info_t *info,
+    const uint8_t *protected_manifest,uint8_t *scratch)
+{
+#ifndef EG_REC_SD_AUTO
+    (void)protected_manifest;return backup_flash(&backups[0],app,m,info,scratch);
+#else
+    const backup_paths_t *found;
+    esp_err_t e=find_backup(m,info,scratch,&found);
+    if(!e)return ESP_OK;
+    if(e==ESP_ERR_INVALID_STATE)return e;
+    /* Prefer an empty slot. Never delete an incomplete or unknown directory. */
+    for(unsigned i=0;i<2;i++){
+        struct stat st;
+        if(stat(backups[i].dir,&st)!=0&&errno==ENOENT)return backup_flash(&backups[i],app,m,info,scratch);
+    }
+    for(unsigned i=0;i<2;i++){
+        const backup_paths_t *slot=&backups[i];
+        uint8_t disk[EG_REC_MANIFEST_BYTES];eg_rec_info_t parsed;
+        e=card_manifest(slot->mft,disk,&parsed);
+        if(e==ESP_ERR_INVALID_STATE)return e;
+        if(e|| (protected_manifest&&eg_rec_exact(disk,protected_manifest)))continue;
+        /* Reclaim only a fully authenticated, verified obsolete pair. */
+        if(!eg_rec_admit(m,info,eg_recovery_minimum,disk)||eg_rec_exact(m,disk))continue;
+        e=verify_backup(slot,disk,&parsed,scratch);
+        if(e==ESP_ERR_INVALID_STATE)return e;
+        if(e)continue;
+        if(unlink(slot->mft)||unlink(slot->bin)||rmdir(slot->dir))return ESP_FAIL;
+        return backup_flash(slot,app,m,info,scratch);
+    }
+    return ESP_ERR_INVALID_STATE;
+#endif
+}
+#ifdef EG_REC_SD_AUTO
+/* Retire only a verified, checkpoint-bound updater-owned pair. A failed
+ * cleanup never invalidates a verified install or authorizes a new erase. */
+static void retire_update(const uint8_t *m,uint8_t *scratch)
+{
+    uint8_t disk[EG_REC_MANIFEST_BYTES];eg_rec_info_t info;
+    if(card_manifest(UPDATE_MFT,disk,&info)||!eg_rec_exact(m,disk))return;
+    int fd=open(UPDATE_BIN,O_RDONLY);if(fd<0)return;
+    if(close_checked(fd,card_verify(fd,disk,&info,scratch)))return;
+    if(unlink(UPDATE_MFT)||unlink(UPDATE_BIN)||rmdir(EG_REC_SD_UPDATE))reply("EG SD stage cleanup required");
+}
+#endif
 static esp_err_t request(const char *path,bool *present)
 {
     struct stat st;
@@ -274,52 +366,77 @@ static esp_err_t request(const char *path,bool *present)
 }
 static esp_err_t sd_install(const esp_partition_t *factory,const esp_partition_t *app,nvs_handle_t nvs)
 {
-    bool restore,retry;
+    bool restore,retry,pending;
     esp_err_t e=request(EG_REC_SD_RESTORE_REQ,&restore);if(e)return e;
     e=request(EG_REC_SD_UPDATE_REQ,&retry);if(e)return e;
     if(restore&&retry)return ESP_ERR_INVALID_ARG;
     eg_rec_checkpoint_t state;size_t len;
     e=load_checkpoint(nvs,&state,&len);if(e)return e;
+    e=sd_trial_pending(nvs,&state,len,&pending);if(e)return e;
+    bool automatic= pending&&!restore&&!retry;
+    if(automatic)restore=true;
     uint8_t m[EG_REC_MANIFEST_BYTES],scratch[EG_REC_CHUNK];eg_rec_info_t info;
-    e=card_manifest(restore?BACKUP_MFT:UPDATE_MFT,m,&info);if(e)return e;
-    bool same=len&&eg_rec_exact(m,state.current);
+    const backup_paths_t *slot=NULL;
     if(restore){
+        if(len!=sizeof(state))return ESP_ERR_INVALID_VERSION;
+        memcpy(m,state.previous,sizeof(m));e=authenticated(m,&info);if(e)return e;
         if(!eg_rec_restore_admit(m,&info,eg_recovery_minimum,&state,len))return ESP_ERR_INVALID_VERSION;
-    }else if(!eg_rec_admit(m,&info,eg_recovery_minimum,len?state.current:NULL)|| (same&&!retry))
-        return ESP_ERR_INVALID_VERSION; /* never auto-retry a failed trial */
-    int fd=open(restore?BACKUP_BIN:UPDATE_BIN,O_RDONLY);if(fd<0)return ESP_ERR_NOT_FOUND;
+        e=find_backup(m,&info,scratch,&slot);if(e)return e;
+    }else{
+        e=card_manifest(UPDATE_MFT,m,&info);if(e)return e;
+    }
+#ifdef EG_REC_SD_AUTO
+    /* No authenticated baseline means no safe backup. Only blank/unbootable
+     * initial provisioning can proceed; a plausible existing native app
+     * requires a provisioned signed checkpoint rather than silent overwrite. */
+    if(!len){
+        e=esp_partition_read(app,0,scratch,EG_REC_CHUNK);if(e)return e;
+        if(header_valid(scratch))return ESP_ERR_INVALID_STATE;
+    }
+#endif
+    bool same=len&&eg_rec_exact(m,state.current);
+    if(!restore&&(!eg_rec_admit(m,&info,eg_recovery_minimum,len?state.current:NULL)||(same&&!retry)))
+        return ESP_ERR_INVALID_VERSION;
+    int fd=open(restore?slot->bin:UPDATE_BIN,O_RDONLY);if(fd<0)return ESP_ERR_NOT_FOUND;
     e=card_verify(fd,m,&info,scratch);if(e)goto done;
     const uint8_t *previous=NULL;
     if(!restore&&!same&&len){
-        eg_rec_info_t prior;
-        previous=state.current;
+        eg_rec_info_t prior;previous=state.current;
         e=authenticated(previous,&prior);if(e)goto done;
         e=flash_verify(app,previous,&prior,scratch);
-        /* After restoring an older image the high-water mark remains newer.
-         * Only the exact previously authorized backup is another valid source. */
         if(e==ESP_ERR_INVALID_CRC&&len==sizeof(state)){
             previous=state.previous;e=authenticated(previous,&prior);
             if(!e)e=flash_verify(app,previous,&prior,scratch);
         }
         if(e)goto done;
-        e=backup_flash(app,previous,&prior,scratch);if(e)goto done;
+        e=rotate_backup(app,previous,&prior,len==sizeof(state)?state.previous:NULL,scratch);if(e)goto done;
     }else if(!restore&&same&&len==sizeof(state)){
         eg_rec_info_t prior;e=authenticated(state.previous,&prior);
-        if(!e)e=verify_backup(state.previous,&prior,scratch);
+        if(!e)e=find_backup(state.previous,&prior,scratch,&slot);
         if(e)goto done;
+        previous=state.previous;
     }
-    /* FatFs unlink synchronizes the directory entry. A failed/aborted trial
-     * must not automatically reinstall on the next factory boot. */
-    if((restore||retry)&&unlink(restore?EG_REC_SD_RESTORE_REQ:EG_REC_SD_UPDATE_REQ)!=0){e=ESP_FAIL;goto done;}
+    if(((restore&&!automatic)||retry)&&unlink(restore?EG_REC_SD_RESTORE_REQ:EG_REC_SD_UPDATE_REQ)!=0){e=ESP_FAIL;goto done;}
     if(!factory_selected(factory)){e=ESP_ERR_INVALID_STATE;goto done;}
     if(!restore&&!same){
+        /* The old marker must never refer to a new checkpoint. */
+        if(pending){e=sd_trial_set(nvs,NULL);if(e)goto done;}
         e=save_checkpoint(nvs,m,previous);if(e)goto done;
     }
+    if(!restore&&previous){e=sd_trial_set(nvs,m);if(e)goto done;}
     e=write_image(factory,app,m,&info,fd_read,&fd,scratch);
     if(!e&&!exact_size(fd,info.bytes))e=ESP_ERR_INVALID_SIZE;
 done:
-    return close_checked(fd,e);
+    e=close_checked(fd,e);
+#ifdef EG_REC_SD_AUTO
+    if(!e){
+        if(restore){e=sd_trial_set(nvs,NULL);if(!e)retire_update(state.current,scratch);}
+        else retire_update(m,scratch);
+    }
+#endif
+    return e;
 }
+
 #endif
 #ifdef EG_REC_NET_LAYOUT
 static esp_err_t network_clear(nvs_handle_t nvs)

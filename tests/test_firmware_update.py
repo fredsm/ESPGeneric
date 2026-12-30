@@ -34,7 +34,7 @@ class FirmwareUpdateTests(unittest.TestCase):
         self.assertIsNotNone(cc)
         comp=ROOT/"components"
         includes=[ROOT/"tests"/d for d in ("ota_https_stubs","ota_stubs","network_stubs","stubs")]
-        includes += [comp/c/"include" for c in ("eg_console","eg_firmware_sd","eg_firmware_recovery_https","eg_storage","eg_firmware_update","eg_firmware_common","eg_ota_https","eg_ota","eg_config","eg_network","eg_connectivity","eg_events","eg_lifecycle","eg_capabilities","eg_platform")]
+        includes += [comp/c/"include" for c in ("eg_console","eg_firmware_sd","eg_ota_single","eg_firmware_recovery_https","eg_storage","eg_firmware_update","eg_firmware_common","eg_ota_https","eg_ota","eg_config","eg_network","eg_connectivity","eg_events","eg_lifecycle","eg_capabilities","eg_platform")]
         includes += [ROOT/"recovery/main",comp/"eg_ota"]
         for target in ("ESP32S3","ESP32P4"):
             for single,sd,network in ((False,False,False),(True,False,False),(True,True,False),(True,False,True)):

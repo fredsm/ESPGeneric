@@ -23,7 +23,8 @@ esp_err_t eg_firmware_update_discover(const eg_firmware_update_t *,const char *c
                                       eg_firmware_release_t *);
 /* Explicit strategy, no fallback. Successful return means activation and verified
  * restart selection, not installed/healthy. Caller shuts down before reboot. */
-typedef enum { EG_FW_UPDATE_AB=1, EG_FW_UPDATE_SD=2, EG_FW_UPDATE_SINGLE=3 } eg_fw_update_method_t;
+typedef enum { EG_FW_UPDATE_NONE=0, EG_FW_UPDATE_AB=1, EG_FW_UPDATE_SD=2, EG_FW_UPDATE_SINGLE=3 } eg_fw_update_method_t;
+eg_fw_update_method_t eg_firmware_update_method(void);
 esp_err_t eg_firmware_update_apply(const eg_firmware_update_t *,eg_fw_update_method_t);
 /* Pure boot policy: all boot-required managers, valid configuration and
  * conservative free internal heap thresholds; no optional radio dependency. */

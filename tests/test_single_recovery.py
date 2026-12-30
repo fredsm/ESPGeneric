@@ -25,17 +25,19 @@ class SingleRecoveryTests(unittest.TestCase):
             subprocess.run([str(exe)],check=True)
 
     def test_boot_selection(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            exe=Path(tmp)/"boot.exe"
-            comp=ROOT/"components/eg_ota_single"
-            subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror",
-                            *["-I"+str(x) for x in (ROOT/"tests/ota_stubs",ROOT/"tests/stubs",
-                               ROOT/"recovery/main",comp/"include",ROOT/"components/eg_firmware_common/include",
-                               ROOT/"components/eg_lifecycle/include",ROOT/"components/eg_events/include")],
-                            str(comp/"eg_ota_single.c"),str(comp/"eg_firmware_single.c"),
-                            str(ROOT/"components/eg_firmware_common/eg_firmware.c"),str(ROOT/"tests/single_recovery_boot_test.c"),
-                            "-o",str(exe)],check=True)
-            subprocess.run([str(exe)],check=True)
+        for sd in (False,True):
+            with tempfile.TemporaryDirectory() as tmp:
+                exe=Path(tmp)/"boot.exe"
+                comp=ROOT/"components/eg_ota_single"
+                subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror",
+                                *(["-DEG_REC_SD_APP=1"] if sd else []),
+                                *["-I"+str(x) for x in (ROOT/"tests/ota_stubs",ROOT/"tests/stubs",
+                                   ROOT/"recovery/main",comp/"include",ROOT/"components/eg_firmware_common/include",
+                                   ROOT/"components/eg_lifecycle/include",ROOT/"components/eg_events/include")],
+                                str(comp/"eg_ota_single.c"),str(comp/"eg_firmware_single.c"),
+                                str(ROOT/"components/eg_firmware_common/eg_firmware.c"),str(ROOT/"tests/single_recovery_boot_test.c"),
+                                "-o",str(exe)],check=True)
+                subprocess.run([str(exe)],check=True)
 
     def test_composition_and_signed_identity(self):
         reg = load_registry()
@@ -140,22 +142,24 @@ class SingleRecoveryTests(unittest.TestCase):
 
     def test_native_sd_policy_and_transactions(self):
         for target, kind in (("esp32s3","spi"),("esp32p4","sdmmc")):
-            with tempfile.TemporaryDirectory() as tmp:
-                out=Path(tmp)
-                ident={"target":target,"flash":4,"compatibility":"ab"*32,"minimum":[1,0,0],"key":"",
-                       "sd":ci_sd_binding(target),"ci_only":True}
-                self.assertEqual(ident["sd"]["kind"],kind)
-                generated=generate(out,ident)
-                self.assertIn(f'set(EG_RECOVERY_SD "{kind}")',(generated/"trust.cmake").read_text())
-                exe=out/"sd.exe"
-                includes=[generated,ROOT/"tests/ota_stubs",ROOT/"tests/stubs",ROOT/"tests/recovery_stubs",
-                          ROOT/"recovery/main",ROOT/"components/eg_ota"]
-                subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror",
-                                "-DCONFIG_IDF_TARGET_"+target.upper()+"=1",
-                                *["-I"+str(i) for i in includes],
-                                str(ROOT/"tests/single_recovery_sd_test.c"),
-                                str(ROOT/"recovery/main/recovery_policy.c"),"-o",str(exe),"-lcrypto"],check=True)
-                subprocess.run([str(exe)],cwd=out,check=True)
+            for auto in (False,True):
+                with tempfile.TemporaryDirectory() as tmp:
+                    out=Path(tmp)
+                    ident={"target":target,"flash":4,"compatibility":"ab"*32,"minimum":[1,0,0],"key":"",
+                           "sd":ci_sd_binding(target),"ci_only":True,"sd_auto":auto}
+                    self.assertEqual(ident["sd"]["kind"],kind)
+                    generated=generate(out,ident)
+                    self.assertIn(f'set(EG_RECOVERY_SD "{kind}")',(generated/"trust.cmake").read_text())
+                    self.assertEqual("#define EG_REC_SD_AUTO 1" in (generated/"recovery_identity.h").read_text(),auto)
+                    exe=out/"sd.exe"
+                    includes=[generated,ROOT/"tests/ota_stubs",ROOT/"tests/stubs",ROOT/"tests/recovery_stubs",
+                              ROOT/"recovery/main",ROOT/"components/eg_ota"]
+                    subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror",
+                                    "-DCONFIG_IDF_TARGET_"+target.upper()+"=1",
+                                    *["-I"+str(i) for i in includes],
+                                    str(ROOT/"tests/single_recovery_sd_test.c"),
+                                    str(ROOT/"recovery/main/recovery_policy.c"),"-o",str(exe),"-lcrypto"],check=True)
+                    subprocess.run([str(exe)],cwd=out,check=True)
             with self.assertRaises(ProfileError):
                 sd_binding(resolve_board(load_registry(),"generic-"+target,"f4r0",target),"sd-slot")
 

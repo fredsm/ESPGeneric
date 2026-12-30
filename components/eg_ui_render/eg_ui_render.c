@@ -21,13 +21,24 @@ void eg_ui_render_actions(eg_ui_render_t *r,bool enabled)
 {
     if(r && r->actions!=enabled){r->actions=enabled;eg_ui_render_invalidate(r);}
 }
+#ifdef EG_RENDER_KEYBOARD
+void eg_ui_render_argument_action(eg_ui_render_t *r,uint16_t tool)
+{
+    if(r && r->argument_tool!=tool){r->argument_tool=tool;eg_ui_render_invalidate(r);}
+}
+#endif
 static bool action_layout(const eg_ui_render_t *r,const eg_ui_status_t *s)
 {return r->actions && s->current && s->grid.width>=18 && s->grid.height>=24;}
 static bool eligible(const eg_ui_render_t *r,const eg_ui_status_t *s)
 {
     if(!action_layout(r,s) || !s->display_active)return false;
     const eg_tool_descriptor_t *d=eg_tools_find(r->ui->tools,s->current);
-    if(!d || !d->ops || d->ops->argument_types[0] ||
+    if(!d || !d->ops ||
+#ifdef EG_RENDER_KEYBOARD
+        (d->ops->argument_types[0] && s->current!=r->argument_tool) ||
+#else
+        d->ops->argument_types[0] ||
+#endif
         eg_tools_availability(r->ui->tools,s->current)!=EG_TOOL_READY)return false;
     for(unsigned i=0;i<2;i++){
         eg_tool_status_t status;
@@ -107,7 +118,13 @@ static esp_err_t packet(eg_ui_render_t *r,const eg_ui_status_t *s,
                run->result.type<=EG_TOOL_VALUE_U32){result_label(result,&run->result);label=strlen(result)>box.width/6u?result+10:result;}
         }else if(r->region==3 && actions){
             box.y=end;box.height-=end;tile=true;selected=r->action_ready;
-            label=selected?"RUN":eg_tools_availability(r->ui->tools,s->current)==EG_TOOL_DISABLED?"DISABLED":
+            label=selected?
+#ifdef EG_RENDER_KEYBOARD
+                (s->current==r->argument_tool?"INPUT":"RUN"):
+#else
+                "RUN":
+#endif
+                eg_tools_availability(r->ui->tools,s->current)==EG_TOOL_DISABLED?"DISABLED":
                 d && d->ops && d->ops->argument_types[0]?"ARGS REQUIRED":"UNAVAILABLE";
         }
     } else if(r->region){

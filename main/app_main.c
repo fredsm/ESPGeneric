@@ -98,7 +98,7 @@
 #include "eg_ui.h"
 #endif
 #ifdef EG_BUILD_HAS_UI_KEYBOARD
-#include "eg_keyboard.h"
+#include "eg_keyboard_render.h"
 #endif
 #ifdef EG_BUILD_HAS_TOOL_CONSOLE
 #include "eg_tool_console.h"
@@ -1812,7 +1812,73 @@ static void ui_discard_owned_input(void)
         if(eg_input_take(&input,&discarded))break;
 }
 #ifdef EG_BUILD_HAS_REFERENCE_TOOLS
-typedef struct {eg_ui_render_t *renderer;uint32_t owned;} ui_reference_session_t;
+typedef struct {
+    eg_ui_render_t *renderer;uint32_t owned;
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+    eg_keyboard_render_t *keys;
+    eg_keyboard_modal_t *modal;
+    char work[6],value[6]; /* 1..60000 ms, caller-owned until modal detaches */
+    uint8_t methods;
+#endif
+} ui_reference_session_t;
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+static void ui_reference_launch(ui_reference_session_t *session,const eg_tool_argument_t *args,uint8_t count)
+{
+    uint32_t token;
+    esp_err_t e=eg_ui_launch(&ui,args,count,eg_system_uptime_us(),&token);
+    if(token)session->owned=token;
+    session->renderer->action_ready=false; /* require next painted status */
+    if(e)ESP_LOGW(TAG,"UI tool start failed: %" PRId32,(int32_t)e);
+}
+#include "keyboard_reference.h"
+static eg_keyboard_layout_request_t ui_keyboard_geometry(uint8_t methods)
+{
+    return (eg_keyboard_layout_request_t){
+        .viewport={.width=display.provider->info.width,.height=display.provider->info.height},
+        .font_width=6,.font_height=8,.input_methods=methods};
+}
+static uint8_t ui_keyboard_methods(void)
+{
+    uint8_t methods=0;
+#ifdef EG_BUILD_HAS_INPUT_GESTURES
+    if(gestures.initialized && touch.state==EG_TOUCH_ACTIVE)methods|=EG_KEYBOARD_TOUCH;
+#endif
+#ifdef EG_BUILD_HAS_INPUT_BUTTONS
+    if(buttons.active){
+        bool select=false,move=false;
+        for(uint8_t i=0;i<buttons.count;i++){
+            uint16_t code=buttons.bindings[i].code; /* default UI keymap */
+            select|=code==1;move|=code==4||code==5;
+        }
+#ifdef EG_BUILD_HAS_INPUT_ROTARY
+        move|=rotary.active;
+#endif
+        if(select&&move)methods|=EG_KEYBOARD_PHYSICAL;
+    }
+#endif
+    if(methods){
+        eg_keyboard_layout_request_t q=ui_keyboard_geometry(methods);
+        if(eg_keyboard_render_fits(&q))return methods;
+        if(methods== (EG_KEYBOARD_TOUCH|EG_KEYBOARD_PHYSICAL)){
+            q.input_methods=EG_KEYBOARD_PHYSICAL;
+            if(eg_keyboard_render_fits(&q))return EG_KEYBOARD_PHYSICAL;
+        }
+    }
+    return 0;
+}
+static esp_err_t ui_wait_validate(void *context,const char *text,uint16_t length)
+{(void)context;return eg_reference_wait_value(text,length)?ESP_OK:ESP_ERR_INVALID_ARG;}
+static void ui_reference_keyboard_result(ui_reference_session_t *session)
+{
+    eg_keyboard_modal_t *m=session->modal;
+    if(m->result!=EG_KEYBOARD_MODAL_CONFIRMED)return;
+    m->result=EG_KEYBOARD_MODAL_IDLE; /* consume exactly once */
+    uint32_t ms=eg_reference_wait_value(session->value,strlen(session->value));
+    if(!ms || ui.current!=EG_REF_WAIT)return;
+    eg_tool_argument_t argument={.type=EG_TOOL_VALUE_U32,.value.number=ms};
+    ui_reference_launch(session,&argument,1);
+}
+#endif
 static esp_err_t ui_reference_action(void *context,uint16_t tool,const eg_input_event_t *event)
 {
     ui_reference_session_t *session=context;
@@ -1823,11 +1889,25 @@ static esp_err_t ui_reference_action(void *context,uint16_t tool,const eg_input_
         event->x>=button.x && event->x-button.x<button.width &&
         event->y>=button.y && event->y-button.y<button.height;
     if(select || tap){
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+        if(tool==EG_REF_WAIT && session->methods){
+            eg_keyboard_layout_request_t geometry=ui_keyboard_geometry(session->methods);
+            eg_keyboard_request_t request={.workspace=session->work,.destination=session->value,
+                .workspace_capacity=sizeof(session->work),.destination_capacity=sizeof(session->value),
+                .maximum=5,.validate=ui_wait_validate,.initial_mode=EG_KEYBOARD_MODE_DIGITS_ONLY};
+            esp_err_t e=eg_keyboard_render_open(session->keys,session->modal,&keyboard,&ui_input,&request,&geometry);
+            if(!e)r->action_ready=false;
+            else ESP_LOGW(TAG,"UI keyboard open failed: %" PRId32,(int32_t)e);
+            return ESP_OK;
+        }
+        ui_reference_launch(session,NULL,0);
+#else
         uint32_t token;
         esp_err_t e=eg_ui_launch(&ui,NULL,0,eg_system_uptime_us(),&token);
         if(token)session->owned=token;
         r->action_ready=false; /* do not replay before next painted status */
         if(e)ESP_LOGW(TAG,"UI tool start failed: %" PRId32,(int32_t)e);
+#endif
     }
     return ESP_OK;
 }
@@ -1919,6 +1999,10 @@ static bool ui_run(void)
     if(eg_ui_status(&ui,&status) || !status.available)return false;
     eg_ui_render_t renderer={0};
     uint8_t scratch[EG_UI_RENDER_SCRATCH];
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+    eg_keyboard_render_t keyboard_renderer={0};
+    eg_keyboard_modal_t keyboard_modal={0};
+#endif
     esp_err_t e=eg_ui_render_init(&renderer,&ui,&display);
     if(e)return false;
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
@@ -1929,7 +2013,11 @@ static bool ui_run(void)
 #endif
     if(e){ESP_LOGW(TAG,"UI display start failed: %" PRId32,(int32_t)e);return false;}
 #if defined(EG_BUILD_HAS_REFERENCE_TOOLS) && defined(EG_BUILD_HAS_UI_INPUT)
-    ui_reference_session_t session={.renderer=&renderer};
+    ui_reference_session_t session={.renderer=&renderer
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+        ,.keys=&keyboard_renderer,.modal=&keyboard_modal
+#endif
+    };
     if(ui_input.initialized){
         eg_ui_render_actions(&renderer,true);
         ui_input.view=ui_reference_action;ui_input.context=&session;
@@ -1945,6 +2033,9 @@ static bool ui_run(void)
         bool polling=false,pending=false;
 #ifdef EG_BUILD_HAS_UI_INPUT
         if(ui_input.active){e=ui_poll_controls(&focus,&polling);if(e)break;}
+#if defined(EG_BUILD_HAS_UI_KEYBOARD) && defined(EG_BUILD_HAS_REFERENCE_TOOLS)
+        ui_reference_keyboard_result(&session);
+#endif
 #endif
         (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
 #ifdef EG_BUILD_HAS_MANAGEMENT
@@ -1963,7 +2054,12 @@ static bool ui_run(void)
             esp_err_t tool_error=eg_tools_pump(&tools,now);
             if(tool_error)ESP_LOGW(TAG,"Tool step failed: %" PRId32,(int32_t)tool_error);
         }
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+        e=eg_keyboard_render_step(&keyboard_renderer,&keyboard_modal,&renderer,focus,
+            EG_UI_RENDER_PACKET_LIMIT,scratch,sizeof(scratch),&pending);
+#else
         e=eg_ui_render_step(&renderer,focus,EG_UI_RENDER_PACKET_LIMIT,scratch,sizeof(scratch),&pending);
+#endif
         if(e)break;
         if(display.state!=EG_DISPLAY_ACTIVE){e=ESP_ERR_INVALID_STATE;break;}
         if(first && !pending){
@@ -1974,6 +2070,10 @@ static bool ui_run(void)
             if(ui_input.initialized){
                 e=ui_start_controls(&started);controls_owned=ui_input.active;
                 if(e)break;
+#if defined(EG_BUILD_HAS_UI_KEYBOARD) && defined(EG_BUILD_HAS_REFERENCE_TOOLS)
+                session.methods=ui_keyboard_methods();
+                if(session.methods)eg_ui_render_argument_action(&renderer,EG_REF_WAIT);
+#endif
                 polling=true;
             }
 #endif
@@ -2008,6 +2108,10 @@ static bool ui_run(void)
     if(management_server.active)(void)eg_server_stop(&management_server);
 #endif
 #ifdef EG_BUILD_HAS_UI_INPUT
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+    /* Close before owner-local presentation and caller buffers expire. */
+    (void)eg_keyboard_modal_close(&keyboard_modal);
+#endif
     if(controls_owned)ui_stop_controls(started);
 #ifdef EG_BUILD_HAS_REFERENCE_TOOLS
     ui_input.view=NULL;ui_input.context=NULL;

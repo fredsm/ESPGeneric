@@ -66,6 +66,7 @@ All subsystem entries below are optional unless part of the core foundation. Fea
 | Display | Native SPI/QSPI LCD, I2C OLED, RGB parallel and P4 MIPI DSI; transport-independent display manager, partial drawing and basic bitmap text, backlight PWM, presentation power and preferences |
 | Touch and input | FT6x36 and GT911 capacitive touch, XPT2046 resistive touch, physical GPIO buttons, rotary encoders and touch gestures; unified bounded input routing |
 | Tools and UI | Single Tool Manager (no separate application hierarchy), typed invocation, cooperative lifecycle and scalar results; one foreground and optional background slot; serial/headless invocation; combined layout/navigation UI Manager, adaptive grids, focus and partial redraw; static add-on bundles and reference tools |
+| Universal keyboard | Optional UI framework service, adaptive QWERTY/split/paged layouts, numeric and symbols, persistent case toggle per session, bounded caller-owned editor, masked sensitive input, touch/buttons/rotary and partial packet rendering without a framebuffer. Opt in via firmware feature ui-keyboard; no keyboard tool or automatic session. |
 | Peripherals | Optional ADC1, PWM, pulse counting, environmental and motion sensors, electrical monitoring, GPIO expansion, 1-Wire, RTC and GNSS providers; fixed-point measurements and explicit conversion/session lifecycle |
 | System services | System information, reset/heap diagnostics, explicit UTC time with optional RTC/GNSS observations and one-shot SNTP; scoped settings management |
 | Management | Optional local serial interface, bounded binary API, single locally provisioned credential and scoped authorization; native HTTP health endpoint and authenticated HTTPS API; embedded web panel with read-only status and specifically authorized reference-tool operations |
@@ -204,6 +205,8 @@ Profiles contain selections, not credentials, serial ports or signing keys. List
 
 Named firmware configurations are maintained in `profiles/firmware-configurations.json` as an array of standalone build profile objects. Select a configuration with `--configuration ID` or copy its object directly into an individual profile. `build-profile.json` preserves the selected object, including its ID, while the board JSON remains hardware-only. See [Stage 11](docs/stage-11.md).
 
+For on-device text entry, add `ui-keyboard` to the firmware configuration's features array (not the board profile). Only verified display and input providers are used; no keyboard code is linked by default. With `reference-tools`, a display owner build (without serial-console) can open the existing Wait milliseconds tool and choose INPUT to demonstrate the digits-only keyboard. This does not add a standalone keyboard tool. See the [keyboard integration guide](docs/stage-11.md).
+
 ### 4. Flash and monitor
 
 Only flash a board after confirming actual chip revision, flash size/mode, PSRAM technology/capacity, serial routing and pin assignments against the chosen profile. Back up existing firmware/data as appropriate, and verify the partition layout, particularly when enabling internal FAT storage or OTA. Generic profiles are not proof of compatibility.
@@ -310,5 +313,6 @@ The detailed implementation history and API contracts remain available in the st
 | System services and management | [Stage 8](docs/stage-8.md) |
 | Automation and scheduling | [Stage 9](docs/stage-9.md) |
 | OTA and firmware distribution | [Stage 10](docs/stage-10.md) |
+| Firmware configurations and universal keyboard | [Stage 11](docs/stage-11.md) |
 
 Development branch: `main`. No license has been selected yet.

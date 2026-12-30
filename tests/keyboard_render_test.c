@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <string.h>
 #include "eg_keyboard_render.h"
+#include "../main/keyboard_reference.h"
 
 static eg_ui_t ui;
 static eg_input_t input;
@@ -44,7 +45,19 @@ static esp_err_t write(void *ctx,const eg_display_region_t *rect,const void *dat
 }
 static const eg_tool_binding_t binding={.admit=lease,.retire=lease,.events=&events,
     .foreground_owner=16,.background_owner=EG_RESOURCE_NO_OWNER};
-static const eg_tool_descriptor_t catalog[]={{.id=1,.name="PARENT"}};
+static unsigned invocations;
+static esp_err_t wait_start(void *ctx,uint8_t owner,uint64_t now,const eg_tool_argument_t *args,size_t n,eg_tool_next_t *next)
+{
+    (void)ctx;(void)owner;(void)now;
+    assert(n==1&&args[0].type==EG_TOOL_VALUE_U32&&args[0].value.number==60000);
+    ++invocations;next->complete=true;return ESP_OK;
+}
+static esp_err_t wait_step(void *ctx,uint8_t owner,uint64_t now,eg_tool_next_t *next)
+{(void)ctx;(void)owner;(void)now;(void)next;return ESP_OK;}
+static esp_err_t wait_stop(void *ctx,uint8_t owner,eg_tool_exit_t why)
+{(void)ctx;(void)owner;(void)why;return ESP_OK;}
+static const eg_tool_ops_t wait_ops={.start=wait_start,.step=wait_step,.stop=wait_stop,.argument_types={EG_TOOL_VALUE_U32}};
+static const eg_tool_descriptor_t catalog[]={{.id=1,.name="PARENT"},{.id=3,.name="Wait milliseconds",.ops=&wait_ops}};
 
 static void setup(uint16_t width,uint16_t height,uint8_t format,uint8_t methods)
 {
@@ -53,7 +66,7 @@ static void setup(uint16_t width,uint16_t height,uint8_t format,uint8_t methods)
     writes=0;checksum=0;fault=restrict_region=false;eg_events_init(&events);
     panel=(eg_display_provider_t){.start=start,.stop=start,.write=write,.info={width,height,format}};
     assert(eg_capabilities_init(&caps,0,0,EG_CAP_TOOLS|EG_CAP_DISPLAY|EG_CAP_UI|EG_CAP_INPUT|EG_CAP_KEYBOARD));
-    assert(eg_tools_init(&tools,catalog,1,&caps));assert(!eg_tools_bind(&tools,&binding));
+    assert(eg_tools_init(&tools,catalog,2,&caps));assert(!eg_tools_bind(&tools,&binding));
     assert(!eg_display_init(&display,&panel,&caps,&events));assert(!eg_input_init(&input,&caps,&events));
     assert(!eg_ui_init(&ui,&tools,&display));assert(!eg_ui_input_init(&router,&ui,&input,NULL,NULL,NULL));
     assert(!eg_keyboard_init(&keyboard,&caps,&events));assert(!eg_ui_render_init(&parent,&ui,&display));
@@ -233,4 +246,53 @@ static void masking(void)
     assert(modal.result==EG_KEYBOARD_MODAL_CANCELLED&&!router.modal&&!parent.valid);wipe_check();
     fault=false;assert(!eg_display_stop(&display));cleanup();
 }
-int main(void){glyphs();sizes();incremental();focus_and_loss();masking();return 0;}
+static esp_err_t validate_wait(void *ctx,const char *text,uint16_t length)
+{(void)ctx;return eg_reference_wait_value(text,length)?ESP_OK:ESP_ERR_INVALID_ARG;}
+static esp_err_t wait_action(void *ctx,uint16_t tool,const eg_input_event_t *e)
+{
+    (void)ctx;eg_display_region_t region;
+    if(tool==3&&e->kind==EG_INPUT_TAP&&eg_ui_render_run_control(&parent,&region)&&
+        e->x>=region.x&&e->x-region.x<region.width&&e->y>=region.y&&e->y-region.y<region.height)
+        return eg_keyboard_render_open(&renderer,&modal,&keyboard,&router,&request,&geometry);
+    return ESP_OK;
+}
+static void reference(void)
+{
+    assert(!eg_reference_wait_value("",0)&&!eg_reference_wait_value("0",1)&&
+        !eg_reference_wait_value("60001",5)&&!eg_reference_wait_value("999999",6)&&
+        !eg_reference_wait_value("1x",2)&&eg_reference_wait_value("00001",5)==1);
+    setup(320,240,EG_DISPLAY_RGB565,EG_KEYBOARD_TOUCH);
+    assert(eg_keyboard_render_fits(&geometry));
+    eg_keyboard_layout_request_t tiny=geometry;tiny.viewport.height=5;
+    assert(!eg_keyboard_render_fits(&tiny));
+    assert(!eg_ui_open(&ui,3));pump(0);eg_ui_render_actions(&parent,true);drain();
+    eg_display_region_t run;assert(!eg_ui_render_run_control(&parent,&run));
+    eg_ui_render_argument_action(&parent,3);drain();
+    assert(eg_ui_render_run_control(&parent,&run));
+    router.view=wait_action;
+    seed("",false);request.maximum=5;request.initial_mode=EG_KEYBOARD_MODE_DIGITS_ONLY;
+    request.validate=validate_wait;request.allow_empty=false;
+    event(EG_INPUT_TOUCH,EG_INPUT_TOUCH_DOWN,0,run.x,run.y);
+    event(EG_INPUT_TOUCH,EG_INPUT_TOUCH_UP,0,run.x,run.y);
+    event(EG_INPUT_TOUCH,EG_INPUT_TAP,0,run.x,run.y);pump(3);drain();
+    assert(modal.result==EG_KEYBOARD_MODAL_ACTIVE&&!parent.valid&&!invocations);
+    tap(EG_KEYBOARD_KEY_ENTER,0);pump(3);assert(modal.last_error&&!invocations);drain();
+    tap(EG_KEYBOARD_KEY_CHARACTER,'6');pump(3);drain();
+    for(unsigned i=0;i<4;i++){tap(EG_KEYBOARD_KEY_CHARACTER,'0');pump(3);drain();}
+    tap(EG_KEYBOARD_KEY_ENTER,0);pump(3);
+    assert(modal.result==EG_KEYBOARD_MODAL_CONFIRMED&&!router.modal&&!invocations);
+    for(unsigned i=0;i<6;i++)assert(!work[i]);
+    assert(!strcmp(destination,"60000"));
+    const eg_tool_argument_t arg={.type=EG_TOOL_VALUE_U32,.value.number=eg_reference_wait_value(destination,strlen(destination))};
+    uint32_t token;assert(!eg_ui_launch(&ui,&arg,1,1,&token)&&token&&invocations==1);
+    drain();assert(parent.valid);
+    /* Cancellation never invokes the tool and removes modal ownership. */
+    assert(eg_ui_render_run_control(&parent,&run));
+    event(EG_INPUT_TOUCH,EG_INPUT_TOUCH_DOWN,0,run.x,run.y);
+    event(EG_INPUT_TOUCH,EG_INPUT_TOUCH_UP,0,run.x,run.y);
+    event(EG_INPUT_TOUCH,EG_INPUT_TAP,0,run.x,run.y);pump(3);drain();
+    click(2);pump(2);assert(modal.result==EG_KEYBOARD_MODAL_CANCELLED&&!router.modal&&invocations==1);
+    assert(!strcmp(destination,"60000"));drain();
+    cleanup();
+}
+int main(void){glyphs();sizes();incremental();focus_and_loss();masking();reference();return 0;}

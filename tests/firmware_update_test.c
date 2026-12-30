@@ -16,6 +16,12 @@ static bool bad_sd;
 #ifndef EG_BUILD_HAS_OTA_SINGLE
 #include "eg_ota_https.h"
 #endif
+#ifdef EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS
+#include "recovery_request.h"
+static eg_rec_request_t request;
+static eg_rec_wifi_t recovery_wifi;
+static bool requested,configured;
+#endif
 static char saved[EG_FIRMWARE_URL_MAX+1],auto_saved[2];
 static unsigned opens,commits,fetches;
 static bool fail_commit,bad_sig,malformed;
@@ -44,11 +50,23 @@ if(!strcmp(k,"auto_v1")&&!*src)return ESP_ERR_NVS_NOT_FOUND;
 size_t len=strlen(src)+1;if(*n<len)return ESP_ERR_NVS_INVALID_LENGTH;memcpy(s,src,len);*n=len;return ESP_OK;}
 esp_err_t nvs_set_str(nvs_handle_t h,const char *k,const char *s)
 {assert(h==1);if(!fail_commit)strcpy(!strcmp(k,"url_v1")?saved:auto_saved,s);return ESP_OK;}
-esp_err_t nvs_commit(nvs_handle_t h){assert(h==1);++commits;return fail_commit?ESP_FAIL:ESP_OK;}
+esp_err_t nvs_commit(nvs_handle_t h){assert(h==1||h==2);++commits;return fail_commit?ESP_FAIL:ESP_OK;}
 static void wire(uint8_t *m,uint8_t v)
 {memset(m,0,148);memcpy(m,"EGU1",4);m[4]=1;m[5]=2;m[6]=1;m[8]=96;m[12]=v;memset(m+20,0xab,32);m[84]=1;}
 esp_err_t nvs_get_blob(nvs_handle_t h,const char *k,void *p,size_t *len)
-{assert(h==2&&!strcmp(k,"checkpoint")&&*len>=148);wire(p,high);*len=148;return ESP_OK;}
+{assert(h==2);
+#ifdef EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS
+ if(!strcmp(k,EG_REC_REQ_KEY)){if(!requested)return ESP_ERR_NVS_NOT_FOUND;assert(*len>=sizeof(request));memcpy(p,&request,sizeof(request));*len=sizeof(request);return ESP_OK;}
+ if(!strcmp(k,EG_REC_WIFI_KEY)){if(!configured)return ESP_ERR_NVS_NOT_FOUND;assert(*len>=sizeof(recovery_wifi));memcpy(p,&recovery_wifi,sizeof(recovery_wifi));*len=sizeof(recovery_wifi);return ESP_OK;}
+#endif
+ assert(!strcmp(k,"checkpoint")&&*len>=148);wire(p,high);*len=148;return ESP_OK;}
+#ifdef EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS
+esp_err_t nvs_set_blob(nvs_handle_t h,const char *k,const void *data,size_t len)
+{assert(h==2);if(!strcmp(k,EG_REC_REQ_KEY)){assert(len==sizeof(request));memcpy(&request,data,len);requested=true;}
+else {assert(!strcmp(k,EG_REC_WIFI_KEY)&&len==sizeof(recovery_wifi));memcpy(&recovery_wifi,data,len);configured=true;}return ESP_OK;}
+esp_err_t nvs_erase_key(nvs_handle_t h,const char *k)
+{assert(h==2);if(!strcmp(k,EG_REC_REQ_KEY))requested=false;else {assert(!strcmp(k,EG_REC_WIFI_KEY));configured=false;}return ESP_OK;}
+#endif
 esp_err_t eg_net_route(const eg_network_t *n,uint8_t *p,uint8_t *a)
 {assert(n==&net);*p=*a=(uint8_t)route_kind;return ESP_OK;}
 int64_t esp_timer_get_time(void){return clock_us;}
@@ -72,6 +90,8 @@ esp_err_t eg_firmware_activate(eg_firmware_t *f,const eg_lifecycle_t *l,uint32_t
 {(void)f;(void)l;(void)t;(void)s;(void)n;
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
     ++activations;selected=!finish_error;return finish_error?ESP_FAIL:ESP_OK;
+#elif defined(EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS)
+    assert(requested&&!owners);selected=!finish_error;return finish_error?ESP_FAIL:ESP_OK;
 #elif !defined(EG_BUILD_HAS_OTA_SINGLE)
     ++ab_activations;assert(t==9&&!owners);selected=!finish_error;return finish_error?ESP_FAIL:ESP_OK;
 #else
@@ -176,7 +196,24 @@ int main(void)
     lifecycle.mode=EG_BOOT_DEGRADED;assert(!eg_firmware_update_health_sample(&lifecycle,&config,32768,8192));lifecycle.mode=EG_BOOT_NORMAL;
     assert(!eg_firmware_update_source(&u,"https://example.org/release"));
     selected=false;
-#if !defined(EG_BUILD_HAS_OTA_SINGLE) || defined(EG_BUILD_HAS_FIRMWARE_SD)
+#ifdef EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS
+    version=3;
+#if CONFIG_IDF_TARGET_ESP32S3
+    assert(eg_firmware_update_apply(&u,EG_FW_UPDATE_SINGLE)!=ESP_OK&&!requested);
+    char wifi_line[]="firmware recovery wifi 74657374 70617373776f7264";bool wifi_restart=false;
+    assert(eg_firmware_update_line(wifi_line,&u,&wifi_restart)&&configured&&!wifi_restart&&!wifi_line[0]);
+#endif
+    assert(eg_firmware_update_apply(&u,EG_FW_UPDATE_SD)==ESP_ERR_NOT_SUPPORTED);
+    release_error=true;assert(eg_firmware_update_apply(&u,EG_FW_UPDATE_SINGLE)!=ESP_OK&&!requested&&!selected);release_error=false;
+    finish_error=true;assert(eg_firmware_update_apply(&u,EG_FW_UPDATE_SINGLE)!=ESP_OK&&!requested&&!selected);finish_error=false;
+    char net_line[]="firmware update single confirm";bool reboot=false,leave=false;u.exit_requested=&leave;
+    assert(eg_firmware_update_line(net_line,&u,&reboot)&&requested&&selected&&reboot&&leave&&!owners);
+    assert(eg_rec_request_valid(&request));
+    selected=false;
+    assert(eg_firmware_update_apply(&u,EG_FW_UPDATE_SINGLE)!=ESP_OK);
+    char clear_line[]="firmware recovery request clear";reboot=false;
+    assert(eg_firmware_update_line(clear_line,&u,&reboot)&&!requested&&!reboot);
+#elif !defined(EG_BUILD_HAS_OTA_SINGLE) || defined(EG_BUILD_HAS_FIRMWARE_SD)
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
     const eg_fw_update_method_t method=EG_FW_UPDATE_SD;
     char update_line[]="firmware update sd confirm";

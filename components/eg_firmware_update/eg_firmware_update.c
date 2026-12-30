@@ -2,6 +2,10 @@
 #include "eg_ota_https_transport.h"
 #include "eg_features_generated.h"
 #include "firmware_ca.h"
+#ifdef EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS
+#include "recovery_request.h"
+_Static_assert(EG_FIRMWARE_URL_MAX==EG_REC_URL_MAX,"URL capacity mismatch");
+#endif
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
 #include "eg_firmware_sd.h"
 #endif
@@ -240,9 +244,45 @@ static esp_err_t check_release(const eg_firmware_update_t *u,eg_firmware_release
     return e?e:cleanup;
 }
 
+#ifdef EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS
+static esp_err_t network_apply(const eg_firmware_update_t *u)
+{
+    esp_err_t e=source_ready(u);if(e)return e;
+#if CONFIG_IDF_TARGET_ESP32S3
+    eg_rec_wifi_t wifi={0};e=eg_config_recovery_net_read(true,&wifi,sizeof(wifi));
+    bool configured=!e&&eg_rec_wifi_valid(&wifi);eg_rec_wipe(&wifi,sizeof(wifi));
+    if(!configured)return e?e:ESP_ERR_INVALID_STATE;
+#endif
+    eg_rec_request_t req={0};
+    e=eg_config_recovery_net_read(false,&req,sizeof(req));
+    if(e!=ESP_ERR_NOT_FOUND)return e?e:ESP_ERR_INVALID_STATE; /* explicit clearance only */
+    memset(&req,0,sizeof(req));memcpy(req.magic,"EGN1",4);
+    e=eg_config_firmware_url_read(req.base);if(e||!eg_firmware_update_url_valid(req.base))return e?e:ESP_ERR_INVALID_STATE;
+    char m[RELEASE_URL_BYTES],image[RELEASE_URL_BYTES];
+    size_t n=strlen(req.base);const char *slash=req.base[n-1]=='/'?"":"/";
+    int a=snprintf(m,sizeof(m),"%s%sfirmware.manifest",req.base,slash);
+    int b=snprintf(image,sizeof(image),"%s%sfirmware.bin",req.base,slash);
+    if(a<0||b<0||(size_t)a>=sizeof(m)||(size_t)b>=sizeof(image))return ESP_ERR_INVALID_SIZE;
+    unsigned kind;e=hold_route(u,&kind);if(e)return e;
+    eg_ota_https_config_t cfg={m,image,(const char *)release_ca,release_ca_size,true};
+    e=eg_ota_https_fetch_manifest(u->network,kind,u->owner,&cfg,req.manifest);
+    if(!e){eg_firmware_release_t release;e=single_manifest(req.manifest,&release);}
+    esp_err_t cleanup=eg_conn_release(u->network->connections,kind,u->owner);if(!e)e=cleanup;
+    if(e)return e;
+    if(!eg_rec_request_valid(&req))return ESP_ERR_INVALID_STATE;
+    e=eg_config_recovery_net_write(u->config,false,&req,sizeof(req));if(e)return e;
+    e=eg_firmware_activate(u->firmware,u->lifecycle,0,NULL,0);
+    if(!e&&!eg_firmware_restart_ready(u->firmware))e=ESP_ERR_INVALID_STATE;
+    if(e){cleanup=eg_config_recovery_net_clear(u->config,false);if(cleanup)e=cleanup;}
+    return e;
+}
+#endif
+
 esp_err_t eg_firmware_update_apply(const eg_firmware_update_t *u,eg_fw_update_method_t method)
 {
-#if defined(EG_BUILD_HAS_FIRMWARE_SD)
+#if defined(EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS)
+    return method==EG_FW_UPDATE_SINGLE?network_apply(u):ESP_ERR_NOT_SUPPORTED;
+#elif defined(EG_BUILD_HAS_FIRMWARE_SD)
     if(method!=EG_FW_UPDATE_SD)return ESP_ERR_NOT_SUPPORTED;
 #elif defined(EG_BUILD_HAS_OTA_SINGLE)
     (void)u;(void)method;return ESP_ERR_NOT_SUPPORTED;
@@ -296,6 +336,12 @@ bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *rest
 #endif
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
         puts("firmware update sd confirm (verified SD staging and orderly restart)");
+#elif defined(EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS)
+        puts("firmware update single confirm (verified recovery request and orderly restart)");
+        puts("firmware recovery request clear");
+#if CONFIG_IDF_TARGET_ESP32S3
+        puts("firmware recovery wifi HEX_SSID HEX_PASSWORD | recovery wifi clear");
+#endif
 #elif !defined(EG_BUILD_HAS_OTA_SINGLE)
         puts("firmware update ab confirm (verified inactive-slot staging and orderly restart)");
 #endif
@@ -313,6 +359,23 @@ bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *rest
         if(!e)printf("firmware source=%s\n",*url?url:"(unset)");
     }else if(!strncmp(cmd,"source set ",11)&&cmd[11])e=eg_firmware_update_source(u,cmd+11);
     else if(!strcmp(cmd,"source clear"))e=eg_firmware_update_source(u,"");
+#ifdef EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS
+    else if(!strcmp(cmd,"recovery request clear")){
+        eg_firmware_status_t status;
+        if(ready(u)&&!eg_firmware_status(u->firmware,&status)&&status.phase==EG_FW_READY)e=eg_config_recovery_net_clear(u->config,false);
+    }
+#if CONFIG_IDF_TARGET_ESP32S3
+    else if(!strncmp(cmd,"recovery wifi ",14)){
+        eg_firmware_status_t status;
+        if(ready(u)&&!eg_firmware_status(u->firmware,&status)&&status.phase==EG_FW_READY){
+            if(!strcmp(cmd+14,"clear"))e=eg_config_recovery_net_clear(u->config,true);
+            else {eg_rec_wifi_t wifi;if(eg_rec_wifi_parse(cmd+14,&wifi))e=eg_config_recovery_net_write(u->config,true,&wifi,sizeof(wifi));eg_rec_wipe(&wifi,sizeof(wifi));}
+        }
+        /* Do not leave credentials in the command buffer or print them. */
+        eg_rec_wipe(line,strlen(line));
+    }
+#endif
+#endif
     else if(!strcmp(cmd,"health auto")){
         bool enabled;e=eg_config_firmware_auto_read(&enabled);if(!e)printf("firmware automatic trial health=%s\n",enabled?"on":"off");
     }else if(!strcmp(cmd,"health auto on")||!strcmp(cmd,"health auto off")){

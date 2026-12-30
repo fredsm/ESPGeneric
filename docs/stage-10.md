@@ -1075,28 +1075,44 @@ an application-specific functional test or protection from arbitrary total
 CPU/timer-service failure. Timer setup failure leaves manual acceptance
 available rather than accepting on missing evidence.
 
-### 10AG - SD-less HTTPS recovery admission (not yet enabled)
+### 10AG - Optional SD-less HTTPS recovery
 
-The existing factory recovery is intentionally 512 KiB, UART/optional SD only;
-its SDK component and partition size gates prohibit networking. The native
-Wi-Fi provider deliberately retains no persistent credentials across reset.
-A direct HTTPS self-overwrite mode therefore needs a separately provisioned,
-versioned larger recovery layout, explicit verified network bootstrap
-(including recovery-only DHCP or appropriately protected Wi-Fi credentials),
-release-server CA, and a durable request bound to the authenticated release.
-The network recovery should verify the complete release in a first bounded
-HTTPS pass before erasing, then verify the exact same signed image during
-installation and flash readback. Without SD or a second slot no old-image
-rollback is possible after erase; interrupted writes must remain recoverable
-through the independent authenticated network or UART path.
-Do not silently repurpose the existing recovery partition, save Wi-Fi
-credentials, or offer a direct update command that selects a recovery image
-incapable of downloading. Until this optional profile is designed and native
-size/heap qualified, `firmware update single confirm` returns NOT_SUPPORTED;
-SD-less recovery retains its current signed UART maintenance ingress. The
-A/B and SD-assisted HTTPS paths remain available on supported compositions.
+Select `firmware-recovery-https` with at least 8 MiB flash and S3 native
+Wi-Fi or verified P4 IP101 RMII Ethernet. The separate, incompatible
+`single-net-v1` partition layout provides 2 MiB independent factory recovery,
+3 MiB application and dedicated configuration/boot metadata. Initial USB
+provisioning must flash the matching recovery, bootloader and partition table;
+no in-place migration from another layout is supported. The original 512 KiB
+UART/SD recovery is unchanged. Network and SD recovery profiles conflict.
 
-The existing 259 native cases and memory ceilings are retained. Host faults
+Provision the release signing key and HTTPS CA in the application build and
+matching recovery. Set a release directory with
+`firmware source set https://example.org/releases/device`, then inspect it
+with `firmware check`. S3 requires explicit recovery-only WPA2 credentials
+from a trusted physical console: `firmware recovery wifi HEX_SSID HEX_PASSWORD`
+(hex is encoding, not encryption). Credentials are separate from the main
+Wi-Fi configuration, stored in NVS, and require flash encryption for at-rest
+confidentiality. P4 uses verified wired DHCP; companion radio, static IP,
+open/enterprise Wi-Fi and captive portals are not supported.
+
+`firmware update single confirm` verifies the signed manifest using the
+normal connection manager, persists the exact release and URL, selects recovery
+and requests orderly restart. Recovery independently validates the signature,
+compatibility, version and checkpoint, starts the selected uplink, obtains time
+if needed via bounded SNTP, validates TLS CA/hostname and rejects redirects.
+It reads and hashes the complete image in 1 KiB chunks before erasing app flash,
+then downloads that exact image again with signed hash, native and physical
+readback verification. No full-image RAM buffer or PSRAM is required.
+
+The request is consumed before trial activation so a rejected trial cannot
+loop. A reset following interrupted installation can retry the pinned release.
+Physical signed UART maintenance remains available. No old-image rollback is
+possible after erase without another slot or SD backup; independent recovery is
+the repair path. New native CI cases enforce a 1.25 MiB recovery binary and
+160 KiB linked DIRAM ceiling; hardware testing of runtime TLS heap, DHCP/SNTP
+and power interruption is still necessary.
+
+The existing 259 native cases and memory ceilings are retained, plus two network recovery cases. Host faults
 cover owned/borrowed connections, no eligible uplink, bounded connect wait,
 cleanup and activation failures, different strategy refusal, persistent
 manual/auto policy, heap thresholds and native trial timer failures. Physical

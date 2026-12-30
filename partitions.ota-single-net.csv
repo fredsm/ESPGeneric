@@ -1,0 +1,8 @@
+# Single-net-v1: initial provisioning only; independent network recovery.
+# Name, Type, SubType, Offset, Size, Flags
+nvs, data, nvs, 0x9000, 0x6000,
+phy_init, data, phy, 0xf000, 0x1000,
+recovery, app, factory, 0x10000, 2M,
+ota_0, app, ota_0, 0x210000, 3M,
+eg_config, data, nvs, 0x510000, 0x3000,
+otadata, data, ota, 0x513000, 0x2000,

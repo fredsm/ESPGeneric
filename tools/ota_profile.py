@@ -9,6 +9,27 @@ OTA_DATA_BYTES = 0x2000
 SINGLE_SLOT_BYTES = 0x300000
 SINGLE_DATA_OFFSET = 0x393000
 SINGLE_RECOVERY_BYTES = 0x80000
+NET_RECOVERY_BYTES = 0x200000
+NET_APP_OFFSET = 0x210000
+NET_CONFIG_OFFSET = 0x510000
+NET_DATA_OFFSET = 0x513000
+
+
+def network_recovery(selection):
+    return "firmware-recovery-https" in selection["selected"]
+
+
+def recovery_network_binding(board, selected):
+    from tools.board_profiles import require
+    require(board["memory"]["flash_mb"] >= 8, "network recovery requires at least 8 MiB flash")
+    if board["target"] == "esp32s3":
+        require("wifi-native" in selected, "S3 network recovery requires native Wi-Fi")
+        return {"kind": "wifi"}
+    eth = board.get("ethernet")
+    require("ethernet-native" in selected and eth and eth["kind"] == "ip101-rmii",
+            "P4 network recovery requires a declared native IP101 RMII Ethernet binding")
+    return {"kind": "ethernet", "pins": eth["pins"], "phy_address": eth["phy_address"]}
+
 
 def layout_version(selection):
     return 2 if "ota-single" in selection["selected"] else 1
@@ -22,7 +43,7 @@ def compatibility_id(selection):
     # changes, requested preset aliases or module manifest implementation details.
     payload = {"schema": 1, "board": selection["board_fingerprint"],
                "target": selection["target"], "variant": selection["variant"],
-               "layout": "single-v1" if layout_version(selection) == 2 else ("ab-v1-fat" if "storage-flash" in selection["selected"] else "ab-v1"),
+               "layout": ("single-net-v1" if network_recovery(selection) else "single-v1") if layout_version(selection) == 2 else ("ab-v1-fat" if "storage-flash" in selection["selected"] else "ab-v1"),
                "modules": sorted(selection["selected"])}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 

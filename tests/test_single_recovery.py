@@ -158,3 +158,20 @@ class SingleRecoveryTests(unittest.TestCase):
                 subprocess.run([str(exe)],cwd=out,check=True)
             with self.assertRaises(ProfileError):
                 sd_binding(resolve_board(load_registry(),"generic-"+target,"f4r0",target),"sd-slot")
+
+    def test_network_recovery_transactions(self):
+        for target, kind in (("esp32s3","wifi"),("esp32p4","ethernet")):
+            with tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp)
+                generated=generate(out,{"target":target,"flash":8,"compatibility":"ab"*32,
+                    "minimum":[1,0,0],"key":"","network":{"kind":kind,"pins":{},"phy_address":1},"ca":"6162"})
+                exe=out/"net.exe"
+                inc=[generated,ROOT/"tests/ota_https_stubs",ROOT/"tests/ota_stubs",ROOT/"tests/stubs",ROOT/"tests/network_stubs",ROOT/"tests/recovery_stubs",
+                     ROOT/"recovery/main",ROOT/"components/eg_ota",ROOT/"components/eg_firmware_recovery_https/include"]
+                subprocess.run(["gcc","-D_DEFAULT_SOURCE","-std=c11","-Wall","-Wextra","-Werror",
+                    "-DCONFIG_IDF_TARGET_"+target.upper()+"=1",
+                    *(["-DEG_REC_NET_WIFI=1"] if kind=="wifi" else []), *["-I"+str(i) for i in inc],
+                    str(ROOT/"tests/single_recovery_net_test.c"),str(ROOT/"recovery/main/recovery_policy.c"),
+                    str(ROOT/"components/eg_firmware_recovery_https/recovery_request.c"),
+                    str(ROOT/"components/eg_firmware_update/eg_firmware_url.c"),"-o",str(exe),"-lcrypto"],check=True)
+                subprocess.run([str(exe)],cwd=out,check=True)

@@ -1,4 +1,6 @@
-#include "eg_firmware_update.h"
+#include <stdbool.h>
+#include <stddef.h>
+#define EG_FIRMWARE_URL_MAX 220u
 #include <string.h>
 static bool alnum(char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9');}
 bool eg_firmware_update_url_valid(const char *s)

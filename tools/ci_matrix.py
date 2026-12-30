@@ -216,6 +216,10 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
         # regression gates; retain all OTA cases when the transport is changed.
         if affected & {"ota", "ota-https", "ota-stream", "ota-local", "ota-activation", "ota-management", "ota-console", "firmware-update", "firmware-sd", "firmware-recovery-https"}:
             selected.update(key(r) for r in cases if r["group"]=="ota")
+        # Network factory recovery has its own image/DIRAM and native link
+        # gates. Retain the SD coexistence gate as well as serial recovery.
+        if "ota-single" in affected:
+            selected.update(key(r) for r in cases if r["case"] in {"firmware-update-sd", "firmware-recovery-https"})
         require(selected <= {key(r) for r in cases}, "unknown changed CI case")
         # At most two representatives per affected module per applicable
         # target, reusing fast cases and transitive dependencies. Manual

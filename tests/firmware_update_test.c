@@ -9,6 +9,7 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
 #include "eg_firmware_sd.h"
+bool eg_ota_single_sd_auto_available(void){return true;}
 static eg_storage_t sd_storage;
 static unsigned sd_stage_count,sd_verify_count,activations;
 static bool bad_sd;
@@ -103,9 +104,9 @@ esp_err_t eg_firmware_accept(eg_firmware_t *f,const eg_lifecycle_t *l,const eg_f
 esp_err_t eg_firmware_reject(eg_firmware_t *f,const eg_lifecycle_t *l)
 {(void)f;(void)l;return ESP_ERR_INVALID_STATE;}
 bool eg_firmware_restart_ready(const eg_firmware_t *f){(void)f;return selected;}
-#ifdef EG_BUILD_HAS_OTA_SINGLE
 static esp_app_desc_t desc={.version="1.0.0"};
 const esp_app_desc_t *esp_app_get_description(void){return &desc;}
+#ifdef EG_BUILD_HAS_OTA_SINGLE
 esp_err_t eg_ota_verify_signature(const uint8_t *m,size_t n,const uint8_t sig[64])
 {assert(m&&n==84&&sig[0]==1);return bad_sig?ESP_ERR_INVALID_CRC:ESP_OK;}
 #else
@@ -147,6 +148,18 @@ esp_err_t eg_firmware_sd_verify(eg_storage_t *s,uint8_t owner,eg_fw_sd_admit_t a
 int main(void)
 {
     eg_console_parser_t parser={0};
+#if defined(EG_BUILD_HAS_FIRMWARE_SD)
+    assert(eg_firmware_update_method()==EG_FW_UPDATE_SD);
+#elif defined(EG_BUILD_HAS_FIRMWARE_RECOVERY_HTTPS)
+    assert(eg_firmware_update_method()==EG_FW_UPDATE_SINGLE);
+#elif defined(EG_BUILD_HAS_OTA_SINGLE)
+    assert(eg_firmware_update_method()==EG_FW_UPDATE_NONE);
+#else
+    assert(eg_firmware_update_method()==EG_FW_UPDATE_AB);
+#endif
+    char method_line[]="firmware method",status_line[]="firmware status";bool status_restart=false;
+    assert(eg_firmware_update_line(method_line,&u,&status_restart)&&!status_restart);
+    assert(eg_firmware_update_line(status_line,&u,&status_restart)&&!status_restart);
     const char *prefix="firmware source set https://";
     for(const char *c=prefix;*c;++c)assert(eg_console_feed(&parser,(uint8_t)*c)==EG_CONSOLE_NONE);
     for(unsigned i=0;i<EG_FIRMWARE_URL_MAX-8;i++)assert(eg_console_feed(&parser,'a')==EG_CONSOLE_NONE);
@@ -206,7 +219,7 @@ int main(void)
     assert(eg_firmware_update_apply(&u,EG_FW_UPDATE_SD)==ESP_ERR_NOT_SUPPORTED);
     release_error=true;assert(eg_firmware_update_apply(&u,EG_FW_UPDATE_SINGLE)!=ESP_OK&&!requested&&!selected);release_error=false;
     finish_error=true;assert(eg_firmware_update_apply(&u,EG_FW_UPDATE_SINGLE)!=ESP_OK&&!requested&&!selected);finish_error=false;
-    char net_line[]="firmware update single confirm";bool reboot=false,leave=false;u.exit_requested=&leave;
+    char net_line[]="firmware update confirm";bool reboot=false,leave=false;u.exit_requested=&leave;
     assert(eg_firmware_update_line(net_line,&u,&reboot)&&requested&&selected&&reboot&&leave&&!owners);
     assert(eg_rec_request_valid(&request));
     selected=false;
@@ -216,10 +229,10 @@ int main(void)
 #elif !defined(EG_BUILD_HAS_OTA_SINGLE) || defined(EG_BUILD_HAS_FIRMWARE_SD)
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
     const eg_fw_update_method_t method=EG_FW_UPDATE_SD;
-    char update_line[]="firmware update sd confirm";
+    char update_line[]="firmware update confirm";
 #else
     const eg_fw_update_method_t method=EG_FW_UPDATE_AB;
-    char update_line[]="firmware update ab confirm";
+    char update_line[]="firmware update confirm";
 #endif
     bool reboot=false,leave=false;u.exit_requested=&leave;
     assert(eg_firmware_update_apply(&u,EG_FW_UPDATE_SINGLE)==ESP_ERR_NOT_SUPPORTED&&!lease_count);

@@ -113,7 +113,8 @@ def generate(build, identity):
     (out / "recovery_identity.h").write_text(
         "#pragma once\n#include <stdint.h>\n"
         f"static const uint8_t eg_recovery_compatibility[32]={{{compat}}};\n"
-        f"static const uint16_t eg_recovery_minimum[3]={{{minimum}}};\n", encoding="utf-8")
+        f"static const uint16_t eg_recovery_minimum[3]={{{minimum}}};\n" +
+        ("#define EG_REC_SD_AUTO 1\n" if identity.get("sd_auto") else ""), encoding="utf-8")
     sd = identity.get("sd")
     defines = []
     if sd:
@@ -132,7 +133,8 @@ def generate(build, identity):
     (out / "recovery_ca.h").write_text("static const unsigned char recovery_ca[]={"+"".join(f"0x{x:02x}," for x in ca)+"0};\n",encoding="ascii")
     (out / "trust.cmake").write_text(f'set(EG_RECOVERY_KEY "{identity["key"]}")\n'
                                     f'set(EG_RECOVERY_SD "{sd["kind"] if sd else "none"}")\n'
-                                    f'set(EG_RECOVERY_NET "{net["kind"] if net else "none"}")\n', encoding="utf-8")
+                                    f'set(EG_RECOVERY_NET "{net["kind"] if net else "none"}")\n'
+                                    f'set(EG_RECOVERY_SD_AUTO {"1" if identity.get("sd_auto") else "0"})\n', encoding="utf-8")
     csv = (ROOT / ("partitions.ota-single-net.csv" if net else "partitions.ota-single.csv")).as_posix()
     (out / "sdkconfig.defaults").write_text(
         "CONFIG_COMPILER_OPTIMIZATION_SIZE=y\n"
@@ -270,6 +272,7 @@ def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=F
         require(not ci_sd and (sd is None or sd == pinned),
                 "firmware-sd recovery must use the application SD binding")
         sd = pinned
+        identity["sd_auto"] = True
     if sd:
         identity["sd"] = sd_binding(board, sd)
     elif ci_sd:

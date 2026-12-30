@@ -1,4 +1,5 @@
 #include "eg_firmware_sd.h"
+#include "eg_ota_single.h"
 #include "mbedtls/sha256.h"
 #include "sdkconfig.h"
 #include <stdio.h>
@@ -30,11 +31,15 @@ static esp_err_t absent(stage_t *s,const char *path)
 }
 static esp_err_t no_conflicts(stage_t *s)
 {
-    /* Stale retry/restore markers and old backups must be explicitly
-     * archived by the user. Never invalidate a previously authorized backup. */
-    static const char *const paths[]={"UPDATE.REQ","RESTORE.REQ","EGBACKUP"};
+    /* Recovery alone rotates verified backups. Stale manual operation
+     * markers still require explicit resolution. */
+    static const char *const paths[]={"UPDATE.REQ","RESTORE.REQ"};
     for(unsigned i=0;i<sizeof(paths)/sizeof(paths[0]);i++){
         esp_err_t e=absent(s,paths[i]);if(e)return e;
+    }
+    if(!eg_ota_single_sd_auto_available()){
+        esp_err_t e=absent(s,"EGBACKUP");if(e)return e;
+        e=absent(s,"EGBACK2");if(e)return e;
     }
     return ESP_OK;
 }

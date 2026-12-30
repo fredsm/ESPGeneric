@@ -85,6 +85,12 @@ class CISelectionTests(unittest.TestCase):
             self.assertEqual(self.select(paths=paths)[:2], (self.cases, "full"))
         self.assertEqual(self.select(missing=True)[:2], (self.cases, "full"))
 
+    def test_unified_firmware_impact(self):
+        rows,mode,_=self.select(paths=["components/eg_firmware_common/eg_firmware.c"])
+        self.assertEqual(mode,"fast")
+        expected={key(r) for r in self.cases if r["fast"] or r["group"]=="ota"}
+        self.assertEqual(set(map(key,rows)),expected)
+
     def test_invalid_selection_and_comparison(self):
         for mode, groups in (("targeted", []), ("fast", ["storage"]), ("full", ["tools"]), ("targeted", ["not-a-group"])):
             with self.assertRaises(ProfileError):

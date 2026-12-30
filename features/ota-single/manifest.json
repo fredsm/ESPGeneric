@@ -19,6 +19,7 @@
   "hardware": [],
   "link_symbols": [
     "eg_ota_single_select_recovery",
-    "eg_ota_single_accept"
+    "eg_ota_single_accept",
+    "eg_firmware_single_bind"
   ]
 }

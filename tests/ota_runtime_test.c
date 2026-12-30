@@ -3,6 +3,7 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_OTA_ACTIVATION
 #include "eg_ota_activation.h"
+#include "eg_firmware_ab.h"
 #endif
 #include "esp_partition.h"
 #include "esp_flash.h"
@@ -360,6 +361,52 @@ static uint32_t stage(eg_ota_t *ota,eg_ota_candidate_t *c)
     c->image_bytes=64;uint32_t t=begin(ota,c);
     assert(!eg_ota_write(ota,t,0,chunk,64));assert(!eg_ota_finish(ota,t));return t;
 }
+static void unified(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *c)
+{
+    const eg_manager_t manager={.name="core",.id=0,.flags=EG_MANAGER_REQUIRED};
+    eg_lifecycle_t lc={.managers=&manager,.count=1,.valid=true,.attempted=true,.mode=EG_BOOT_NORMAL};
+    lc.states[0]=EG_MANAGER_ACTIVE;
+    eg_firmware_health_t h={.required=EG_FW_CHECK_SELF_TEST|2u};
+    eg_firmware_t fw={0};eg_firmware_status_t status;
+    uint8_t scratch[EG_OTA_ACTIVATION_BUFFER_BYTES];
+    reset_activation(ota,caps,ESP_OTA_IMG_VALID);
+    assert(eg_firmware_status(&fw,&status)==ESP_ERR_INVALID_STATE&&status.phase==EG_FW_UNKNOWN);
+    assert(eg_firmware_ab_bind(&fw,ota)==ESP_OK&&eg_firmware_ab_bind(&fw,ota)==ESP_ERR_INVALID_STATE);
+    assert(!eg_firmware_status(&fw,&status)&&status.strategy==EG_FW_AB&&status.phase==EG_FW_READY);
+    assert(eg_firmware_health(&lc,&h)==EG_FW_HEALTH_WAITING);
+    h.failed=2;assert(eg_firmware_health(&lc,&h)==EG_FW_HEALTH_FAILED);h.failed=0;
+    h.passed=3;assert(eg_firmware_health(&lc,&h)==EG_FW_HEALTH_READY);
+    h.passed=7;assert(eg_firmware_health(&lc,&h)==EG_FW_HEALTH_BLOCKED);h.passed=3;
+    eg_event_bus_t events={0};lc.events=&events;events.dispatching=true;
+    assert(eg_firmware_health(&lc,&h)==EG_FW_HEALTH_BLOCKED);events.dispatching=false;
+    h.required=2;h.passed=2;assert(eg_firmware_health(&lc,&h)==EG_FW_HEALTH_BLOCKED);
+    h.required=h.passed=3;
+
+    uint32_t t=stage(ota,c);
+    assert(!eg_firmware_status(&fw,&status)&&status.phase==EG_FW_STAGED);
+    lc.states[0]=EG_MANAGER_STOPPED;
+    assert(eg_firmware_activate(&fw,&lc,t,scratch,sizeof(scratch))==ESP_ERR_INVALID_STATE&&!selections);
+    lc.states[0]=EG_MANAGER_ACTIVE;
+    assert(eg_firmware_activate(&fw,&lc,t+1,scratch,sizeof(scratch))==ESP_ERR_INVALID_STATE&&!selections);
+    assert(!eg_firmware_activate(&fw,&lc,t,scratch,sizeof(scratch))&&selections==1&&eg_firmware_restart_ready(&fw));
+    assert(!eg_firmware_status(&fw,&status)&&status.phase==EG_FW_RESTART_SELECTED&&status.boot==EG_FW_SLOT_B);
+    native_states[1]=ESP_OTA_IMG_ABORTED;assert(!eg_firmware_restart_ready(&fw));native_states[1]=ESP_OTA_IMG_NEW;
+    assert(!eg_ota_shutdown(ota));
+    reset_activation(ota,caps,ESP_OTA_IMG_PENDING_VERIFY);fw=(eg_firmware_t){0};assert(!eg_firmware_ab_bind(&fw,ota));
+    assert(!eg_firmware_status(&fw,&status)&&status.phase==EG_FW_TRIAL&&!accepts);
+    h.passed=1;assert(eg_firmware_accept(&fw,&lc,&h)==ESP_ERR_INVALID_STATE&&!accepts);h.passed=3;
+    lc.busy=true;assert(eg_firmware_accept(&fw,&lc,&h)==ESP_ERR_INVALID_STATE&&!accepts);lc.busy=false;
+    lc.mode=EG_BOOT_SAFE;assert(eg_firmware_accept(&fw,&lc,&h)==ESP_ERR_INVALID_STATE&&!accepts);lc.mode=EG_BOOT_NORMAL;
+    assert(!eg_firmware_accept(&fw,&lc,&h)&&accepts==1);
+    assert(!eg_firmware_status(&fw,&status)&&status.phase==EG_FW_READY);
+    assert(eg_firmware_accept(&fw,&lc,&h)==ESP_ERR_INVALID_STATE&&accepts==1);
+    assert(!eg_ota_shutdown(ota));
+    reset_activation(ota,caps,ESP_OTA_IMG_PENDING_VERIFY);fw=(eg_firmware_t){0};assert(!eg_firmware_ab_bind(&fw,ota));
+    lc.mode=EG_BOOT_DEGRADED;rollback_possible=false;
+    assert(eg_firmware_reject(&fw,&lc)==ESP_ERR_NOT_SUPPORTED&&!rejects);rollback_possible=true;
+    assert(!eg_firmware_reject(&fw,&lc)&&rejects==1&&eg_firmware_restart_ready(&fw));
+    assert(!eg_ota_shutdown(ota));
+}
 static void activation(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t *c)
 {
     uint8_t scratch[EG_OTA_ACTIVATION_BUFFER_BYTES];uint32_t t,ignored;
@@ -485,6 +532,7 @@ int main(void)
  streaming(&ota,&caps,&c);
 #ifdef EG_BUILD_HAS_OTA_ACTIVATION
  activation(&ota,&caps,&c);
+ unified(&ota,&caps,&c);
 #endif
  EVP_PKEY_free(key);
  return 0;

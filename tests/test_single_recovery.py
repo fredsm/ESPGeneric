@@ -30,8 +30,10 @@ class SingleRecoveryTests(unittest.TestCase):
             comp=ROOT/"components/eg_ota_single"
             subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror",
                             *["-I"+str(x) for x in (ROOT/"tests/ota_stubs",ROOT/"tests/stubs",
-                               ROOT/"recovery/main",comp/"include")],
-                            str(comp/"eg_ota_single.c"),str(ROOT/"tests/single_recovery_boot_test.c"),
+                               ROOT/"recovery/main",comp/"include",ROOT/"components/eg_firmware_common/include",
+                               ROOT/"components/eg_lifecycle/include",ROOT/"components/eg_events/include")],
+                            str(comp/"eg_ota_single.c"),str(comp/"eg_firmware_single.c"),
+                            str(ROOT/"components/eg_firmware_common/eg_firmware.c"),str(ROOT/"tests/single_recovery_boot_test.c"),
                             "-o",str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
 

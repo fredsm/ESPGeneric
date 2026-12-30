@@ -164,11 +164,12 @@ class OtaTests(unittest.TestCase):
                 generate(chosen,out)
                 exe=out/("ota.exe" if os.name=="nt" else "ota")
                 includes=[out,ROOT/"tests/ota_stubs",ROOT/"tests/stubs"]+[comp/c/"include" for c in
-                    ("eg_ota","eg_ota_activation","eg_board","eg_capabilities","eg_platform")]
+                    ("eg_ota","eg_ota_activation","eg_board","eg_capabilities","eg_platform","eg_firmware_common","eg_lifecycle","eg_events")]
                 subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic",
                     '-DTARGET_NAME="'+target+'"','-DCONFIG_IDF_TARGET_'+target.upper()+'=1',
                     *["-I"+str(x) for x in includes],str(ROOT/"tests/ota_runtime_test.c"),
                     str(comp/"eg_ota/eg_ota.c"),str(comp/"eg_ota/eg_ota_manifest.c"),
                     str(comp/"eg_ota_activation/eg_ota_activation.c"),
+                    str(comp/"eg_ota_activation/eg_firmware_ab.c"),str(comp/"eg_firmware_common/eg_firmware.c"),
                     str(comp/"eg_capabilities/eg_capabilities.c"),"-o",str(exe),"-lcrypto"],check=True)
                 subprocess.run([str(exe)],check=True)

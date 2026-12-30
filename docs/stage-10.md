@@ -779,3 +779,69 @@ CI builds the ordinary recovery on both targets and additional synthetic
 S3 SDSPI / P4 SDMMC recovery variants (empty trust anchor, never provision).
 Host fault tests exercise both processor header paths and the native install
 transaction with simulated flash/NVS and real file/hash operations.
+
+
+## 10AC: unified activation, trial boot and health policy
+
+The optional `eg_firmware_common` facade is linked only by `ota-activation`
+(A/B) or `ota-single` (independent factory recovery). Ordinary builds and
+A/B staging-only builds do not include it. Existing layout identities,
+partition tables, manifests, SD backup/restore authorization, native A/B
+writer and power locks are unchanged. Neither strategy gains a background
+worker, timer, heap allocation, automatic confirmation or implicit restart.
+The boot-local facade is bounded to 12 bytes on both 32-bit processors;
+normalized status is at most 8 bytes. The A/B activation buffer remains
+caller-owned 1 KiB; single-slot activation requires no image buffer.
+
+Bind a zero-initialized, owner-task `eg_firmware_t` once per boot with
+`eg_firmware_ab_bind(&firmware, &ota)` (existing initialized OTA manager) or
+`eg_firmware_single_bind(&firmware)`. Adapters are mutually exclusive at
+composition time; no runtime switching. The common calls are:
+
+| Operation | A/B | Single-slot |
+| --- | --- | --- |
+| `eg_firmware_status` | Native-checked active/boot slot and staged, trial or restart phase | Native-checked app/factory selection and trial phase |
+| `eg_firmware_activate` | Existing authenticated staging token and scratch, rehash then choose inactive slot | Zero token, null/zero scratch, select verified factory recovery only from a valid app |
+| `eg_firmware_accept` | Explicit healthy trial confirmation and existing power-hold release | Explicit healthy trial confirmation, with native state readback |
+| `eg_firmware_reject` | Native rollback if SDK confirms it is possible | Select verified factory recovery; no automatic SD restore |
+| `eg_firmware_restart_ready` | Verify actual selected boot slot and expected native state | Verify factory selected by this owner, not an external/uncertain selection |
+
+Activation and acceptance require a completed, idle normal lifecycle with
+all boot-enabled managers still active and error-free. Safe/degraded boots,
+shutdown, in-progress lifecycle transitions and event callbacks cannot
+approve firmware. `eg_firmware_health_t` carries boot-local required,
+passed and failed check masks; `EG_FW_CHECK_SELF_TEST` is mandatory, and an
+application may add further checks. Missing results remain waiting, failed
+results are not accepted, malformed masks and blocked lifecycle are refused.
+The owner explicitly runs the appropriate self-tests for its board/tools
+and supplies the evidence; no display, network or sensor is universally
+required. There is no automatic acceptance based on uptime or lack of a
+crash. The native trial must still be pending at the point of confirmation.
+
+Rejection is deliberate and can be requested in safe/degraded boot when the
+selected backend is available and the lifecycle owner is idle. If native
+metadata or cleanup cannot be verified, no restart is armed. Single-slot
+rejection goes to factory, retaining the high-water checkpoint; exact SD
+restoration remains separately authorized by 10AB. Unconfirmed reset uses
+the existing native bootloader fallback. The caller must perform orderly
+lifecycle shutdown before restart. Resetting a quarantined facade in the
+same boot is not supported. No new scheduled sleep is enabled for the
+single-slot composition; A/B retains its current power coordination.
+
+Existing A/B local management commands keep their wire format, staged
+approval token, authorization and explicit `restart confirm` flow. Commands
+now route through the common policy; the status packet remains cached
+(no new metadata reads during web/status polling). Explicit restart
+readiness is checked against live native metadata. Both strategy boot paths
+report pending trials without confirming them. Legacy low-level trusted
+owner APIs remain available for existing callers. A unified system/firmware
+update tool and URL settings remain the next group, not an automatic UI or
+remote mutation route in 10AC.
+
+Host regressions exercise native state simulation on both processor targets,
+missing/failed self-tests, safe/degraded and stopped lifecycle, stale token,
+metadata drift, explicit reject, failed confirmation and restart readiness.
+Existing 253 native cases and memory limits are retained; the fast planner
+selects both OTA strategy families and baseline smoke, including optional SD
+recovery compiles. Real bootloader rollback, power interruption and actual
+runtime stack/heap still require physical S3/P4 qualification.

@@ -29,12 +29,13 @@ class OtaManagementTests(unittest.TestCase):
         comp=ROOT/"components"
         names=("eg_ota_management","eg_ota_console","eg_management","eg_capabilities")
         includes=[ROOT/"tests/ota_stubs",ROOT/"tests/stubs"]+[comp/c/"include" for c in
-            (*names,"eg_ota","eg_ota_activation","eg_lifecycle","eg_events","eg_platform")]
+            (*names,"eg_ota","eg_ota_activation","eg_firmware_common","eg_lifecycle","eg_events","eg_platform")]
         for target in ("ESP32S3","ESP32P4"):
             with tempfile.TemporaryDirectory() as tmp:
                 exe=Path(tmp)/("ota.exe" if os.name=="nt" else "ota")
                 subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic",
                     "-DCONFIG_IDF_TARGET_"+target+"=1",*["-I"+str(p) for p in includes],
                     str(ROOT/"tests/ota_management_runtime_test.c"),
-                    *[str(comp/c/(c+".c")) for c in names],"-o",str(exe)],check=True)
+                    *[str(comp/c/(c+".c")) for c in names],
+                    str(comp/"eg_ota_activation/eg_firmware_ab.c"),str(comp/"eg_firmware_common/eg_firmware.c"),"-o",str(exe)],check=True)
                 subprocess.run([str(exe)],check=True)

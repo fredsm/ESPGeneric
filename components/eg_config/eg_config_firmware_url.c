@@ -51,3 +51,27 @@ esp_err_t eg_config_firmware_checkpoint_read(void *wire,size_t *size)
     if(!e){e=nvs_get_blob(h,"checkpoint",wire,size);nvs_close(h);}
     return finish(e);
 }
+
+/* Distinct versioned key; malformed records cannot authorize acceptance. */
+esp_err_t eg_config_firmware_auto_read(bool *enabled)
+{
+    if(!enabled)return ESP_ERR_INVALID_ARG;
+    *enabled=false;
+    esp_err_t e=nvs_flash_init_partition(PART);if(e)return e;
+    nvs_handle_t h;char value[2]={0};size_t n=sizeof(value);
+    e=nvs_open_from_partition(PART,NS,NVS_READONLY,&h);
+    if(!e){e=nvs_get_str(h,"auto_v1",value,&n);nvs_close(h);}
+    bool on=false;
+    if(e==ESP_ERR_NVS_NOT_FOUND)e=ESP_OK;
+    else if(!e){if(n!=2||value[1]||(value[0]!='0'&&value[0]!='1'))e=ESP_ERR_INVALID_STATE;else on=value[0]=='1';}
+    e=finish(e);if(!e)*enabled=on;return e;
+}
+esp_err_t eg_config_firmware_auto_write(const eg_config_state_t *state,bool enabled)
+{
+    if(!state||!eg_config_writable(state)||eg_config_safe_requested(state))return ESP_ERR_INVALID_STATE;
+    bool old;esp_err_t e=eg_config_firmware_auto_read(&old);if(e||old==enabled)return e;
+    e=nvs_flash_init_partition(PART);if(e)return e;
+    nvs_handle_t h;e=nvs_open_from_partition(PART,NS,NVS_READWRITE,&h);
+    if(!e){e=nvs_set_str(h,"auto_v1",enabled?"1":"0");if(!e)e=nvs_commit(h);nvs_close(h);}
+    return finish(e);
+}

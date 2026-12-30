@@ -11,7 +11,8 @@ typedef struct {
 } eg_ota_https_result_t;
 
 /* Explicit synchronous network owner-task operation. Caller reserves an
- * exclusive connection owner ID and supplies 1024 bytes of scratch (not
+ * exclusive connection owner ID (or explicitly borrows its held lease)
+ * and supplies 1024 bytes of scratch (not
  * retained). Config, URLs, CA and scratch remain valid throughout the call.
  * Only an existing ready STA/Ethernet default route is eligible. No radio
  * startup, route override, redirect, retry, boot selection or reboot.

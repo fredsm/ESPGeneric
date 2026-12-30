@@ -9,6 +9,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <inttypes.h>
+#include "esp_timer.h"
+#include "freertos/task.h"
 #ifdef EG_BUILD_HAS_OTA_SINGLE
 #include "recovery_policy.h"
 #include "eg_ota_crypto.h"
@@ -87,18 +89,18 @@ static esp_err_t single_manifest(const uint8_t *wire,eg_firmware_release_t *out)
     memcpy(out->sha256,wire+52,sizeof(out->sha256));return ESP_OK;
 }
 #endif
-esp_err_t eg_firmware_update_discover(const eg_firmware_update_t *u,const char *ca,size_t ca_bytes,
-                                      eg_firmware_release_t *out)
+static esp_err_t discover(const eg_firmware_update_t *u,const char *ca,size_t ca_bytes,
+                          eg_firmware_release_t *out,bool borrow,unsigned kind)
 {
     if(!out)return ESP_ERR_INVALID_ARG;
     *out=(eg_firmware_release_t){0};
     if(!ca||!ca_bytes||ca_bytes>EG_OTA_HTTPS_CA_MAX)return ESP_ERR_INVALID_ARG;
-    unsigned kind;esp_err_t e=route(u,&kind);if(e)return e;
+    esp_err_t e=borrow?ESP_OK:route(u,&kind);if(e)return e;
     eg_firmware_status_t status;
     if(eg_firmware_status(u->firmware,&status)||status.phase!=EG_FW_READY)return ESP_ERR_INVALID_STATE;
     char manifest[RELEASE_URL_BYTES],image[RELEASE_URL_BYTES];
     if((e=endpoints(manifest,image)))return e;
-    eg_ota_https_config_t cfg={manifest,image,ca,ca_bytes};
+    eg_ota_https_config_t cfg={manifest,image,ca,ca_bytes,borrow};
     uint8_t wire[EG_FIRMWARE_MANIFEST_BYTES];
     e=eg_ota_https_fetch_manifest(u->network,kind,u->owner,&cfg,wire);if(e)return e;
 #ifdef EG_BUILD_HAS_OTA_SINGLE
@@ -110,6 +112,8 @@ esp_err_t eg_firmware_update_discover(const eg_firmware_update_t *u,const char *
     memcpy(out->sha256,info.sha256,sizeof(out->sha256));return ESP_OK;
 #endif
 }
+esp_err_t eg_firmware_update_discover(const eg_firmware_update_t *u,const char *ca,size_t ca_bytes,eg_firmware_release_t *out)
+{return discover(u,ca,ca_bytes,out,false,0);}
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
 typedef struct {
     eg_network_t *network;
@@ -126,7 +130,7 @@ static esp_err_t sd_stream(void *ctx,uint32_t bytes,uint8_t scratch[EG_FW_SD_CHU
     const sd_source_t *s=ctx;
     return eg_ota_https_stream_image(s->network,s->kind,s->owner,s->cfg,bytes,scratch,sink,sink_ctx);
 }
-static esp_err_t sd_action(const eg_firmware_update_t *u,bool install,bool download)
+static esp_err_t sd_action(const eg_firmware_update_t *u,bool install,bool download,bool borrow,unsigned leased_kind)
 {
     if(!ready(u)||!u->sd_storage||u->owner>=EG_STORAGE_NO_OWNER)return ESP_ERR_INVALID_STATE;
     eg_firmware_status_t status;
@@ -138,10 +142,10 @@ static esp_err_t sd_action(const eg_firmware_update_t *u,bool install,bool downl
     if(download){
         unsigned kind=0;char manifest[RELEASE_URL_BYTES],image[RELEASE_URL_BYTES];
         if(release_ca_size<=1)e=ESP_ERR_NOT_SUPPORTED;
-        if(!e)e=route(u,&kind);
+        if(!e){if(borrow)kind=leased_kind;else e=route(u,&kind);}
         if(!e)e=endpoints(manifest,image);
         if(!e){
-            eg_ota_https_config_t cfg={manifest,image,(const char *)release_ca,release_ca_size};
+            eg_ota_https_config_t cfg={manifest,image,(const char *)release_ca,release_ca_size,borrow};
             uint8_t wire[EG_FW_SD_MANIFEST];
             e=eg_ota_https_fetch_manifest(u->network,kind,u->owner,&cfg,wire);
             if(!e){
@@ -158,19 +162,20 @@ static esp_err_t sd_action(const eg_firmware_update_t *u,bool install,bool downl
 }
 #endif
 #ifndef EG_BUILD_HAS_OTA_SINGLE
-static esp_err_t stage(const eg_firmware_update_t *u)
+static esp_err_t stage(const eg_firmware_update_t *u,bool borrow,unsigned kind,uint32_t *token)
 {
-    unsigned kind;esp_err_t e=route(u,&kind);if(e)return e;
+    esp_err_t e=borrow?ESP_OK:route(u,&kind);if(e)return e;
     eg_firmware_status_t status;
     if(eg_firmware_status(u->firmware,&status)||status.phase!=EG_FW_READY)return ESP_ERR_INVALID_STATE;
     char manifest[RELEASE_URL_BYTES],image[RELEASE_URL_BYTES];
     if((e=endpoints(manifest,image)))return e;
     if(release_ca_size<=1)return ESP_ERR_NOT_SUPPORTED;
-    eg_ota_https_config_t cfg={manifest,image,(const char *)release_ca,release_ca_size};
+    eg_ota_https_config_t cfg={manifest,image,(const char *)release_ca,release_ca_size,borrow};
     uint8_t *scratch=malloc(EG_OTA_HTTPS_BUFFER_BYTES);eg_ota_https_result_t r;
     if(!scratch)return ESP_ERR_NO_MEM;
     e=eg_ota_https_download(u->firmware->context,u->network,kind,u->owner,&cfg,scratch,&r);
     free(scratch);
+    if(token)*token=r.token;
     printf("firmware stage token=%" PRIu32 " bytes=%" PRIu32 " cleanup=%" PRId32 "\n",r.token,r.written_bytes,(int32_t)r.cleanup_error);
     return e;
 }
@@ -186,6 +191,94 @@ static esp_err_t activate_ab(const eg_firmware_update_t *u,uint32_t token)
     return eg_firmware_activate(u->firmware,u->lifecycle,token,scratch,sizeof(scratch));
 }
 #endif
+/* Only borrow a connection under the configured manager policy. STA needs
+ * an already connected explicit profile; Ethernet AUTO can establish DHCP.
+ * Never change modes, force routes, or claim a pre-existing owner lease. */
+static esp_err_t hold_route(const eg_firmware_update_t *u,unsigned *kind)
+{
+    if(!ready(u)||!u->network||!u->network->connections||u->owner>=EG_CONN_OWNER_LIMIT)return ESP_ERR_INVALID_STATE;
+    eg_network_t *net=u->network;eg_connectivity_t *conn=net->connections;
+    esp_err_t e=eg_net_pump(net,0);if(e)return e;
+    unsigned k;if((e=route(u,&k)))return e;
+    if(k!=EG_CONN_STA&&k!=EG_CONN_ETHERNET)k=EG_CONN_ETHERNET;
+    eg_conn_diag_t d;
+    if((e=eg_conn_diagnostic(conn,k,&d)))return e;
+    if(!d.board||!d.compiled||!d.running||d.status.mode==EG_CONN_OFF||
+       (d.status.owners&(UINT32_C(1)<<u->owner))||
+       (k==EG_CONN_STA&&!d.ready))return ESP_ERR_INVALID_STATE;
+    if((e=eg_conn_request(conn,k,u->owner)))return e;
+    int64_t start=esp_timer_get_time();
+    for(;;){
+        if((e=eg_net_pump(net,0)))break;
+        unsigned actual;eg_conn_status_t c;
+        if((e=eg_conn_status(conn,k,&c)))break;
+        if(!(c.owners&(UINT32_C(1)<<u->owner))||c.state==EG_CONN_FAILED||c.state==EG_CONN_QUARANTINED){e=ESP_ERR_INVALID_STATE;break;}
+        if((e=route(u,&actual)))break;
+        if(actual==k&&c.state==EG_CONN_READY){*kind=k;return ESP_OK;}
+        if(actual!=EG_NET_NONE&&actual!=k){e=ESP_ERR_INVALID_STATE;break;}
+        if(esp_timer_get_time()-start>=INT64_C(15000000)){e=ESP_ERR_TIMEOUT;break;}
+        /* A bounded owner wait; no background task or busy loop. */
+        vTaskDelay(pdMS_TO_TICKS(100)?pdMS_TO_TICKS(100):1);
+    }
+    esp_err_t release=eg_conn_release(conn,k,u->owner);return release?release:e;
+}
+static esp_err_t source_ready(const eg_firmware_update_t *u)
+{
+    if(!ready(u))return ESP_ERR_INVALID_STATE;
+    if(release_ca_size<=1)return ESP_ERR_NOT_SUPPORTED;
+    eg_firmware_status_t status;
+    if(eg_firmware_status(u->firmware,&status)||status.phase!=EG_FW_READY)return ESP_ERR_INVALID_STATE;
+    char source[EG_FIRMWARE_URL_MAX+1];esp_err_t e=eg_config_firmware_url_read(source);
+    return e?e:eg_firmware_update_url_valid(source)?ESP_OK:ESP_ERR_INVALID_STATE;
+}
+static esp_err_t check_release(const eg_firmware_update_t *u,eg_firmware_release_t *out)
+{
+    esp_err_t e=source_ready(u);if(e)return e;
+    unsigned kind;e=hold_route(u,&kind);if(e)return e;
+    e=discover(u,(const char *)release_ca,release_ca_size,out,true,kind);
+    esp_err_t cleanup=eg_conn_release(u->network->connections,kind,u->owner);
+    return e?e:cleanup;
+}
+
+esp_err_t eg_firmware_update_apply(const eg_firmware_update_t *u,eg_fw_update_method_t method)
+{
+#if defined(EG_BUILD_HAS_FIRMWARE_SD)
+    if(method!=EG_FW_UPDATE_SD)return ESP_ERR_NOT_SUPPORTED;
+#elif defined(EG_BUILD_HAS_OTA_SINGLE)
+    (void)u;(void)method;return ESP_ERR_NOT_SUPPORTED;
+#else
+    if(method!=EG_FW_UPDATE_AB)return ESP_ERR_NOT_SUPPORTED;
+#endif
+#if !defined(EG_BUILD_HAS_OTA_SINGLE) || defined(EG_BUILD_HAS_FIRMWARE_SD)
+    esp_err_t e=source_ready(u);if(e)return e;
+    unsigned kind;e=hold_route(u,&kind);if(e)return e;
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+    e=sd_action(u,false,true,true,kind);
+#else
+    uint32_t token=0;e=stage(u,true,kind,&token);
+#endif
+    esp_err_t cleanup=eg_conn_release(u->network->connections,kind,u->owner);
+    if(!e)e=cleanup;
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+    if(!e)e=sd_action(u,true,false,false,0);
+#else
+    if(!e)e=activate_ab(u,token);
+    /* A cleanup/activation failure must never grant a restart. Cancel only a
+     * still-staged token from this call; never touch an activated partition. */
+    if(e&&token){eg_ota_progress_t p;if(eg_ota_progress(u->firmware->context,&p)&&p.token==token&&p.state==EG_OTA_STAGED){
+        esp_err_t cancel=eg_ota_cancel(u->firmware->context,token);if(cancel)e=cancel;}}
+#endif
+    return !e&&!eg_firmware_restart_ready(u->firmware)?ESP_ERR_INVALID_STATE:e;
+#endif
+}
+
+bool eg_firmware_update_health_sample(const eg_lifecycle_t *lc,const eg_config_state_t *cfg,size_t free_bytes,size_t largest_bytes)
+{
+    const eg_firmware_health_t evidence={EG_FW_CHECK_SELF_TEST,EG_FW_CHECK_SELF_TEST,0};
+    return cfg&&eg_config_writable(cfg)&&!eg_config_safe_requested(cfg)&&
+        free_bytes>=16384u&&largest_bytes>=4096u&&eg_firmware_health(lc,&evidence)==EG_FW_HEALTH_READY;
+}
+
 bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *restart)
 {
     if(!line||strncmp(line,"firmware",8)||(line[8]&&line[8]!=' '))return false;
@@ -201,6 +294,12 @@ bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *rest
 #else
         puts("firmware stage confirm | cancel TOKEN | activate TOKEN");
 #endif
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+        puts("firmware update sd confirm (verified SD staging and orderly restart)");
+#elif !defined(EG_BUILD_HAS_OTA_SINGLE)
+        puts("firmware update ab confirm (verified inactive-slot staging and orderly restart)");
+#endif
+        puts("firmware health auto on | health auto off | health auto");
         puts("firmware accept healthy | reject confirm | restart confirm (then exit)");
         goto done;
     }
@@ -214,21 +313,30 @@ bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *rest
         if(!e)printf("firmware source=%s\n",*url?url:"(unset)");
     }else if(!strncmp(cmd,"source set ",11)&&cmd[11])e=eg_firmware_update_source(u,cmd+11);
     else if(!strcmp(cmd,"source clear"))e=eg_firmware_update_source(u,"");
-    else if(!strcmp(cmd,"check")){
+    else if(!strcmp(cmd,"health auto")){
+        bool enabled;e=eg_config_firmware_auto_read(&enabled);if(!e)printf("firmware automatic trial health=%s\n",enabled?"on":"off");
+    }else if(!strcmp(cmd,"health auto on")||!strcmp(cmd,"health auto off")){
+        if(ready(u))e=eg_config_firmware_auto_write(u->config,!strcmp(cmd,"health auto on"));
+    }else if(!strcmp(cmd,"update ab confirm")||!strcmp(cmd,"update sd confirm")||!strcmp(cmd,"update single confirm")){
+        if(restart&&u->exit_requested){
+            eg_fw_update_method_t method=!strcmp(cmd,"update ab confirm")?EG_FW_UPDATE_AB:!strcmp(cmd,"update sd confirm")?EG_FW_UPDATE_SD:EG_FW_UPDATE_SINGLE;
+            e=eg_firmware_update_apply(u,method);
+            if(!e){*restart=true;*u->exit_requested=true;puts("Verified update selected; orderly restart requested");}
+        }
+    }else if(!strcmp(cmd,"check")){
         eg_firmware_release_t r;
-        e=release_ca_size<=1?ESP_ERR_NOT_SUPPORTED:
-          eg_firmware_update_discover(u,(const char *)release_ca,release_ca_size,&r);
+        e=check_release(u,&r);
         if(!e)printf("Authenticated release %u.%u.%u (%" PRIu32 " bytes); image not downloaded\n",r.version[0],r.version[1],r.version[2],r.image_bytes);
     }
 #ifdef EG_BUILD_HAS_OTA_SINGLE
     else if(!strcmp(cmd,"recovery confirm"))e=eg_firmware_activate(u->firmware,u->lifecycle,0,NULL,0);
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
-    else if(!strcmp(cmd,"stage confirm"))e=sd_action(u,false,true);
-    else if(!strcmp(cmd,"sd verify"))e=sd_action(u,false,false);
-    else if(!strcmp(cmd,"install confirm"))e=sd_action(u,true,false);
+    else if(!strcmp(cmd,"stage confirm"))e=sd_action(u,false,true,false,0);
+    else if(!strcmp(cmd,"sd verify"))e=sd_action(u,false,false,false,0);
+    else if(!strcmp(cmd,"install confirm"))e=sd_action(u,true,false,false,0);
 #endif
 #else
-    else if(!strcmp(cmd,"stage confirm"))e=stage(u);
+    else if(!strcmp(cmd,"stage confirm"))e=stage(u,false,0,NULL);
     else if(!strncmp(cmd,"cancel ",7)){
         uint32_t token;if(ready(u)&&token_parse(cmd+7,&token))e=eg_ota_cancel(u->firmware->context,token);
     }else if(!strncmp(cmd,"activate ",9)){

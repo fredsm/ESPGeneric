@@ -1022,3 +1022,82 @@ selection. Actual SD media/power interruption, bootloader rollback,
 provisioned TLS peak heap and stack high-water still require hardware
 qualification. Stage 10 implementation is complete; native CI and physical
 qualification are separate validation gates.
+
+
+## 10AF / 10AH - one-step update and opt-in automatic trial health
+
+The existing `firmware-update` and `firmware-sd` selections retain their
+partition layout, compatibility identity, native writers and individual
+manual commands. The new local commands are composition-specific:
+
+| Command | Effect |
+| --- | --- |
+| `firmware check` | Authenticate release metadata, with a temporary manager-owned ready uplink lease |
+| `firmware update ab confirm` | A/B only: fetch and verify the release, stage inactive slot, release uplink, rehash/activate, exit the console and restart after orderly shutdown |
+| `firmware update sd confirm` | SD only: fetch and stage signed pair, release uplink, reread SD and select recovery, exit the console and restart after orderly shutdown |
+| `firmware health auto` | Read the persisted automatic trial policy (default OFF) |
+| `firmware health auto on` / `firmware health auto off` | Explicitly change the automatic trial policy; no write on unchanged value |
+
+No fallback to a different method, no radio-mode override, no automatic
+update at boot, and no restart on a failed transfer, verification, lease
+release, console close, live boot-selection check or lifecycle shutdown.
+A/B cancellation is limited to the operation's still-staged token. Existing
+manual `firmware stage`, `activate`, `install`, `restart`, `accept` and
+`reject` remain available. SD directory/archive rules and restoration remain
+unchanged pending 10AI; download and installation cannot promise recovery of
+an older backup on their own.
+
+The coordinator acquires only its exclusive M_OTA lease through the existing
+connection manager. An already connected STA or Ethernet default route may
+be used. If no default route exists, an eligible Ethernet provider in an
+already allowed AUTO/ON mode may be acquired for up to 15 seconds; a disabled
+provider is never enabled, and an unconnected Wi-Fi station still needs its
+explicit RAM-only profile. The transfer adapter borrows this lease rather
+than duplicating or releasing it, and continues to check the live interface,
+IP and connection generation. The caller releases only its owned lease
+before boot selection. No task, polling service or additional image buffer.
+
+Automatic trial health is explicitly enabled in the existing firmware NVS
+namespace (a two-byte versioned string value). Manual acceptance remains the
+default. Only a native PENDING_VERIFY image with enabled policy arms one
+30-second ESP timer before lifecycle initialization; normal/manual boots
+create no timer. At successful lifecycle completion the owner samples the
+existing required/boot manager evidence, valid normal config and current
+internal heap (at least 16 KiB free and 4 KiB largest block) four times over
+three seconds. No Wi-Fi link, display, optional unselected device or wall
+clock is required. All checks must pass, the timer must stop/delete cleanly,
+and the native trial must still be pending for automatic acceptance. Health
+failure attempts the existing backend rejection and orderly shutdown, then
+resets the unaccepted trial. If the owner stalls during initialization or
+health checks the one-shot timer resets the trial; hardware watchdog and
+actual bootloader fallback still require device qualification. This is not
+an application-specific functional test or protection from arbitrary total
+CPU/timer-service failure. Timer setup failure leaves manual acceptance
+available rather than accepting on missing evidence.
+
+### 10AG - SD-less HTTPS recovery admission (not yet enabled)
+
+The existing factory recovery is intentionally 512 KiB, UART/optional SD only;
+its SDK component and partition size gates prohibit networking. The native
+Wi-Fi provider deliberately retains no persistent credentials across reset.
+A direct HTTPS self-overwrite mode therefore needs a separately provisioned,
+versioned larger recovery layout, explicit verified network bootstrap
+(including recovery-only DHCP or appropriately protected Wi-Fi credentials),
+release-server CA, and a durable request bound to the authenticated release.
+The network recovery should verify the complete release in a first bounded
+HTTPS pass before erasing, then verify the exact same signed image during
+installation and flash readback. Without SD or a second slot no old-image
+rollback is possible after erase; interrupted writes must remain recoverable
+through the independent authenticated network or UART path.
+Do not silently repurpose the existing recovery partition, save Wi-Fi
+credentials, or offer a direct update command that selects a recovery image
+incapable of downloading. Until this optional profile is designed and native
+size/heap qualified, `firmware update single confirm` returns NOT_SUPPORTED;
+SD-less recovery retains its current signed UART maintenance ingress. The
+A/B and SD-assisted HTTPS paths remain available on supported compositions.
+
+The existing 259 native cases and memory ceilings are retained. Host faults
+cover owned/borrowed connections, no eligible uplink, bounded connect wait,
+cleanup and activation failures, different strategy refusal, persistent
+manual/auto policy, heap thresholds and native trial timer failures. Physical
+trial acceptance, timeout and bootloader fallback are separate hardware gates.

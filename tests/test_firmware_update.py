@@ -48,3 +48,15 @@ class FirmwareUpdateTests(unittest.TestCase):
                     if single:sources += [ROOT/"recovery/main/recovery_policy.c"]
                     subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic","-DCONFIG_IDF_TARGET_"+target+"=1","-DEG_CONSOLE_FIRMWARE_UPDATE=1","-I"+str(temp),*["-I"+str(x) for x in includes],*[str(p) for p in sources],str(ROOT/"tests/firmware_update_test.c"),"-o",str(exe)],check=True)
                     subprocess.run([str(exe)],check=True)
+
+    def test_trial_guard(self):
+        cc=shutil.which(os.environ.get("CC","gcc"))
+        self.assertIsNotNone(cc)
+        comp=ROOT/"components"
+        includes=[ROOT/"tests"/d for d in ("ota_https_stubs","ota_stubs","network_stubs","stubs")]
+        includes += [comp/c/"include" for c in ("eg_firmware_update","eg_firmware_common","eg_config","eg_network","eg_connectivity","eg_events","eg_lifecycle","eg_capabilities","eg_platform")]
+        for target in ("ESP32S3","ESP32P4"):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as tmp:
+                exe=Path(tmp)/"trial.exe"
+                subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic","-DCONFIG_IDF_TARGET_"+target+"=1",*["-I"+str(x) for x in includes],str(comp/"eg_firmware_update/eg_firmware_trial.c"),str(ROOT/"tests/firmware_trial_test.c"),"-o",str(exe)],check=True)
+                subprocess.run([str(exe)],check=True)

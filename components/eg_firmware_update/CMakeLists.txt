@@ -9,9 +9,9 @@ endif()
 if("eg_firmware_sd" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND extra_requires eg_firmware_sd)
 endif()
-idf_component_register(SRCS "eg_firmware_update.c" "eg_firmware_url.c" ${extra_sources}
+idf_component_register(SRCS "eg_firmware_update.c" "eg_firmware_url.c" "eg_firmware_trial.c" ${extra_sources}
     INCLUDE_DIRS "include" PRIV_INCLUDE_DIRS "../eg_ota_https/include" "../eg_ota" "../../recovery/main" "${eg_build_dir}/generated/composition"
-    REQUIRES eg_firmware_common eg_network eg_config PRIV_REQUIRES ${extra_requires})
+    REQUIRES eg_firmware_common eg_network eg_config PRIV_REQUIRES esp_timer app_update esp_system freertos ${extra_requires})
 if("eg_ota_single" IN_LIST EG_SELECTED_COMPONENTS)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE EG_DISCOVERY_ONLY=1)
 endif()

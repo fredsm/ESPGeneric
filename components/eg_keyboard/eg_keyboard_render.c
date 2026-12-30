@@ -31,6 +31,11 @@ static esp_err_t prepare(const eg_keyboard_layout_request_t *q,eg_keyboard_layou
     if(preview->width<12)return ESP_ERR_NOT_SUPPORTED;
     return ESP_OK;
 }
+bool eg_keyboard_render_fits(const eg_keyboard_layout_request_t *q)
+{
+    eg_keyboard_layout_request_t keys;eg_keyboard_rect_t preview;
+    return prepare(q,&keys,&preview)==ESP_OK;
+}
 esp_err_t eg_keyboard_render_open(eg_keyboard_render_t *r,eg_keyboard_modal_t *m,
     eg_keyboard_t *k,eg_ui_input_t *router,const eg_keyboard_request_t *request,const eg_keyboard_layout_request_t *q)
 {

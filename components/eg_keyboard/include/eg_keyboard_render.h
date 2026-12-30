@@ -23,6 +23,8 @@ typedef struct {
  * Uses actual 6x8 bitmap font or larger metrics. Full-screen modal clears
  * the parent; no input actions until its complete first/page paint.
  * Contexts and buffers remain caller-owned for the entire presentation. */
+/* Geometry-only preflight: no editor, renderer or router state changes. */
+bool eg_keyboard_render_fits(const eg_keyboard_layout_request_t *);
 esp_err_t eg_keyboard_render_open(eg_keyboard_render_t *,eg_keyboard_modal_t *,
     eg_keyboard_t *,eg_ui_input_t *,const eg_keyboard_request_t *,const eg_keyboard_layout_request_t *);
 esp_err_t eg_keyboard_render_relayout(eg_keyboard_render_t *,eg_keyboard_modal_t *,const eg_keyboard_layout_request_t *);

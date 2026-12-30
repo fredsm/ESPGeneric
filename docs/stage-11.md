@@ -359,7 +359,62 @@
   parent renderer regressions run both with and without keyboard
   glyph support. Native matrix and flash/RAM budgets remain unchanged.
 
-## Remaining agreed plan
+## 11V - Existing UI owner integration
 
-- 11V-11X: reference integration, verification, documentation and full CI
-  closure.
+- Opt-in owner-local render progress and modal share the already allocated
+  512-byte packet scratch and existing input/tool/event loop. No new task,
+  queue, framebuffer, persistent allocation or background polling.
+- The current view may request a modal after a fully painted action; input
+  boundaries and terminal result handling stay on the same owner task.
+  Close before owner-local buffers expire. No keyboard opens at boot.
+- Existing reference Uptime/Free heap actions and headless tool frontends
+  remain unchanged. A keyboard-enabled display composition with
+  reference-tools can opt the existing Wait milliseconds tool into its
+  typed action only when the active input methods and geometry can fit the
+  preview and keys. Prefer touch/hybrid; physical-only fallback requires
+  select plus a navigation button or encoder.
+
+## 11W - Reference caller and regression
+
+- Open Wait milliseconds and select INPUT. A digits-only modal
+  accepts 1..60000 milliseconds (five characters maximum). Its caller
+  owns two six-byte buffers; invalid confirmation stays in the editor.
+  Enter confirms, then the same typed U32 tool launch path is executed
+  once. Back/Home/Cancel never start a wait. No keyboard tool, new
+  descriptor, preference, automation rule or stored text is introduced.
+- For future text fields use eg_keyboard_render_open with the caller's
+  own workspace, destination, limits, optional validator and desired
+  initial mode; use the modal terminal result, not a raw text pointer,
+  to apply confirmed values. The same adaptive QWERTY, split, paged,
+  numeric and symbol layouts are available. Sensitive fields use
+  sensitive=true and clear the destination when finished consuming it.
+- Host tests include typed Run opt-in (unavailable beforehand), invalid
+  confirmation, real touch input through the modal and renderer, exactly
+  one typed invocation, cancel with destination preserved, and geometry
+  preflight. Prior keyboard and keyboard-disabled regressions remain.
+
+## 11X - Verification and delivery
+
+Keyboard remains absent from default/named bare-board compositions.
+Select ui-keyboard in the firmware configuration/build profile features
+array, not the board JSON. Include a verified board display and a
+compatible touch or physical input path for on-device presentation.
+For the optional demonstration select reference-tools as well, and use
+the display owner firmware (no serial-console feature). The CI
+providerless and synthetic display fixtures are compile-time checks,
+not claims of physical hardware validation.
+
+Stage 11S-11U native Fast CI measured these values before final owner
+integration; the same memory gates must pass again in Stage 11X:
+
+| Target / keyboard case | Binary bytes / limit | Static DIRAM bytes / limit |
+| --- | ---: | ---: |
+| S3 providerless | 193984 / 196208 | 49279 / 51159 |
+| S3 display fixture | 286464 / 289104 | 59663 / 61623 |
+| P4 providerless | 205728 / 206128 | 66988 / 68868 |
+| P4 display fixture | 318448 / 319344 | 85122 / 87082 |
+
+Final closure requires Fast CI and the independent Full CI matrix to
+pass for both targets, including disabled-feature isolation and all
+unchanged memory budgets. Hardware display/input testing is a separate
+follow-up; synthetic fixtures cannot establish hardware behavior.

@@ -1,2 +1,3 @@
-idf_component_register(SRCS "eg_keyboard.c" INCLUDE_DIRS "include" REQUIRES eg_capabilities eg_events esp_common)
+idf_component_register(SRCS "eg_keyboard.c" "eg_keyboard_layout.c" INCLUDE_DIRS "include" REQUIRES eg_capabilities eg_events esp_common)
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-u eg_keyboard_init" "-u eg_keyboard_shutdown" "-u eg_keyboard_active" "-u eg_keyboard_open" "-u eg_keyboard_view" "-u eg_keyboard_insert" "-u eg_keyboard_cursor" "-u eg_keyboard_backspace" "-u eg_keyboard_delete" "-u eg_keyboard_clear" "-u eg_keyboard_confirm" "-u eg_keyboard_cancel")
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u eg_keyboard_layout_select" "-u eg_keyboard_layout_count" "-u eg_keyboard_layout_at" "-u eg_keyboard_layout_hit")

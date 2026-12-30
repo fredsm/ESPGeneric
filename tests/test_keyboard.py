@@ -51,3 +51,13 @@ class KeyboardTests(unittest.TestCase):
             exe = Path(tmp) / ("keyboard.exe" if os.name == "nt" else "keyboard")
             subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", *includes, *map(str, sources), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
+
+    def test_layout(self):
+        cc = shutil.which(os.environ.get("CC", "cc"))
+        self.assertIsNotNone(cc)
+        includes = ["-I" + str(ROOT / "tests/stubs"), "-I" + str(ROOT / "components/eg_keyboard/include")]
+        sources = [ROOT / "tests/keyboard_layout_test.c", ROOT / "components/eg_keyboard/eg_keyboard_layout.c"]
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / ("keyboard-layout.exe" if os.name == "nt" else "keyboard-layout")
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", *includes, *map(str, sources), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)

@@ -231,8 +231,73 @@
   the 265-case matrix and existing memory limits. Hardware usability,
   real touch/physical routing and actual rendering are not yet verified.
 
-## Remaining agreed plan
-- 11P-11R: touch, buttons and rotary, focus navigation, modal ownership
-  and parent restoration. 11S-11U: bounded rendering, password handling,
+## 11P - Touch integration
+
+- Reuse the existing UI input queue, owner-task pump, touch edge latches
+  and classified UP+TAP contract. A keyboard tap must begin and end on
+  the same key and source, with no intervening cancellation or move
+  outside the key. Margins, gaps, raw taps, duplicates, holds and swipes
+  do not edit, repeat, navigate the parent or launch a tool.
+- Touch is enabled only when requested for the selected geometry. A
+  physical-only layout never accepts tiny-key touch selection. Actual
+  gesture provider output is covered by host tests, with no new hardware
+  claims, polling, input queue, task or timer.
+
+## 11Q - Physical focus and activation
+
+- Reuse the configured existing input keymap and separate source latches
+  for button, encoder and virtual select/previous/next. Rotary steps
+  move row-major focus with bounded modular arithmetic, including
+  INT16_MIN/MAX. Focus wraps only within the current page; activating
+  explicit page/mode controls reuses the semantic editor and resets focus.
+- Short select activates on a matched release; long select consumes the
+  short release without repetition. Back/Home (including long press)
+  cancel the modal only. Unknown keys and global gestures are consumed
+  while modal ownership is active. Hybrid input supports both methods;
+  touch-only does not move/select using physical focus. No implicit
+  single-button mapping; boards supply the existing select/movement
+  actions or a rotary input when physical selection is needed.
+- Existing Home focus is hidden during the modal; keyboard focus has a
+  separate read-only accessor, available to the future renderer.
+
+## 11R - Modal ownership and parent restoration
+
+- Feature-gated generic modal adapter in the existing UI input router,
+  enabled by the resolved keyboard component selection. The public ABI
+  define is propagated to dependent components. Without the feature,
+  modal fields, functions and keyboard dependencies are absent. The
+  48-byte target router fence remains unchanged.
+- Caller-owned keyboard modal context (maximum 48 target bytes, no
+  global instance) contains the selected 16-byte geometry, token,
+  adapter binding, cached mode/page/count and recoverable error/result.
+  No per-key array. The 40-byte editor and original text ownership are
+  unchanged. The adapter checks current session ownership and readiness
+  on every input boundary, with derived page data cached between edits.
+- Explicit open on an already active router/display, either on the UI
+  owner task or within the current tool view sink; validate viewport and
+  mode before opening text. No provider starts, tool launch, or parent
+  route mutation. Enter/Cancel retain the original history and restore
+  prior Home focus. Back/Home cancel rather than navigating parent.
+  External parent revision changes cancel without restoring an obsolete
+  route. Read result and last_error separately; buffer-full and rejected
+  confirmation do not terminate the modal or the UI pump.
+- Open, close, mode/page/case changes and relayout clear held edges and
+  discard the pending queue snapshot across pump budgets. Relayout
+  preserves text/mode/case, resets page/focus and requires unchanged
+  input method flags. Display/input/readiness loss, router stop/shutdown
+  and stale tokens cancel the old ownership without replaying events
+  or touching any newer session. A display loss does not consume the
+  pending queue. All cancel paths retain the destination and use the
+  editor's secure workspace cleanup.
+- Host tests exercise modal input via real gesture events, mapped buttons
+  and rotary, small physical and touch layouts, source mismatches,
+  validation/reentry, focus restoration, stale queues and lifecycle loss.
+  Existing router regression runs with modal support both off and on.
+  Native symbols are gated by ui-keyboard; no changes to the 265-case
+  catalog or memory budgets. Actual visible keyboard rendering and the
+  reference tool integration remain deferred; no invisible keyboard is
+  opened automatically by existing firmware.
+
+## Remaining agreed plan 11S-11U: bounded rendering, password handling,
   text preview, presentation/lifecycle. 11V-11X: reference integration,
   verification, documentation and full CI closure.

@@ -1,0 +1,188 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "ESPGeneric: Select and build firmware",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "${workspaceFolder}/.vscode/espgeneric-build.sh",
+        "${config:idf.currentSetup}",
+        "build",
+        "--interactive"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [
+        "$gcc"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated"
+      },
+      "windows": {
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder}/.vscode/espgeneric-build.ps1",
+          "-SdkPath",
+          "${config:idf.currentSetup}"
+        ]
+      }
+    },
+    {
+      "label": "ESPGeneric: Build P4 minimal",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "${workspaceFolder}/.vscode/espgeneric-build.sh",
+        "${config:idf.currentSetup}",
+        "build",
+        "p4-minimal"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "problemMatcher": [
+        "$gcc"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated"
+      },
+      "windows": {
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder}/.vscode/espgeneric-build.ps1",
+          "-SdkPath",
+          "${config:idf.currentSetup}",
+          "-Configuration",
+          "p4-minimal"
+        ]
+      }
+    },
+    {
+      "label": "ESPGeneric: Build S3 minimal",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "${workspaceFolder}/.vscode/espgeneric-build.sh",
+        "${config:idf.currentSetup}",
+        "build",
+        "s3-minimal"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "problemMatcher": [
+        "$gcc"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated"
+      },
+      "windows": {
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder}/.vscode/espgeneric-build.ps1",
+          "-SdkPath",
+          "${config:idf.currentSetup}",
+          "-Configuration",
+          "s3-minimal"
+        ]
+      }
+    },
+    {
+      "label": "ESPGeneric: Flash firmware",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "${workspaceFolder}/.vscode/espgeneric-build.sh",
+        "${config:idf.currentSetup}",
+        "flash",
+        "--interactive",
+        "${input:espGenericPort}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "focus": true
+      },
+      "windows": {
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder}/.vscode/espgeneric-build.ps1",
+          "-SdkPath",
+          "${config:idf.currentSetup}",
+          "-Action",
+          "Flash",
+          "-Port",
+          "${input:espGenericPort}"
+        ]
+      }
+    },
+    {
+      "label": "ESPGeneric: Monitor firmware",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "${workspaceFolder}/.vscode/espgeneric-build.sh",
+        "${config:idf.currentSetup}",
+        "monitor",
+        "--interactive",
+        "${input:espGenericPort}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "focus": true
+      },
+      "windows": {
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-File",
+          "${workspaceFolder}/.vscode/espgeneric-build.ps1",
+          "-SdkPath",
+          "${config:idf.currentSetup}",
+          "-Action",
+          "Monitor",
+          "-Port",
+          "${input:espGenericPort}"
+        ]
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "espGenericPort",
+      "description": "Enter the verified serial port (e.g. COM5 or /dev/ttyUSB0 or /dev/cu.usbmodem...). Flash writes to this device.",
+      "type": "promptString"
+    }
+  ]
+}

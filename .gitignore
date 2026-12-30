@@ -5,7 +5,10 @@
 /sdkconfig.old
 /managed_components/
 # Local editor and tooling state
-/.vscode/
+/.vscode/*
+!/.vscode/tasks.json
+!/.vscode/espgeneric-build.ps1
+!/.vscode/espgeneric-build.sh
 /.idea/
 __pycache__/
 *.pyc

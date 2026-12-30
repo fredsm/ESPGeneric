@@ -4,6 +4,16 @@
 
 Run commands from the repository root.
 
+## VS Code tasks (optional)
+
+The shared `.vscode/tasks.json` calls the same `tools/build.py` frontend via PowerShell on Windows or Bash on Linux/macOS. Install ESP-IDF v5.5.2 and select it in **ESP-IDF: Select Current ESP-IDF Version** in the ESP-IDF extension; the tasks use that workspace's `idf.currentSetup`. Each task activates the selected SDK first. Set `IDF_TOOLS_PATH` in the environment before starting VS Code if your SDK tools are in a custom location. On Windows, the launcher recognizes the standard EIM tools root `C:\Espressif\tools` if present; otherwise it uses the SDK default. The local `.vscode/settings.json` remains ignored.
+
+- **Ctrl+Shift+B** (Run Build Task): ESPGeneric interactive firmware selection and build.
+- **Tasks: Run Task**: quick P4/S3 minimal build, Flash firmware, or Monitor firmware.
+- Flash and Monitor require an explicit serial port (Windows `COM5`, Linux `/dev/ttyUSB0`, macOS `/dev/cu.usbmodem...`) and the matching board/firmware selection. Verify actual hardware and back up existing data before flashing. Monitoring requires a previously built matching ELF; it does not flash.
+
+The tasks do not replace the native compiler, install SDKs, or change CI. The extension's default build icon does not automatically select an ESPGeneric composition; use the project tasks instead.
+
 ## Select a configuration
 
 ```sh

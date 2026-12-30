@@ -7,6 +7,12 @@
 #include <string.h>
 #include <stdio.h>
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+#include "eg_firmware_sd.h"
+static eg_storage_t sd_storage;
+static unsigned sd_stage_count,sd_verify_count,activations;
+static bool bad_sd;
+#endif
 #ifndef EG_BUILD_HAS_OTA_SINGLE
 #include "eg_ota_https.h"
 #endif
@@ -18,7 +24,7 @@ static eg_network_t net;
 static eg_firmware_t fw;
 static eg_lifecycle_t lifecycle={.valid=true,.attempted=true,.mode=EG_BOOT_NORMAL};
 static eg_config_state_t config={.status=EG_CONFIG_DEFAULTS};
-static eg_firmware_update_t u={&fw,&net,&lifecycle,&config,23};
+static eg_firmware_update_t u={.firmware=&fw,.network=&net,.lifecycle=&lifecycle,.config=&config,.owner=23};
 esp_err_t nvs_flash_init_partition(const char *p){assert(!strcmp(p,"eg_config"));++opens;return ESP_OK;}
 esp_err_t nvs_flash_deinit_partition(const char *p){assert(!strcmp(p,"eg_config")&&opens);--opens;return ESP_OK;}
 esp_err_t nvs_open_from_partition(const char *p,const char *ns,nvs_open_mode_t m,nvs_handle_t *h)
@@ -40,7 +46,13 @@ esp_err_t eg_firmware_status(const eg_firmware_t *f,eg_firmware_status_t *s)
 esp_err_t eg_ota_https_fetch_manifest(eg_network_t *n,unsigned k,unsigned o,const eg_ota_https_config_t *c,uint8_t m[EG_FIRMWARE_MANIFEST_BYTES])
 {assert(n==&net&&k==EG_CONN_STA&&o==23&&c->ca_bytes==3);assert(!strcmp(c->manifest_url,"https://example.org/release/firmware.manifest"));assert(!strcmp(c->image_url,"https://example.org/release/firmware.bin"));++fetches;wire(m,version);if(malformed)m[0]=0;return ESP_OK;}
 esp_err_t eg_firmware_activate(eg_firmware_t *f,const eg_lifecycle_t *l,uint32_t t,void *s,size_t n)
-{(void)f;(void)l;(void)t;(void)s;(void)n;return ESP_ERR_INVALID_STATE;}
+{(void)f;(void)l;(void)t;(void)s;(void)n;
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+    ++activations;return ESP_OK;
+#else
+    return ESP_ERR_INVALID_STATE;
+#endif
+}
 esp_err_t eg_firmware_accept(eg_firmware_t *f,const eg_lifecycle_t *l,const eg_firmware_health_t *h)
 {(void)f;(void)l;(void)h;return ESP_ERR_INVALID_STATE;}
 esp_err_t eg_firmware_reject(eg_firmware_t *f,const eg_lifecycle_t *l)
@@ -57,6 +69,34 @@ esp_err_t eg_ota_manifest_check(const eg_ota_t *o,const uint8_t *m,size_t n,eg_o
 esp_err_t eg_ota_https_download(eg_ota_t *o,eg_network_t *n,unsigned k,unsigned own,const eg_ota_https_config_t *c,uint8_t s[EG_OTA_HTTPS_BUFFER_BYTES],eg_ota_https_result_t *r)
 {(void)o;(void)n;(void)k;(void)own;(void)c;(void)s;*r=(eg_ota_https_result_t){0};return ESP_ERR_INVALID_STATE;}
 esp_err_t eg_ota_cancel(eg_ota_t *o,uint32_t t){(void)o;(void)t;return ESP_ERR_INVALID_STATE;}
+#endif
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+esp_err_t eg_ota_https_stream_image(eg_network_t *n,unsigned kind,unsigned owner,
+    const eg_ota_https_config_t *c,uint32_t bytes,uint8_t scratch[EG_OTA_HTTPS_BUFFER_BYTES],
+    eg_ota_https_sink_t sink,void *ctx)
+{
+    assert(n==&net&&kind==EG_CONN_STA&&owner==23&&bytes==96&&c->ca_bytes==3&&scratch&&sink);
+    return sink(ctx,scratch,bytes);
+}
+static esp_err_t sd_sink(void *ctx,const uint8_t *p,size_t n)
+{assert(!ctx&&p&&n==96);return ESP_OK;}
+esp_err_t eg_firmware_sd_stage(eg_storage_t *s,uint8_t owner,const uint8_t m[EG_FW_SD_MANIFEST],
+    eg_fw_sd_admit_t admit,eg_fw_sd_stream_t stream,void *ctx,uint8_t scratch[EG_FW_SD_CHUNK],eg_fw_sd_result_t *r)
+{
+    assert(s==&sd_storage&&owner==23&&scratch);
+    esp_err_t e=admit(m);if(e)return e;
+    ++sd_stage_count;e=stream(ctx,96,scratch,sd_sink,NULL);
+    *r=(eg_fw_sd_result_t){.published=!e,.bytes=96};return e;
+}
+esp_err_t eg_firmware_sd_verify(eg_storage_t *s,uint8_t owner,eg_fw_sd_admit_t admit,
+    uint8_t scratch[EG_FW_SD_CHUNK],eg_fw_sd_result_t *r)
+{
+    assert(s==&sd_storage&&owner==23&&scratch);
+    ++sd_verify_count;
+    if(bad_sd)return ESP_ERR_INVALID_CRC;
+    uint8_t m[148];wire(m,version);esp_err_t e=admit(m);
+    *r=(eg_fw_sd_result_t){.published=!e,.bytes=96};return e;
+}
 #endif
 int main(void)
 {
@@ -87,5 +127,15 @@ int main(void)
     lifecycle.mode=EG_BOOT_SAFE;assert(eg_firmware_update_source(&u,"")&&eg_firmware_update_discover(&u,"CA",3,&result)&&fetches==before);
     lifecycle.mode=EG_BOOT_NORMAL;assert(!eg_firmware_update_source(&u,"")&&!opens);
     assert(eg_firmware_update_discover(&u,"CA",3,&result)&&fetches==before);
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+    u.sd_storage=&sd_storage;version=3;
+    assert(!eg_firmware_update_source(&u,"https://example.org/release"));
+    char stage_line[]="firmware stage confirm",verify_line[]="firmware sd verify",install_line[]="firmware install confirm";
+    bool restart=false;
+    assert(eg_firmware_update_line(stage_line,&u,&restart)&&sd_stage_count==1&&!activations&&!restart);
+    assert(eg_firmware_update_line(verify_line,&u,&restart)&&sd_verify_count==1&&!activations);
+    bad_sd=true;assert(eg_firmware_update_line(install_line,&u,&restart)&&sd_verify_count==2&&!activations);
+    bad_sd=false;assert(eg_firmware_update_line(install_line,&u,&restart)&&sd_verify_count==3&&activations==1&&!restart);
+#endif
     puts("firmware update URL/discovery passed");return 0;
 }

@@ -6,11 +6,17 @@ if("eg_ota_single" IN_LIST EG_SELECTED_COMPONENTS)
     set(extra_sources "../eg_ota_https/eg_ota_https.c" "../eg_ota/eg_ota_crypto.c" "../../recovery/main/recovery_policy.c")
     set(extra_requires eg_ota_single esp_http_client esp_timer lwip mbedtls esp_app_format)
 endif()
+if("eg_firmware_sd" IN_LIST EG_SELECTED_COMPONENTS)
+    list(APPEND extra_requires eg_firmware_sd)
+endif()
 idf_component_register(SRCS "eg_firmware_update.c" "eg_firmware_url.c" ${extra_sources}
     INCLUDE_DIRS "include" PRIV_INCLUDE_DIRS "../eg_ota_https/include" "../eg_ota" "../../recovery/main" "${eg_build_dir}/generated/composition"
     REQUIRES eg_firmware_common eg_network eg_config PRIV_REQUIRES ${extra_requires})
 if("eg_ota_single" IN_LIST EG_SELECTED_COMPONENTS)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE EG_DISCOVERY_ONLY=1)
+endif()
+if("eg_firmware_sd" IN_LIST EG_SELECTED_COMPONENTS)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE EG_FIRMWARE_SD_TRANSPORT=1)
 endif()
 # No implicit CA or trust-on-first-use. Optional immutable release-server CA.
 set(EG_FIRMWARE_CA_FILE "" CACHE FILEPATH "Firmware release HTTPS CA PEM")

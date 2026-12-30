@@ -29,3 +29,20 @@ def compatibility_id(selection):
 
 def artifact_paths(base, selection):
     return base + ((OTA_INITIAL_ARTIFACT,) if bool({"ota", "ota-single"} & set(selection["selected"])) else ())
+
+def firmware_sd_device(board, selected):
+    """Exactly one selected, dedicated, verified native SD device."""
+    from tools.board_profiles import require
+    drivers = set(selected) & {"storage-sdspi", "storage-sdmmc"}
+    require(board.get("schema_version") == 2 and board.get("routing_verified") and len(drivers) == 1,
+            "firmware-sd requires exactly one verified native SD driver")
+    devices = [d for d in board["devices"] if d["driver"] in drivers]
+    require(len(devices) == 1, "firmware-sd requires exactly one declared SD device")
+    device = devices[0]
+    interface = next(i for i in board["interfaces"] if i["id"] == device["interface"])
+    require(sum(d.get("interface") == interface["id"] for d in board["devices"]) == 1,
+            "firmware-sd requires a dedicated SD bus")
+    require(interface["kind"] == "spi" or
+            (interface["kind"] == "sdmmc" and interface["io_voltage_mv"] == 3300),
+            "firmware-sd requires fixed 3.3 V SDMMC or SDSPI")
+    return device["id"]

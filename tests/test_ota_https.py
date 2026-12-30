@@ -30,7 +30,12 @@ class OtaHttpsTests(unittest.TestCase):
             with self.subTest(target=target), tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp) / ("https.exe" if os.name == "nt" else "https")
                 subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                                "-DCONFIG_IDF_TARGET_" + target + "=1", *["-I" + str(p) for p in includes],
+                                "-DCONFIG_IDF_TARGET_" + target + "=1", "-DEG_FIRMWARE_SD_TRANSPORT=1", *["-I" + str(p) for p in includes],
                                 str(ROOT / "tests/ota_https_runtime_test.c"),
                                 str(comp / "eg_ota_https/eg_ota_https.c"), "-o", str(out)], check=True)
                 subprocess.run([str(out)], check=True)
+                subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                                "-DCONFIG_IDF_TARGET_" + target + "=1", "-DEG_DISCOVERY_ONLY=1",
+                                "-DEG_FIRMWARE_SD_TRANSPORT=1", *["-I" + str(p) for p in includes],
+                                "-c", str(comp / "eg_ota_https/eg_ota_https.c"),
+                                "-o", str(Path(tmp)/"single.o")], check=True)

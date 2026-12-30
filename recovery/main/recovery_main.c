@@ -18,6 +18,9 @@
 #include "recovery_https.h"
 #include "recovery_link.h"
 #include "recovery_ca.h"
+/* Keep the complete native HTTPS path linked in unprovisioned size builds.
+ * An empty anchor still fails closed at runtime. */
+static const volatile size_t recovery_ca_size=sizeof(recovery_ca);
 #endif
 #ifdef EG_REC_SD
 #include "recovery_sd.h"
@@ -482,7 +485,7 @@ static esp_err_t network_install(const esp_partition_t *factory,const esp_partit
     eg_rec_request_t req;size_t n=sizeof(req);
     esp_err_t e=nvs_get_blob(nvs,EG_REC_REQ_KEY,&req,&n);
     if(e==ESP_ERR_NVS_NOT_FOUND)return ESP_ERR_NOT_FOUND;
-    if(e||n!=sizeof(req)||!eg_rec_request_valid(&req)||sizeof(recovery_ca)<=1)return ESP_ERR_INVALID_VERSION;
+    if(e||n!=sizeof(req)||!eg_rec_request_valid(&req)||recovery_ca_size<=1)return ESP_ERR_INVALID_VERSION;
     eg_rec_info_t info;e=authenticated(req.manifest,&info);if(e)return e;
     eg_rec_checkpoint_t state;size_t len;e=load_checkpoint(nvs,&state,&len);if(e)return e;
     if(!eg_rec_admit(req.manifest,&info,eg_recovery_minimum,len?state.current:NULL))return ESP_ERR_INVALID_VERSION;

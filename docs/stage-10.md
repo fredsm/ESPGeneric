@@ -845,3 +845,70 @@ Existing 253 native cases and memory limits are retained; the fast planner
 selects both OTA strategy families and baseline smoke, including optional SD
 recovery compiles. Real bootloader rollback, power interruption and actual
 runtime stack/heap still require physical S3/P4 qualification.
+
+
+## 10AD — Unified firmware update tool and authenticated discovery
+
+The optional `firmware-update` feature adds a trusted physical serial-console
+interface to the existing unified firmware lifecycle. Select it explicitly with
+`ota-https,ota-activation` for A/B or `ota-single` for recovery. It adds
+`network` and `serial-console`; the board must also provide a ready station or
+Ethernet default route for HTTPS. It does not start a radio, join a network,
+run a web server, start a task or poll for updates. No source is set by default.
+This is a headless-capable local tool; no graphical or remote mutation UI is
+added in this increment.
+
+Provision a release-server CA PEM (1–8191 bytes) at native configure time with
+`-D EG_FIRMWARE_CA_FILE=/absolute/path/release-ca.pem` (idf.py CMake definition),
+in the same isolated build directory as the rest of the profile. No CA is
+embedded by default, and HTTPS commands then fail closed. Use the existing
+`CONFIG_EG_OTA_TRUST_KEY_HEX` for A/B or `CONFIG_EG_SINGLE_TRUST_KEY_HEX` for
+single-slot. The latter must match the independent factory recovery image.
+CA trust authenticates transport; only the compiled P-256 deployment key
+authenticates firmware. Keep private signing keys off-device.
+
+Publish the signed pair from the existing release tool at
+`BASE/firmware.manifest` and `BASE/firmware.bin`. The base URL is limited to 220
+ASCII characters, HTTPS only, DNS/IPv4 host with optional port and simple
+directory path (no credentials, queries, fragments, escapes or traversal).
+Trailing slash is optional. The setting uses the existing dedicated config
+partition, a versioned key in its own namespace, explicit NVS commit and
+no write on unchanged values. It never changes signing keys or boot metadata.
+
+| Local command | Effect |
+| --- | --- |
+| `firmware status` | Live strategy, phase, running and boot slot |
+| `firmware source` | Read saved HTTPS base URL |
+| `firmware source set HTTPS_BASE` / `firmware source clear` | Explicit persistent setting, normal boot only |
+| `firmware check` | Fetch exactly 148 bytes over verified TLS, authenticate and validate compatibility, version and image size; report release version and length, no image request |
+| `firmware stage confirm` | A/B only: independently re-fetch and authenticate manifest, stream image to inactive slot, verify and report token |
+| `firmware cancel TOKEN` / `firmware activate TOKEN` | A/B only: explicit staged update control |
+| `firmware recovery confirm` | Single only: select independent verified factory recovery, not the running app slot |
+| `firmware accept healthy` / `firmware reject confirm` | Explicit trial health decision through 10AC facade |
+| `firmware restart confirm` then `exit` | Re-read native selection, orderly shutdown, restart only if cleanup succeeds |
+
+Discovery shares the existing HTTPS transport: exact response size, ready
+connection ownership, bound interface, no redirects, transfer encoding or
+compression, bounded I/O and cleanup. A/B uses the existing manifest admission
+API; single-slot checks the same signed layout/compatibility identity, running
+version and authenticated recovery high-water checkpoint. A corrupt or absent
+checkpoint, missing key, invalid TLS, incompatible or non-newer release is
+not reported as available. Recovery remains the final installation authority.
+Discovery metadata alone does not prove the binary contents; installation
+always revalidates the manifest, complete binary, digest and native image.
+Single-slot download-to-SD is not added here: prepare the signed SD pair with
+the existing host staging utility or use the recovery UART transport. The
+application still contains no native flash writer in single-slot mode.
+
+Memory: no new manager, resident URL/cache, task, polling or sector buffer.
+The serial parser expands only in the selected composition (64 to 256 bytes);
+discover uses bounded call-local URL/manifest buffers, and A/B streaming borrows
+a single 1 KiB dynamic scratch buffer for the duration of the explicit request.
+TLS uses existing dynamic SDK buffers. A provisioned PEM adds at most 8192
+flash bytes. The three added native CI compositions preserve all 253 older
+cases (matrix now at 256), with provisional new-case ceilings based on existing
+OTA measurements: S3 A/B and single (950272 image/bin, 120000 DIRAM), P4
+single with native Ethernet (820000 image/bin, 115000 DIRAM). Existing ceilings
+and Stage 10 closure fences remain unchanged. Host tests exercise both strategies
+for both targets; existing P4 A/B native regression remains, but there is no
+separate native P4 A/B firmware-tool composition within this matrix.

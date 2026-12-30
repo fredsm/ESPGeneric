@@ -15,6 +15,9 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+#include "eg_firmware_update.h"
+#endif
 #ifdef EG_BUILD_HAS_OTA
 #include "eg_ota.h"
 #ifdef EG_BUILD_HAS_OTA_ACTIVATION
@@ -1461,6 +1464,19 @@ static void console_management(eg_console_command_t command)
 }
 #endif
 
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+static bool firmware_restart_requested;
+static bool firmware_console_line(char *line)
+{
+    const eg_firmware_update_t session={&firmware,&network,&lifecycle,&config,M_OTA};
+    return eg_firmware_update_line(line,&session,&firmware_restart_requested);
+}
+#if !defined(EG_BUILD_HAS_OTA_CONSOLE) && !defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_WEB_PANEL) && !defined(EG_BUILD_HAS_AUTOMATION_DISPATCH)
+static bool firmware_only_line(char *line,void *ctx){(void)ctx;return firmware_console_line(line);}
+static uint32_t firmware_only_wait(void *ctx){(void)ctx;return UINT32_MAX;}
+static int32_t firmware_only_close(void *ctx){(void)ctx;return ESP_OK;}
+#endif
+#endif
 #ifdef EG_BUILD_HAS_OTA_CONSOLE
 static bool ota_restart_requested;
 static bool ota_console_line(char *line)
@@ -1488,7 +1504,13 @@ static bool ota_console_line(char *line)
     return eg_ota_console_line(line,&management,&ota_management,&ota_restart_requested);
 }
 #if !defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_WEB_PANEL) && !defined(EG_BUILD_HAS_AUTOMATION_DISPATCH)
-static bool ota_only_line(char *line,void *ctx){(void)ctx;return ota_console_line(line);}
+static bool ota_only_line(char *line,void *ctx){
+    (void)ctx;
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+    if(firmware_console_line(line))return true;
+#endif
+    return ota_console_line(line);
+}
 static uint32_t ota_only_wait(void *ctx){(void)ctx;return UINT32_MAX;}
 static int32_t ota_only_close(void *ctx){(void)ctx;return ESP_OK;}
 #endif
@@ -1506,6 +1528,9 @@ static void console_command(eg_console_command_t command, void *context)
         eg_capabilities_set_ready(&capabilities, EG_CAP_SERIAL_CONSOLE, false);
         return;
     case EG_CONSOLE_HELP:
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+        puts("firmware help - unified firmware update tool");
+#endif
 #ifdef EG_BUILD_HAS_OTA_CONSOLE
         puts("ota help - local firmware management");
 #ifdef EG_BUILD_HAS_OTA_LOCAL
@@ -1736,6 +1761,9 @@ static uint32_t automation_console_wait(void *context)
 static bool automation_console_line(char *line,void *ctx)
 {
     (void)ctx;
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+    if(firmware_console_line(line))return true;
+#endif
 #ifdef EG_BUILD_HAS_OTA_CONSOLE
     if(ota_console_line(line))return true;
 #endif
@@ -1980,6 +2008,9 @@ static bool ui_run(void)
 #if defined(EG_BUILD_HAS_TOOL_CONSOLE) && defined(EG_BUILD_HAS_ADDON_MANAGER)
 static bool tools_and_addons_line(char *line,void *context)
 {
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+    if(firmware_console_line(line))return true;
+#endif
 #ifdef EG_BUILD_HAS_OTA_CONSOLE
     if(ota_console_line(line))return true;
 #endif
@@ -1991,9 +2022,12 @@ static bool tools_and_addons_line(char *line,void *context)
 }
 #endif
 
-#if (defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_CONSOLE)) && defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_ADDON_MANAGER) && !defined(EG_BUILD_HAS_WEB_PANEL)
+#if (defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_CONSOLE) || defined(EG_BUILD_HAS_FIRMWARE_UPDATE)) && defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_ADDON_MANAGER) && !defined(EG_BUILD_HAS_WEB_PANEL)
 static bool automation_and_tools_line(char *line,void *ctx)
 {
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+    if(firmware_console_line(line))return true;
+#endif
 #ifdef EG_BUILD_HAS_OTA_CONSOLE
     if(ota_console_line(line))return true;
 #endif
@@ -2013,6 +2047,9 @@ typedef struct {
 static bool panel_session_line(char *line,void *ctx)
 {
     eg_panel_session_t *s=ctx;
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+    if(firmware_console_line(line))return true;
+#endif
 #ifdef EG_BUILD_HAS_OTA_CONSOLE
     if(ota_console_line(line))return true;
 #endif
@@ -2113,7 +2150,7 @@ void app_main(void)
     const eg_console_hooks_t hooks={
 #ifdef EG_BUILD_HAS_ADDON_MANAGER
                                     .line=tools_and_addons_line,
-#elif defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_CONSOLE)
+#elif defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_CONSOLE) || defined(EG_BUILD_HAS_FIRMWARE_UPDATE)
                                     .line=automation_and_tools_line,
 #else
                                     .line=eg_tool_console_line,
@@ -2132,10 +2169,20 @@ void app_main(void)
 #elif defined(EG_BUILD_HAS_OTA_CONSOLE)
     const eg_console_hooks_t hooks={.line=ota_only_line,.wait_ms=ota_only_wait,.close=ota_only_close};
     const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
+#elif defined(EG_BUILD_HAS_FIRMWARE_UPDATE)
+    const eg_console_hooks_t hooks={.line=firmware_only_line,.wait_ms=firmware_only_wait,.close=firmware_only_close};
+    const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
 #else
     const int32_t error = eg_console_run(console_command, &pending);
 #endif
     if (error) ESP_LOGE(TAG, "Console unavailable: %" PRId32, error);
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+    if(firmware_restart_requested&&!error&&eg_firmware_restart_ready(&firmware)){
+        if(eg_lifecycle_shutdown(&lifecycle))esp_restart();
+        ESP_LOGE(TAG,"Firmware restart refused: manager cleanup failed");
+        return;
+    }
+#endif
 #ifdef EG_BUILD_HAS_OTA_CONSOLE
     if(ota_restart_requested&&!error&&eg_ota_manage_restart_ready(&ota_management)){
         if(eg_lifecycle_shutdown(&lifecycle))esp_restart();

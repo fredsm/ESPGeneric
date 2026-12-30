@@ -6,7 +6,11 @@
 extern "C" {
 #endif
 
+#ifdef EG_CONSOLE_FIRMWARE_UPDATE
+#define EG_CONSOLE_LINE_SIZE 256
+#else
 #define EG_CONSOLE_LINE_SIZE 64
+#endif
 
 typedef enum {
     EG_CONSOLE_NONE, EG_CONSOLE_INVALID, EG_CONSOLE_STARTED, EG_CONSOLE_STOPPED,

@@ -141,6 +141,16 @@ int main(void)
                 if(f==LINK_LOST||f==ROUTE_LOST||f==IP_CHANGED)assert(!writes&&cancels==1);
             }
         }
+        uint8_t manifest[EG_FIRMWARE_MANIFEST_BYTES];
+        const unsigned errors[]={BAD_TLS,REDIRECT,SHORT_MANIFEST,CHUNKED,COMPRESSED,DUPLICATE,NO_LENGTH,CLEANUP_FAIL,RELEASE_FAIL,INIT_FAIL};
+        reset(GOOD);
+        assert(!eg_ota_https_fetch_manifest(&net,kind,OWNER,&cfg,manifest));
+        assert(opened==1&&closed==1&&leases==releases&&manifest[0]==7&&!begins&&!writes);
+        for(unsigned i=0;i<sizeof(errors)/sizeof(errors[0]);i++){
+            reset(errors[i]);memset(manifest,9,sizeof(manifest));
+            assert(eg_ota_https_fetch_manifest(&net,kind,OWNER,&cfg,manifest));
+            assert(!manifest[0]&&opened==closed&&leases==releases&&!begins&&!writes);
+        }
         eg_ota_https_result_t r;
         reset(GOOD);cs.owners|=1u<<OWNER;assert(run(&r)&&!leases&&!opened);
         reset(GOOD);cs.state=EG_CONN_CONNECTING;assert(run(&r)&&!leases&&!opened);

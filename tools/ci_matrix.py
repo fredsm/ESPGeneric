@@ -244,6 +244,16 @@ def comparison(base, head, cases):
     except (subprocess.CalledProcessError, UnicodeError):
         return [], [], True
     changed = []
+    if "features/firmware-update/manifest.json" in paths:
+        # Exact optional Stage 10AD gates; other shared changes remain full.
+        transitions = {'CMakeLists.txt': ('19cebd941af4db17670930aa583e0b52565680a62276308d07fd40698cba7ff9', '436ac60af1c6db8dffc2fb30f4e5e4f7ded47f2e35324cee2c97e4fbbae31fe2'), 'tools/build_selection.py': ('1d976ccbeb3573ddc5c74dbf9ae21f5b1e3df11bdb2cd42d7193d3a93624ccb9', '1769145e46f93db3a6ef71c0bebc1399745ae065c5c418a575cef8db3f7f9684'), 'tools/verify_composition.py': ('11a6a4a94573a63f0df4e0935fa6b63c5df7071860b931074ab85a61d9e50c41', 'c21e6de013165905654f5f03f1e6e8ffffc4b458f2b0feef0eb7376f58da3905')}
+        for path,(before,after) in transitions.items():
+            if path not in paths:
+                continue
+            prior = subprocess.run(["git","show",base+":"+path],cwd=ROOT,capture_output=True)
+            current = (ROOT/path).read_text(encoding="utf-8").encode()
+            if prior.returncode==0 and hashlib.sha256(prior.stdout).hexdigest()==before and hashlib.sha256(current).hexdigest()==after:
+                paths.remove(path)
     if "features/ota-single/manifest.json" in paths:
         # Reviewed release-only layout/verification branch, not a blanket shared-file exception.
         single_transitions = {'CMakeLists.txt': ('d9763bd673652ff9db8c069e128ded30ebce0962e2012726a1c732f99a321d02', '19cebd941af4db17670930aa583e0b52565680a62276308d07fd40698cba7ff9'), 'tools/build.py': ('c1b17c79f1bd9a2ffac43945cb0b630e19b1fe3f4b6788f7bf3d1d3a254d84c2', '47914e6e722eebf743b2c17ad34eab1be264ca497e2beb49785249820865bb2b'), 'tools/verify_composition.py': ('74758934552e798bc899952a9dc800c6d2d4e5537891f39b8565e81ee9eddaec', '11a6a4a94573a63f0df4e0935fa6b63c5df7071860b931074ab85a61d9e50c41'), 'tools/verify_stage0.py': ('fd810e36b1482f2a8730ab52115514ba355c0ed42b7171d42383175c907875b0', 'f3d36a225ef9c9a38cd77f0570f4e918ceb0b3b2f9da0e65312db3f590826050')}

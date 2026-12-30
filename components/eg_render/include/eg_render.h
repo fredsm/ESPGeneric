@@ -26,6 +26,19 @@ esp_err_t eg_render_text(eg_display_t *m, uint16_t x, uint16_t y,
 esp_err_t eg_render_label_packet(eg_display_t *m,const eg_display_region_t *region,
     const char *text,size_t count,uint8_t scale,uint32_t fg,uint32_t bg,
     void *scratch,size_t capacity,uint16_t *x,uint16_t *y);
+#ifdef EG_RENDER_KEYBOARD
+/* Keyboard-only exact ASCII and a reserved control glyph (not editor
+ * text). Same one-packet bound as label_packet. LEFT aligns the preview;
+ * MASK uses '*' without reading text (NULL is valid). CARET inserts a
+ * visible cursor cell before the indexed character, including at end.
+ * ERROR prefixes '!'. No text copy, heap or changed ordinary font. */
+enum { EG_RENDER_KEYBOARD_LEFT=1u,EG_RENDER_KEYBOARD_MASK=2u,
+       EG_RENDER_KEYBOARD_CARET=4u,EG_RENDER_KEYBOARD_ERROR=8u };
+#define EG_RENDER_KEYBOARD_BACKSPACE 1u /* reserved glyph code, not a flag */
+esp_err_t eg_render_keyboard_packet(eg_display_t *,const eg_display_region_t *,
+    const char *text,size_t count,uint8_t scale,uint32_t fg,uint32_t bg,
+    uint8_t flags,uint16_t caret,void *scratch,size_t capacity,uint16_t *x,uint16_t *y);
+#endif
 #ifdef __cplusplus
 }
 #endif

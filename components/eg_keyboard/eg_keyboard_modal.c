@@ -1,7 +1,7 @@
 #include "eg_keyboard_modal.h"
 
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_keyboard_modal_t)<=48,"caller-owned modal must remain compact");
+_Static_assert(sizeof(eg_keyboard_modal_t)<=52,"caller-owned modal must remain compact");
 #endif
 _Static_assert((unsigned)EG_KEYBOARD_TOUCH==(unsigned)EG_UI_MODAL_TOUCH &&
     (unsigned)EG_KEYBOARD_PHYSICAL==(unsigned)EG_UI_MODAL_PHYSICAL,"input method agreement");
@@ -15,7 +15,7 @@ static bool mode(const eg_keyboard_modal_t *m,eg_keyboard_mode_view_t *v)
 { return owns(m)&&!eg_keyboard_mode_view(m->keyboard,m->token,&m->layout,v); }
 static void cache_page(eg_keyboard_modal_t *m,const eg_keyboard_mode_view_t *v)
 {
-    m->mode=v->mode;m->page=v->page;
+    m->mode=v->mode;m->page=v->page;m->uppercase=v->uppercase;
     m->count=eg_keyboard_mode_page_count(&m->layout,(eg_keyboard_mode_t)v->mode,v->page);
 }
 static uint8_t count(void *context)
@@ -43,19 +43,20 @@ static esp_err_t close_adapter(void *context)
 }
 static esp_err_t activate(void *context,uint8_t index,bool *changed)
 {
-    eg_keyboard_modal_t *m=context;eg_keyboard_mode_view_t before,after;
+    eg_keyboard_modal_t *m=context;eg_keyboard_mode_view_t after;
     eg_keyboard_key_t key;
     *changed=false;
-    if(!mode(m,&before)||!eg_keyboard_mode_page_at(&m->layout,(eg_keyboard_mode_t)before.mode,before.page,index,&key))
+    if(!count(m)||!eg_keyboard_mode_page_at(&m->layout,(eg_keyboard_mode_t)m->mode,m->page,index,&key))
         return ESP_ERR_INVALID_STATE;
     esp_err_t err=eg_keyboard_activate(m->keyboard,m->token,&m->layout,index);
-    m->last_error=err;
+    m->last_error=err;++m->revision;
     if(!err&&!eg_keyboard_active(m->keyboard)){
         m->result=key.action==EG_KEYBOARD_KEY_ENTER?EG_KEYBOARD_MODAL_CONFIRMED:EG_KEYBOARD_MODAL_CANCELLED;
         *changed=true;
     }else if(mode(m,&after)){
-        *changed=before.mode!=after.mode||before.page!=after.page||before.uppercase!=after.uppercase;
+        *changed=m->mode!=after.mode||m->page!=after.page||m->uppercase!=after.uppercase;
         cache_page(m,&after);
+        if(*changed&&m->present_methods)m->binding.methods=0; /* wait for new page paint */
     }else m->count=0;
     /* Full input, rejected validation and empty required text are
      * recoverable. Report via last_error, not a fatal UI pump failure.
@@ -106,7 +107,7 @@ esp_err_t eg_keyboard_modal_relayout(eg_keyboard_modal_t *m,const eg_keyboard_la
 {
     if(!m||!q)return ESP_ERR_INVALID_ARG;
     if(!owns(m)||!m->router)return ESP_ERR_INVALID_STATE;
-    if(q->input_methods!=m->binding.methods)return ESP_ERR_INVALID_ARG;
+    if(q->input_methods!=(m->present_methods?m->present_methods:m->binding.methods))return ESP_ERR_INVALID_ARG;
     eg_keyboard_layout_t l;esp_err_t err=geometry(m->router,q,&l);if(err)return err;
     eg_keyboard_mode_view_t v;if(!mode(m,&v))return ESP_ERR_INVALID_STATE;
     if(!eg_keyboard_mode_pages(&l,(eg_keyboard_mode_t)v.mode,NULL))return ESP_ERR_NOT_SUPPORTED;
@@ -114,7 +115,9 @@ esp_err_t eg_keyboard_modal_relayout(eg_keyboard_modal_t *m,const eg_keyboard_la
     err=eg_keyboard_mode_reset_page(m->keyboard,m->token);if(err)return err;
     m->layout=l;
     if(!mode(m,&v)){m->count=0;return ESP_ERR_INVALID_STATE;}
-    cache_page(m,&v);return ESP_OK;
+    cache_page(m,&v);++m->revision;
+    if(m->present_methods)m->binding.methods=0;
+    return ESP_OK;
 }
 uint8_t eg_keyboard_modal_focus(const eg_keyboard_modal_t *m)
 {

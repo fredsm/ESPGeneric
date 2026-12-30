@@ -213,7 +213,7 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
             selected.update(key(r) for r in cases if r["case"]=="automation-dispatch-ui")
         # OTA layout, authenticated streaming and HTTPS isolation are independent
         # regression gates; retain all OTA cases when the transport is changed.
-        if affected & {"ota", "ota-https", "ota-stream", "ota-local", "ota-activation", "ota-management", "ota-console"}:
+        if affected & {"ota", "ota-https", "ota-stream", "ota-local", "ota-activation", "ota-management", "ota-console", "firmware-update"}:
             selected.update(key(r) for r in cases if r["group"]=="ota")
         require(selected <= {key(r) for r in cases}, "unknown changed CI case")
         # At most two representatives per affected module per applicable
@@ -244,6 +244,12 @@ def comparison(base, head, cases):
     except (subprocess.CalledProcessError, UnicodeError):
         return [], [], True
     changed = []
+    if "sdkconfig.firmware-update.defaults" in paths and "CMakeLists.txt" in paths:
+        # Only the reviewed opt-in owner-task stack default.
+        prior = subprocess.run(["git","show",base+":CMakeLists.txt"],cwd=ROOT,capture_output=True)
+        current = (ROOT/"CMakeLists.txt").read_text(encoding="utf-8").encode()
+        if prior.returncode==0 and hashlib.sha256(prior.stdout).hexdigest()=="436ac60af1c6db8dffc2fb30f4e5e4f7ded47f2e35324cee2c97e4fbbae31fe2" and hashlib.sha256(current).hexdigest()=="fe0644ff7fa433b007f073be476a06e0d4d04abed62534d87f7a6e8b0a9c6f4f":
+            paths.remove("CMakeLists.txt")
     if "features/firmware-update/manifest.json" in paths:
         # Exact optional Stage 10AD gates; other shared changes remain full.
         transitions = {'CMakeLists.txt': ('19cebd941af4db17670930aa583e0b52565680a62276308d07fd40698cba7ff9', '436ac60af1c6db8dffc2fb30f4e5e4f7ded47f2e35324cee2c97e4fbbae31fe2'), 'tools/build_selection.py': ('1d976ccbeb3573ddc5c74dbf9ae21f5b1e3df11bdb2cd42d7193d3a93624ccb9', '1769145e46f93db3a6ef71c0bebc1399745ae065c5c418a575cef8db3f7f9684'), 'tools/verify_composition.py': ('11a6a4a94573a63f0df4e0935fa6b63c5df7071860b931074ab85a61d9e50c41', 'c21e6de013165905654f5f03f1e6e8ffffc4b458f2b0feef0eb7376f58da3905')}

@@ -85,6 +85,10 @@ endif()
 if("eg_ota_https" IN_LIST EG_SELECTED_COMPONENTS OR "eg_firmware_update" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota-https.defaults")
 endif()
+# The local firmware command runs synchronous HTTPS on the existing main task.
+if("eg_firmware_update" IN_LIST EG_SELECTED_COMPONENTS)
+    list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.firmware-update.defaults")
+endif()
 # Native HTTPS is explicit; keep TLS memory tuning isolated to its composition.
 if("eg_management_https" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.management-https.defaults")

@@ -904,7 +904,11 @@ Memory: no new manager, resident URL/cache, task, polling or sector buffer.
 The serial parser expands only in the selected composition (64 to 256 bytes);
 discover uses bounded call-local URL/manifest buffers, and A/B streaming borrows
 a single 1 KiB dynamic scratch buffer for the duration of the explicit request.
-TLS uses existing dynamic SDK buffers. A provisioned PEM adds at most 8192
+TLS uses existing dynamic SDK buffers. The opt-in firmware-tool composition
+sets the existing main-task stack to 8192 bytes for synchronous TLS headroom;
+no extra task or stack is created. All other compositions keep their stack
+default. Single-slot CI cases never publish ordinary flash bundles. A
+provisioned PEM adds at most 8192
 flash bytes. The three added native CI compositions preserve all 253 older
 cases (matrix now at 256), with provisional new-case ceilings based on existing
 OTA measurements: S3 A/B and single (950272 image/bin, 120000 DIRAM), P4

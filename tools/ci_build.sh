@@ -120,6 +120,9 @@ PY
 python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"
 test -s "$out/artifacts.json"
 python -m tools.verify_stage0 "$out" --case="$CASE"
+if [[ ",$EXPECT," == *,firmware-update,* ]]; then
+  grep -Fx "CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192" "$out/sdkconfig"
+fi
 if [[ ",$EXPECT," == *,ota-single,* ]]; then
   grep -Fx "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y" "$out/sdkconfig"
   grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.ota-single.csv"' "$out/sdkconfig"

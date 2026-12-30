@@ -14,14 +14,16 @@ typedef struct { uint16_t x,y,width,height; } eg_keyboard_rect_t;
 enum { EG_KEYBOARD_TOUCH=1u, EG_KEYBOARD_PHYSICAL=2u };
 typedef enum {
     EG_KEYBOARD_LAYOUT_NONE=0, EG_KEYBOARD_LAYOUT_FULL_QWERTY,
-    EG_KEYBOARD_LAYOUT_STANDARD_QWERTY
+    EG_KEYBOARD_LAYOUT_STANDARD_QWERTY, EG_KEYBOARD_LAYOUT_COMPACT_QWERTY,
+    EG_KEYBOARD_LAYOUT_SPLIT_QWERTY, EG_KEYBOARD_LAYOUT_PAGED_QWERTY
 } eg_keyboard_layout_kind_t;
 typedef enum {
     EG_KEYBOARD_KEY_NONE=0, EG_KEYBOARD_KEY_CHARACTER, EG_KEYBOARD_KEY_CASE,
     EG_KEYBOARD_KEY_NUMERIC, EG_KEYBOARD_KEY_SYMBOLS, EG_KEYBOARD_KEY_BACKSPACE,
     EG_KEYBOARD_KEY_DELETE, EG_KEYBOARD_KEY_LEFT, EG_KEYBOARD_KEY_RIGHT,
     EG_KEYBOARD_KEY_SPACE, EG_KEYBOARD_KEY_ENTER, EG_KEYBOARD_KEY_CLEAR,
-    EG_KEYBOARD_KEY_CANCEL
+    EG_KEYBOARD_KEY_CANCEL, EG_KEYBOARD_KEY_MORE, EG_KEYBOARD_KEY_PAGE_NEXT,
+    EG_KEYBOARD_KEY_PAGE_PREVIOUS
 } eg_keyboard_key_action_t;
 
 typedef struct {
@@ -47,11 +49,21 @@ typedef struct {
     char character; /* lowercase ASCII or digit for CHARACTER, space for SPACE */
 } eg_keyboard_key_t;
 
-/* Try the richest fitting QWERTY, then standard (no dedicated digit row).
- * ESP_ERR_NOT_SUPPORTED means a smaller layout is needed (11J-11L);
+/* Try full, standard, compact, split, then paged QWERTY.
+ * ESP_ERR_NOT_SUPPORTED means even the smallest layout cannot fit;
  * never shrink below the requested target/label size or return partial keys.
  * Invalid requests return ESP_ERR_INVALID_ARG. On failure out is zeroed. */
 esp_err_t eg_keyboard_layout_select(const eg_keyboard_layout_request_t *,eg_keyboard_layout_t *out);
+/* Pages are caller-selected, never retained by geometry. Alphabet pages
+ * precede the secondary edit pages. MORE switches group; PAGE_NEXT and
+ * PAGE_PREVIOUS cycle within the group (session handling in 11M-11O).
+ * Returns total pages, optionally first edit page (total if none).
+ * Invalid layouts return zero and clear first_edit. */
+uint8_t eg_keyboard_layout_pages(const eg_keyboard_layout_t *,uint8_t *first_edit);
+uint8_t eg_keyboard_layout_page_count(const eg_keyboard_layout_t *,uint8_t page);
+bool eg_keyboard_layout_page_at(const eg_keyboard_layout_t *,uint8_t page,uint8_t index,eg_keyboard_key_t *out);
+bool eg_keyboard_layout_page_hit(const eg_keyboard_layout_t *,uint8_t page,uint16_t x,uint16_t y,uint8_t *index);
+/* Backward-compatible first-page helpers. */
 uint8_t eg_keyboard_layout_count(const eg_keyboard_layout_t *);
 /* Stable row-major indexes for a selected layout. Invalid lookup returns
  * false and zeroes out. Hit tests reject gaps/margins; same geometry as at. */

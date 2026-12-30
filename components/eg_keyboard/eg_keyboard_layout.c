@@ -5,7 +5,8 @@ _Static_assert(sizeof(eg_keyboard_layout_t)<=16,"keyboard geometry state budget"
 _Static_assert(sizeof(eg_keyboard_key_t)<=14,"keyboard key result budget");
 
 /* Semantic definitions stay in flash. label_cells covers the fallback
- * labels (Aa, 123, #+=, BS, DEL, <, >, Space, ENT, CLR, X). The renderer
+ * labels (Aa, 123, #+=, BS, DEL, <, >, Space/SP, ENT, CLR, X, + and
+ * single-cell page navigation glyphs). The renderer
  * may substitute the agreed symbols later; no font changes are made here. */
 typedef struct { uint8_t action,weight,cells; char character; } key_def_t;
 typedef struct { const key_def_t *keys; uint8_t count; } row_def_t;
@@ -23,19 +24,29 @@ static const key_def_t footer[]={KEY(NUMERIC,3,3),KEY(SYMBOLS,3,3),KEY(LEFT,2,1)
 static const key_def_t standard_footer[]={KEY(NUMERIC,3,3),KEY(SYMBOLS,3,3),KEY(LEFT,2,1),SPACE,KEY(RIGHT,2,1),KEY(CLEAR,3,3),KEY(CANCEL,2,1),KEY(ENTER,4,3)};
 static const row_def_t full[]={ROW(digits),ROW(qwerty),ROW(asdf),ROW(full_lower),ROW(footer)};
 static const row_def_t standard[]={ROW(qwerty),ROW(asdf),ROW(standard_lower),ROW(standard_footer)};
+/* Compact keeps all letters on one page; the secondary page holds the
+ * less frequently used controls. Split preserves left/right QWERTY groups. */
+static const key_def_t compact_footer[]={KEY(NUMERIC,3,3),KEY(SYMBOLS,3,3),SPACE,KEY(ENTER,4,3),KEY(MORE,2,1)};
+static const row_def_t compact[]={ROW(qwerty),{asdf,9},ROW(standard_lower),ROW(compact_footer)};
+static const key_def_t split_controls[]={KEY(CASE,2,2),KEY(NUMERIC,2,3),KEY(SYMBOLS,2,3),KEY(BACKSPACE,2,2)};
+static const key_def_t split_footer[]={{EG_KEYBOARD_KEY_SPACE,3,2,' '},KEY(ENTER,2,3),KEY(PAGE_NEXT,2,1),KEY(MORE,2,1)};
+static const row_def_t split_left[]={{qwerty,5},{asdf,5},{standard_lower+1,4},ROW(split_controls),ROW(split_footer)};
+static const row_def_t split_right[]={{qwerty+5,5},{asdf+5,4},{standard_lower+5,3},ROW(split_controls),ROW(split_footer)};
+static const key_def_t edit_1[]={KEY(LEFT,2,1),KEY(RIGHT,2,1),KEY(DELETE,2,3)};
+static const key_def_t edit_2[]={KEY(CLEAR,2,3),KEY(CANCEL,2,1),KEY(MORE,2,1)};
+static const row_def_t edit[]={ROW(edit_1),ROW(edit_2)};
+/* Narrow fallback: row slices into immutable sequences, no generated keys.
+ * SP is the short Space label. MORE, next and previous use single cells. */
+static const key_def_t ordered[]={CH('q'),CH('w'),CH('e'),CH('r'),CH('t'),CH('y'),CH('u'),CH('i'),CH('o'),CH('p'),
+    CH('a'),CH('s'),CH('d'),CH('f'),CH('g'),CH('h'),CH('j'),CH('k'),CH('l'),CH('z'),CH('x'),CH('c'),CH('v'),CH('b'),CH('n'),CH('m')};
+static const key_def_t narrow_edit[]={KEY(CASE,2,2),KEY(NUMERIC,2,3),KEY(SYMBOLS,2,3),KEY(BACKSPACE,2,2),
+    {EG_KEYBOARD_KEY_SPACE,2,2,' '},KEY(ENTER,2,3),KEY(DELETE,2,3),KEY(LEFT,2,1),KEY(RIGHT,2,1),KEY(CLEAR,2,3),KEY(CANCEL,2,1)};
+static const key_def_t narrow_nav[]={KEY(PAGE_NEXT,2,1),KEY(MORE,2,1),KEY(PAGE_PREVIOUS,2,1)};
 #undef CH
 #undef KEY
 #undef SPACE
 #undef ROW
 
-static const row_def_t *rows(uint8_t kind,uint8_t *count)
-{
-    switch(kind){
-    case EG_KEYBOARD_LAYOUT_FULL_QWERTY:*count=(uint8_t)(sizeof(full)/sizeof(full[0]));return full;
-    case EG_KEYBOARD_LAYOUT_STANDARD_QWERTY:*count=(uint8_t)(sizeof(standard)/sizeof(standard[0]));return standard;
-    default:*count=0;return NULL;
-    }
-}
 static uint32_t max32(uint32_t a,uint32_t b){return a>b?a:b;}
 static bool rect_valid(const eg_keyboard_rect_t *r)
 {
@@ -64,6 +75,84 @@ static bool fits(const eg_keyboard_layout_t *l,const row_def_t *r,uint8_t count)
     }
     return true;
 }
+/* At most five row descriptors on the stack; no per-key array or allocation. */
+typedef struct { row_def_t rows[5]; uint8_t count; } page_rows_t;
+static bool narrow_dimensions(const eg_keyboard_layout_t *l,uint8_t *cols,uint8_t *data_rows)
+{
+    /* Worst-case three-cell label on edit pages. Test every page's
+     * constraints before choosing the layout, not just alphabet keys. */
+    uint32_t w=max32(l->min_key_width,3u*l->font_width+2u*l->padding);
+    uint32_t h=max32(l->min_key_height,(uint32_t)l->font_height+2u*l->padding);
+    *cols=0;*data_rows=0;
+    for(uint8_t c=4;c>=2;c--){
+        if(c*w+2u*l->margin+(c-1u)*l->gap<=l->region.width){*cols=c;break;}
+    }
+    for(uint8_t r=4;r>=2;r--){
+        if(r*h+2u*l->margin+(r-1u)*l->gap<=l->region.height){*data_rows=(uint8_t)(r-1u);break;}
+    }
+    return *cols&&*data_rows;
+}
+static uint8_t ceil_div(uint8_t n,uint8_t d){return (uint8_t)((n+d-1u)/d);}
+static uint8_t page_info(const eg_keyboard_layout_t *l,uint8_t *first_edit)
+{
+    *first_edit=0;
+    if(!l || !rect_valid(&l->region) || !l->font_width || !l->font_height ||
+        !l->min_key_width || !l->min_key_height)return 0;
+    switch(l->kind){
+    case EG_KEYBOARD_LAYOUT_FULL_QWERTY:*first_edit=1;return 1;
+    case EG_KEYBOARD_LAYOUT_STANDARD_QWERTY:*first_edit=1;return 1;
+    case EG_KEYBOARD_LAYOUT_COMPACT_QWERTY:*first_edit=1;return 2;
+    case EG_KEYBOARD_LAYOUT_SPLIT_QWERTY:*first_edit=2;return 3;
+    case EG_KEYBOARD_LAYOUT_PAGED_QWERTY:{
+        uint8_t c,r;if(!narrow_dimensions(l,&c,&r))return 0;
+        uint8_t capacity=(uint8_t)(c*r);
+        *first_edit=ceil_div((uint8_t)(sizeof(ordered)/sizeof(ordered[0])),capacity);
+        return (uint8_t)(*first_edit+ceil_div((uint8_t)(sizeof(narrow_edit)/sizeof(narrow_edit[0])),capacity));
+    }
+    default:return 0;
+    }
+}
+static bool page_rows(const eg_keyboard_layout_t *l,uint8_t page,page_rows_t *out)
+{
+    uint8_t first_edit;
+    if(page>=page_info(l,&first_edit))return false;
+    const row_def_t *r=NULL;size_t n=0;
+    switch(l->kind){
+    case EG_KEYBOARD_LAYOUT_FULL_QWERTY:r=full;n=sizeof(full)/sizeof(full[0]);break;
+    case EG_KEYBOARD_LAYOUT_STANDARD_QWERTY:r=standard;n=sizeof(standard)/sizeof(standard[0]);break;
+    case EG_KEYBOARD_LAYOUT_COMPACT_QWERTY:
+        if(!page){r=compact;n=sizeof(compact)/sizeof(compact[0]);}else{r=edit;n=sizeof(edit)/sizeof(edit[0]);}break;
+    case EG_KEYBOARD_LAYOUT_SPLIT_QWERTY:
+        if(page<first_edit){r=page?split_right:split_left;n=sizeof(split_left)/sizeof(split_left[0]);}
+        else{r=edit;n=sizeof(edit)/sizeof(edit[0]);}break;
+    case EG_KEYBOARD_LAYOUT_PAGED_QWERTY:{
+        uint8_t c,d;if(!narrow_dimensions(l,&c,&d))return false;
+        const bool editing=page>=first_edit;
+        const key_def_t *seq=editing?narrow_edit:ordered;
+        uint8_t length=editing?(uint8_t)(sizeof(narrow_edit)/sizeof(narrow_edit[0])):(uint8_t)(sizeof(ordered)/sizeof(ordered[0]));
+        uint8_t offset=(uint8_t)((editing?page-first_edit:page)*c*d);
+        out->count=0;
+        for(uint8_t row=0;row<d && offset<length;row++){
+            uint8_t remain=(uint8_t)(length-offset),take=remain<c?remain:c;
+            out->rows[out->count++]=(row_def_t){seq+offset,take};offset+=take;
+        }
+        out->rows[out->count++]=(row_def_t){narrow_nav,c>=3?3:2};
+        return fits(l,out->rows,out->count);
+    }
+    default:return false;
+    }
+    out->count=(uint8_t)n;
+    for(uint8_t i=0;i<out->count;i++)out->rows[i]=r[i];
+    return fits(l,out->rows,out->count);
+}
+uint8_t eg_keyboard_layout_pages(const eg_keyboard_layout_t *l,uint8_t *first_edit)
+{
+    uint8_t edit_page,total=page_info(l,&edit_page);
+    page_rows_t r;
+    for(uint8_t i=0;i<total;i++)if(!page_rows(l,i,&r)){total=0;break;}
+    if(first_edit)*first_edit=total?edit_page:0;
+    return total;
+}
 esp_err_t eg_keyboard_layout_select(const eg_keyboard_layout_request_t *q,eg_keyboard_layout_t *out)
 {
     if(!out)return ESP_ERR_INVALID_ARG;
@@ -78,25 +167,22 @@ esp_err_t eg_keyboard_layout_select(const eg_keyboard_layout_request_t *q,eg_key
     uint16_t cap=q->max_width?q->max_width:640;
     if(l.region.width>cap){l.region.x+=(uint16_t)((l.region.width-cap)/2u);l.region.width=cap;}
     /* Geometry-driven preference; no physical board or resolution table. */
-    const uint8_t kinds[]={EG_KEYBOARD_LAYOUT_FULL_QWERTY,EG_KEYBOARD_LAYOUT_STANDARD_QWERTY};
+    const uint8_t kinds[]={EG_KEYBOARD_LAYOUT_FULL_QWERTY,EG_KEYBOARD_LAYOUT_STANDARD_QWERTY,
+        EG_KEYBOARD_LAYOUT_COMPACT_QWERTY,EG_KEYBOARD_LAYOUT_SPLIT_QWERTY,EG_KEYBOARD_LAYOUT_PAGED_QWERTY};
     for(size_t i=0;i<sizeof(kinds)/sizeof(kinds[0]);i++){
-        uint8_t count;const row_def_t *r=rows(kinds[i],&count);
-        if(fits(&l,r,count)){l.kind=kinds[i];*out=l;return ESP_OK;}
+        l.kind=kinds[i];
+        if(eg_keyboard_layout_pages(&l,NULL)){*out=l;return ESP_OK;}
     }
     return ESP_ERR_NOT_SUPPORTED;
 }
-static const row_def_t *validated(const eg_keyboard_layout_t *l,uint8_t *count)
+uint8_t eg_keyboard_layout_page_count(const eg_keyboard_layout_t *l,uint8_t page)
 {
-    if(!l){*count=0;return NULL;}
-    const row_def_t *r=rows(l->kind,count);
-    return fits(l,r,*count)?r:NULL;
-}
-uint8_t eg_keyboard_layout_count(const eg_keyboard_layout_t *l)
-{
-    uint8_t n,total=0;const row_def_t *r=validated(l,&n);
-    if(r)for(uint8_t i=0;i<n;i++)total+=r[i].count;
+    page_rows_t r;uint8_t total=0;
+    if(page_rows(l,page,&r))for(uint8_t i=0;i<r.count;i++)total+=r.rows[i].count;
     return total;
 }
+uint8_t eg_keyboard_layout_count(const eg_keyboard_layout_t *l)
+{ return eg_keyboard_layout_page_count(l,0); }
 static void row_bounds(const eg_keyboard_layout_t *l,uint8_t rows_count,uint8_t row,uint16_t *top,uint16_t *height)
 {
     uint32_t available=l->region.height-2u*l->margin-(rows_count-1u)*l->gap;
@@ -118,24 +204,25 @@ static void key_geometry(const eg_keyboard_layout_t *l,const row_def_t *r,uint8_
         .action=k->action,.row=row,.column=col,.label_cells=k->cells,.character=k->character};
     row_bounds(l,nr,row,&result.rect.y,&result.rect.height);*out=result;
 }
-bool eg_keyboard_layout_at(const eg_keyboard_layout_t *l,uint8_t index,eg_keyboard_key_t *out)
+bool eg_keyboard_layout_page_at(const eg_keyboard_layout_t *l,uint8_t page,uint8_t index,eg_keyboard_key_t *out)
 {
     if(!out)return false;
     *out=(eg_keyboard_key_t){0};
-    uint8_t nr;const row_def_t *r=validated(l,&nr);
-    if(!r)return false;
+    page_rows_t p;if(!page_rows(l,page,&p))return false;
+    uint8_t nr=p.count;const row_def_t *r=p.rows;
     for(uint8_t i=0;i<nr;i++){
         if(index<r[i].count){key_geometry(l,&r[i],nr,i,index,out);return true;}
         index-=r[i].count;
     }
     return false;
 }
-bool eg_keyboard_layout_hit(const eg_keyboard_layout_t *l,uint16_t x,uint16_t y,uint8_t *index)
+bool eg_keyboard_layout_page_hit(const eg_keyboard_layout_t *l,uint8_t page,uint16_t x,uint16_t y,uint8_t *index)
 {
     if(!index)return false;
     *index=0;
-    uint8_t nr;const row_def_t *r=validated(l,&nr);
-    if(!r || x<l->region.x || y<l->region.y || x-l->region.x>=l->region.width || y-l->region.y>=l->region.height)return false;
+    page_rows_t p;if(!page_rows(l,page,&p))return false;
+    uint8_t nr=p.count;const row_def_t *r=p.rows;
+    if(x<l->region.x || y<l->region.y || x-l->region.x>=l->region.width || y-l->region.y>=l->region.height)return false;
     uint8_t base=0;
     for(uint8_t row=0;row<nr;row++){
         uint16_t top,height;row_bounds(l,nr,row,&top,&height);
@@ -150,3 +237,7 @@ bool eg_keyboard_layout_hit(const eg_keyboard_layout_t *l,uint16_t x,uint16_t y,
     }
     return false;
 }
+bool eg_keyboard_layout_at(const eg_keyboard_layout_t *l,uint8_t index,eg_keyboard_key_t *out)
+{ return eg_keyboard_layout_page_at(l,0,index,out); }
+bool eg_keyboard_layout_hit(const eg_keyboard_layout_t *l,uint16_t x,uint16_t y,uint8_t *index)
+{ return eg_keyboard_layout_page_hit(l,0,x,y,index); }

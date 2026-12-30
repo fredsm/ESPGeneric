@@ -46,7 +46,7 @@ class KeyboardTests(unittest.TestCase):
         self.assertIsNotNone(cc)
         components = ["eg_keyboard", "eg_capabilities", "eg_events", "eg_platform"]
         includes = ["-I" + str(ROOT / "tests/stubs")] + ["-I" + str(ROOT / "components" / c / "include") for c in components]
-        sources = [ROOT / "tests/keyboard_runtime_test.c", ROOT / "components/eg_keyboard/eg_keyboard.c", ROOT / "components/eg_capabilities/eg_capabilities.c"]
+        sources = [ROOT / "tests/keyboard_runtime_test.c", ROOT / "components/eg_keyboard/eg_keyboard.c", ROOT / "components/eg_keyboard/eg_keyboard_layout.c", ROOT / "components/eg_capabilities/eg_capabilities.c"]
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / ("keyboard.exe" if os.name == "nt" else "keyboard")
             subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", *includes, *map(str, sources), "-o", str(exe)], check=True)

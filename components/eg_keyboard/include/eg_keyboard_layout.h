@@ -23,8 +23,13 @@ typedef enum {
     EG_KEYBOARD_KEY_DELETE, EG_KEYBOARD_KEY_LEFT, EG_KEYBOARD_KEY_RIGHT,
     EG_KEYBOARD_KEY_SPACE, EG_KEYBOARD_KEY_ENTER, EG_KEYBOARD_KEY_CLEAR,
     EG_KEYBOARD_KEY_CANCEL, EG_KEYBOARD_KEY_MORE, EG_KEYBOARD_KEY_PAGE_NEXT,
-    EG_KEYBOARD_KEY_PAGE_PREVIOUS
+    EG_KEYBOARD_KEY_PAGE_PREVIOUS, EG_KEYBOARD_KEY_ALPHABET
 } eg_keyboard_key_action_t;
+
+typedef enum {
+    EG_KEYBOARD_MODE_ALPHABET=0, EG_KEYBOARD_MODE_NUMERIC,
+    EG_KEYBOARD_MODE_SYMBOLS, EG_KEYBOARD_MODE_DIGITS_ONLY
+} eg_keyboard_mode_t;
 
 typedef struct {
     eg_keyboard_rect_t viewport;
@@ -46,7 +51,7 @@ typedef struct {
 typedef struct {
     eg_keyboard_rect_t rect;
     uint8_t action,row,column,label_cells;
-    char character; /* lowercase ASCII or digit for CHARACTER, space for SPACE */
+    char character; /* printable ASCII; alphabet definitions are lowercase */
 } eg_keyboard_key_t;
 
 /* Try full, standard, compact, split, then paged QWERTY.
@@ -63,6 +68,17 @@ uint8_t eg_keyboard_layout_pages(const eg_keyboard_layout_t *,uint8_t *first_edi
 uint8_t eg_keyboard_layout_page_count(const eg_keyboard_layout_t *,uint8_t page);
 bool eg_keyboard_layout_page_at(const eg_keyboard_layout_t *,uint8_t page,uint8_t index,eg_keyboard_key_t *out);
 bool eg_keyboard_layout_page_hit(const eg_keyboard_layout_t *,uint8_t page,uint16_t x,uint16_t y,uint8_t *index);
+/* Alternate mode geometry uses the same selected viewport and minima.
+ * Pages before first_edit contain data, remaining pages contain controls.
+ * Digits-only geometry omits alphabet/symbol/space launchers. */
+uint8_t eg_keyboard_mode_pages(const eg_keyboard_layout_t *,eg_keyboard_mode_t,uint8_t *first_edit);
+uint8_t eg_keyboard_mode_page_count(const eg_keyboard_layout_t *,eg_keyboard_mode_t,uint8_t page);
+bool eg_keyboard_mode_page_at(const eg_keyboard_layout_t *,eg_keyboard_mode_t,uint8_t page,uint8_t index,eg_keyboard_key_t *out);
+bool eg_keyboard_mode_page_hit(const eg_keyboard_layout_t *,eg_keyboard_mode_t,uint8_t page,uint16_t x,uint16_t y,uint8_t *index);
+/* Exact ASCII fallback label (maximum 5 cells plus NUL), suitable for
+ * existing bitmap fonts. Distinct backward/forward deletion and cursor/
+ * page navigation. Returns cells written, zero for invalid key. */
+uint8_t eg_keyboard_key_label(const eg_keyboard_key_t *,bool uppercase,char out[6]);
 /* Backward-compatible first-page helpers. */
 uint8_t eg_keyboard_layout_count(const eg_keyboard_layout_t *);
 /* Stable row-major indexes for a selected layout. Invalid lookup returns

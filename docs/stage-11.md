@@ -177,10 +177,61 @@
   The four existing keyboard native cases link-check the added APIs;
   no changes to the 265-case matrix or memory budgets.
 
+## 11M - Session casing and semantic activation
+
+- Persistent casing starts lowercase in each session, toggles explicitly,
+  never auto-capitalizes, and survives page/mode changes. Only semantic
+  alphabet activation applies casing; direct ASCII editor insert remains
+  literal. Two packed bytes (mode, uppercase, remembered data page and
+  current page) fit in the existing 40-byte target session fence.
+- Owner-task/token-checked mode view and key activation resolve an index
+  from the current geometry/mode/page, then delegate actual text edits to
+  the existing bounded editor. Backspace and forward Delete are distinct;
+  cursor movement is bounded, Enter confirms, Cancel cancels, Clear wipes.
+  Reuse the original validation, sensitive workspace cleanup and stale
+  token rules; no new lifecycle entry or event handler.
+- NEXT/PREVIOUS wrap within the current data or edit page group. MORE
+  remembers and restores the data page within that mode. Explicit mode
+  changes return to the first data page while preserving case. The future
+  UI calls reset-page after a viewport change and resets focus. No
+  retained geometry or raw input integration at this stage.
+
+## 11N - Adaptive numeric and symbol modes
+
+- A conventional 7-8-9 / 4-5-6 / 1-2-3 numeric keypad is preferred, with a
+  zero key and frequent editing/mode controls where the measured region
+  fits. Smaller regions use two or three column paged numeric keys.
+- All 32 printable ASCII punctuation characters are reachable through
+  geometry-driven symbol pages (2-10 columns, 1-4 content rows and a
+  navigation row). Wider symbol pages retain Backspace, Enter, ABC and
+  numeric shortcuts where they fit; all modes have secondary edit pages.
+  Space is a distinct semantic action. Every page uses the same existing
+  minimum size and label-fit checks; no unsafe shrinking.
+- The caller may request an initial numeric or symbols mode or opt into
+  digits-only input for PIN-like text. Default zero is the original
+  unrestricted alphabet mode. Digits-only omits alphabet, symbol and Space
+  actions, rejects non-digit initial text before buffer mutation and
+  rejects non-digit direct insertion as well as semantic activation.
+  Leading zeros are preserved; sensitive masking remains presentation work.
+
+## 11O - Label contract and regression gates
+
+- A bounded caller-owned six-byte ASCII label helper emits case-aware
+  characters, Aa/AA, 123, #+=, ABC, BS, DEL, cursor < and >, page [ and ],
+  Space/SP, ENT, CLR, X and +. Existing font cells and geometry are reused;
+  the renderer can later draw distinct control icons (including a true
+  Backspace glyph, not a trash icon) without changing semantic actions.
+- Mode-aware page metadata/count/lookup/hit APIs retain the previous
+  alphabet-only wrappers, 16-byte geometry and 14-byte key limits; no
+  per-key table, new resident buffer, heap, task, queue or timer.
+- Host tests cover all digits and punctuation, labels, every geometry
+  strategy, tiny page group navigation, casing, direct vs semantic
+  insertion, digits-only constraints, stale tokens, validation failure,
+  cancellation and cleanup. Native link gates cover the new APIs, retain
+  the 265-case matrix and existing memory limits. Hardware usability,
+  real touch/physical routing and actual rendering are not yet verified.
+
 ## Remaining agreed plan
-- 11M-11O: persistent session casing toggle (no auto-capitalization),
-  numeric and symbol pages, specialized modes, and precise ASCII/control
-  glyphs. Preserve casing while switching pages.
 - 11P-11R: touch, buttons and rotary, focus navigation, modal ownership
   and parent restoration. 11S-11U: bounded rendering, password handling,
   text preview, presentation/lifecycle. 11V-11X: reference integration,

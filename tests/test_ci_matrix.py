@@ -91,6 +91,16 @@ class CISelectionTests(unittest.TestCase):
         expected={key(r) for r in self.cases if r["fast"] or r["group"]=="ota"}
         self.assertEqual(set(map(key,rows)),expected)
 
+    def test_single_recovery_selects_network_recovery_on_both_targets(self):
+        for path in ("recovery/main/recovery_main.c", "tools/single_recovery.py",
+                     "partitions.ota-single-net.csv", "features/ota-single/manifest.json"):
+            with self.subTest(path=path):
+                rows, mode, _ = self.select(paths=[path])
+                self.assertEqual(mode, "fast")
+                self.assertTrue({t+"/"+c for t in ("esp32s3", "esp32p4")
+                                 for c in ("ota-single", "firmware-update-sd", "firmware-recovery-https")} <= set(map(key,rows)))
+                self.assertLess(len(rows), 20)
+
     def test_invalid_selection_and_comparison(self):
         for mode, groups in (("targeted", []), ("fast", ["storage"]), ("full", ["tools"]), ("targeted", ["not-a-group"])):
             with self.assertRaises(ProfileError):

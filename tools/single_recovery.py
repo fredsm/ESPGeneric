@@ -291,7 +291,8 @@ def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=F
                              f"-DSDKCONFIG_DEFAULTS={out / 'sdkconfig.defaults'}"]
     subprocess.run(command + ["build"], cwd=ROOT / "recovery", check=True)
     image = out / "eg-recovery.bin"
-    require(0 < image.stat().st_size <= (min(NET_RECOVERY_BYTES, 0x140000) if identity.get("network") else SINGLE_RECOVERY_BYTES), "recovery image exceeds factory capacity or network budget")
+    flash_limit = min(NET_RECOVERY_BYTES, 0x140000) if identity.get("network") else SINGLE_RECOVERY_BYTES
+    require(0 < image.stat().st_size <= flash_limit, "recovery image exceeds factory capacity or network budget")
     require((out / "partition_table/partition-table.bin").read_bytes() ==
             (build / "partition_table/partition-table.bin").read_bytes(), "recovery and application layout differ")
     flash = read_json(out / "flasher_args.json")
@@ -311,7 +312,8 @@ def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=F
     print(result.stdout, end="")
     result.check_returncode()
     metrics = recovery_size_metrics(result.stdout, size_file)
-    require(metrics["diram"] <= (160 if identity.get("network") else (96 if identity["target"]=="esp32s3" else 128))*1024,
+    diram_limit = (160 if identity.get("network") else (96 if identity["target"]=="esp32s3" else 128))*1024
+    require(metrics["diram"] <= diram_limit,
             "recovery linked DIRAM budget exceeded")
     project = read_json(out / "project_description.json")
     banned = {"esp_wifi","esp_netif","lwip","bt","esp_http_client","esp_psram"}
@@ -331,6 +333,7 @@ def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=F
         require(not (banned & components) and ("fatfs" in components) == bool(identity.get("sd")),
                 "unexpected recovery network, storage, or PSRAM component")
     print(f"Recovery verified: {image.stat().st_size} binary bytes, {metrics['diram']} linked DIRAM bytes")
+    print(f"Recovery budgets: flash {image.stat().st_size}/{flash_limit} bytes, DIRAM {metrics['diram']}/{diram_limit} bytes")
     if port:
         subprocess.run(command + ["-p", port, "flash"], cwd=ROOT / "recovery", check=True)
     return out

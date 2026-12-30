@@ -11,7 +11,7 @@ from tools.board_profiles import resolve as resolve_board
 from tools.ota_manifest import prefix, key_hex, openssl, sign_manifest
 from tools.ota_profile import compatibility_id, SINGLE_SLOT_BYTES
 from tools.verify_composition import verify_partitions
-from tools.single_recovery import generate, recovery_size_metrics, stage_sd, verify_release, ci_sd_binding, sd_binding
+from tools.single_recovery import generate, recovery_size_metrics, stage_sd, verify_release, ci_sd_binding, sd_binding, verify_network_recovery_symbols
 
 
 class SingleRecoveryTests(unittest.TestCase):
@@ -91,6 +91,16 @@ class SingleRecoveryTests(unittest.TestCase):
             report.write_text("| DIRAM | 1 |\n| DIRAM | 2 |\n", encoding="utf-8")
             with self.assertRaises(ProfileError):
                 recovery_size_metrics(output, report)
+
+    def test_network_recovery_linked_code(self):
+        common = {"eg_rec_link_start", "eg_rec_http_open", "esp_http_client_open",
+                  "esp_http_client_read", "mbedtls_ecdsa_verify"}
+        for kind, radio in (("wifi", "esp_wifi_start"), ("ethernet", "esp_eth_start")):
+            symbols = common | {radio}
+            verify_network_recovery_symbols(symbols, kind)
+            for missing in symbols:
+                with self.assertRaises(ProfileError):
+                    verify_network_recovery_symbols(symbols - {missing}, kind)
 
     def test_sd_staging(self):
         with tempfile.TemporaryDirectory() as tmp:

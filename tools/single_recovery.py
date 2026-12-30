@@ -165,6 +165,13 @@ def recovery_size_metrics(stdout, size_file):
     return parse_size_report(stdout + "\n" + table)
 
 
+def verify_network_recovery_symbols(symbols, kind):
+    radio = "esp_wifi_start" if kind == "wifi" else "esp_eth_start"
+    required = {radio, "eg_rec_link_start", "eg_rec_http_open",
+                "esp_http_client_open", "esp_http_client_read", "mbedtls_ecdsa_verify"}
+    require(required <= symbols, "network recovery code missing from linked image")
+
+
 def der_signature(raw):
     require(len(raw) == 64, "invalid signature length")
     body = bytearray()
@@ -313,6 +320,13 @@ def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=F
         expected_net = {"esp_netif", "lwip", "esp_http_client", "esp_wifi" if identity["network"]["kind"] == "wifi" else "esp_eth"}
         require(expected_net <= components and not ({"bt", "fatfs"} & components), "unexpected network recovery component set")
         require(("esp_wifi" in components) == (identity["network"]["kind"] == "wifi"), "unexpected recovery radio")
+        compiler = Path(project["c_compiler"])
+        require(compiler.name.endswith("gcc"), "unexpected compiler name")
+        nm = compiler.with_name(compiler.name[:-3] + "nm")
+        output = subprocess.run([str(nm), "-g", "--defined-only", str(out / "eg-recovery.elf")],
+                                check=True, capture_output=True, text=True)
+        symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
+        verify_network_recovery_symbols(symbols, identity["network"]["kind"])
     else:
         require(not (banned & components) and ("fatfs" in components) == bool(identity.get("sd")),
                 "unexpected recovery network, storage, or PSRAM component")

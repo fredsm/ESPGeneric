@@ -97,6 +97,9 @@
 #ifdef EG_BUILD_HAS_UI_MANAGER
 #include "eg_ui.h"
 #endif
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+#include "eg_keyboard.h"
+#endif
 #ifdef EG_BUILD_HAS_TOOL_CONSOLE
 #include "eg_tool_console.h"
 #endif
@@ -1158,6 +1161,9 @@ static int32_t input_stop(void)
 
 #ifdef EG_BUILD_HAS_UI_MANAGER
 static eg_ui_t ui;
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+static eg_keyboard_t keyboard;
+#endif
 #ifdef EG_BUILD_HAS_UI_INPUT
 static eg_ui_input_t ui_input;
 #endif
@@ -1176,10 +1182,20 @@ static int32_t ui_init(void)
         if (route_err) ESP_LOGW(TAG,"UI input unavailable: %" PRId32,(int32_t)route_err);
     }
 #endif
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+    if (!err) {
+        esp_err_t keyboard_err=eg_keyboard_init(&keyboard,&capabilities,&events);
+        if (keyboard_err) ESP_LOGW(TAG,"Keyboard foundation unavailable: %" PRId32,(int32_t)keyboard_err);
+    }
+#endif
     return err;
 }
 static int32_t ui_stop(void)
 {
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+    esp_err_t keyboard_err=eg_keyboard_shutdown(&keyboard);
+    if (keyboard_err) return keyboard_err;
+#endif
 #ifdef EG_BUILD_HAS_UI_INPUT
     esp_err_t err=eg_ui_input_shutdown(&ui_input);
     if (err) return err;

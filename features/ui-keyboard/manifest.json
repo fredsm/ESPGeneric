@@ -8,5 +8,5 @@
   "requires": ["ui-manager", "ui-input", "ui-render"],
   "conflicts": [],
   "hardware": [],
-  "link_symbols": ["eg_keyboard_init", "eg_keyboard_shutdown", "eg_keyboard_active", "eg_keyboard_open", "eg_keyboard_view", "eg_keyboard_insert", "eg_keyboard_cursor", "eg_keyboard_backspace", "eg_keyboard_delete", "eg_keyboard_clear", "eg_keyboard_confirm", "eg_keyboard_cancel", "eg_keyboard_layout_select", "eg_keyboard_layout_count", "eg_keyboard_layout_at", "eg_keyboard_layout_hit"]
+  "link_symbols": ["eg_keyboard_init", "eg_keyboard_shutdown", "eg_keyboard_active", "eg_keyboard_open", "eg_keyboard_view", "eg_keyboard_insert", "eg_keyboard_cursor", "eg_keyboard_backspace", "eg_keyboard_delete", "eg_keyboard_clear", "eg_keyboard_confirm", "eg_keyboard_cancel", "eg_keyboard_layout_select", "eg_keyboard_layout_count", "eg_keyboard_layout_at", "eg_keyboard_layout_hit", "eg_keyboard_layout_pages", "eg_keyboard_layout_page_count", "eg_keyboard_layout_page_at", "eg_keyboard_layout_page_hit"]
 }

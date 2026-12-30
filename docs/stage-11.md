@@ -115,10 +115,10 @@
   available region (docking and preview allocation are later presentation
   work). Use minimum label/target widths plus weighted leftover space, and
   distribute integer remainders so rows exactly fill the inner region.
-- Try full QWERTY, then standard QWERTY. Failure to fit returns
-  ESP_ERR_NOT_SUPPORTED with zeroed output; no unsafe key shrinking or
-  fallback to an unimplemented layout. Compact, split and paged fallbacks
-  arrive in 11J-11L. No fixed mapping to display dimensions.
+- Try full QWERTY, then standard QWERTY. Failure to fit triggers
+  subsequent compact, split and paged fallback selection (11J-11L);
+  ESP_ERR_NOT_SUPPORTED with zeroed output if no usable geometry fits.
+  No unsafe key shrinking or fixed mapping to display dimensions.
 
 ## 11I - Full and standard QWERTY
 
@@ -136,11 +136,48 @@
   cases enforce new symbol inclusion and all disabled builds enforce
   exclusion. Their budgets and the 265-case catalog remain unchanged.
 
-## Remaining agreed plan
+## 11J - Compact four-row QWERTY
 
-- 11J-11L: compact four-row QWERTY, two-page split QWERTY, then paged
-  character selection preserving QWERTY sequence. Prefer QWERTY whenever
-  usable; provide secondary edit controls on constrained layouts.
+- Preserve full and standard layouts first. Compact retains all 26 letters
+  in conventional rows, case, Backspace, separate numeric/symbol keys,
+  Space and Enter. MORE opens a secondary edit page containing cursor
+  movement, forward Delete, Clear and Cancel. MORE returns to alphabet.
+- No automatic relaxation of touch minima. For example, a 230x180 usable
+  region with 10x8 font and explicitly approved 20x26 touch targets can
+  fit compact QWERTY when standard does not. Actual board usability still
+  needs device testing.
+
+## 11K - Two-page split QWERTY
+
+- Left page QWERT / ASDFG / ZXCV; right page YUIOP / HJKL / BNM.
+  Both retain case, numeric, symbols, Backspace, Space (SP), Enter, next
+  page and MORE. Both share the compact secondary edit page.
+- Select only if every page fits the same viewport/metrics. At default
+  touch thresholds and a 6x8 font, 156x156 can fit split; 128x160 falls
+  back to paged. Physical-only selection can retain denser QWERTY.
+
+## 11L - Narrow paged QWERTY
+
+- Choose the largest fitting 2-4 columns and 1-3 character rows, plus a
+  navigation row. Alphabet pages follow row-major QWERTY order, without
+  changing letter order or losing characters; separate edit pages expose
+  all 11 common controls. Every page has NEXT and MORE (PREVIOUS also
+  when at least three columns fit). NEXT/PREVIOUS cycle within a page
+  group and MORE switches groups; applying those actions is deferred to
+  session/mode integration. If even two columns and two rows cannot fit
+  at the chosen minima and label metrics, report unsupported.
+- Explicit page-indexed count, lookup and hit APIs; original APIs continue
+  to read page zero. Page metadata is derived, not retained. Geometry uses
+  at most five transient row descriptors, referencing flash definitions;
+  no per-key array, additional resident state, task, queue or allocation.
+  The existing 16-byte layout and 14-byte key limits and 40-byte editor
+  context remain unchanged. The keyboard feature stays opt-in.
+- Host tests cover all pages, complete alphabet/control coverage, row bounds,
+  hit consistency, invalid page indexes, inputs and minimum geometry.
+  The four existing keyboard native cases link-check the added APIs;
+  no changes to the 265-case matrix or memory budgets.
+
+## Remaining agreed plan
 - 11M-11O: persistent session casing toggle (no auto-capitalization),
   numeric and symbol pages, specialized modes, and precise ASCII/control
   glyphs. Preserve casing while switching pages.

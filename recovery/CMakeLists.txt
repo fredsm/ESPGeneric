@@ -6,6 +6,13 @@ endif()
 if(NOT EXISTS "${EG_RECOVERY_INPUT}/recovery_identity.h")
     message(FATAL_ERROR "Use python -m tools.single_recovery build")
 endif()
+include("${EG_RECOVERY_INPUT}/trust.cmake")
+if(NOT EG_RECOVERY_SD MATCHES "^(none|spi|sdmmc)$")
+    message(FATAL_ERROR "Invalid recovery SD provider")
+endif()
+# IDF resolves component requirements in a child CMake process; propagate
+# only the verified provider selector, not the trust anchor.
+set(ENV{EG_RECOVERY_SD} "${EG_RECOVERY_SD}")
 set(COMPONENTS main)
 set(PROJECT_VER "0.0.1")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

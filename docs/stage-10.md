@@ -681,7 +681,7 @@ Two new native configurations independently compile main and recovery
 for both processors; the 251 existing native cases are retained (253 total).
 
 
-## 10AB (in progress): authenticated SD release staging
+## 10AB: authenticated SD staging, native recovery and firmware backup
 
 The initial SD workflow prepares a removable-media release without changing
 any native firmware composition, flash partition, runtime allocation, or
@@ -712,9 +712,70 @@ signature, target, size and hash checks. Host staging does not advance the
 checkpoint or select a boot partition. A staged older image may still be
 rejected by the live device version policy.
 
-Remaining 10AB work: native recovery-side SD mounting with explicitly verified
-board bindings; a full pre-erase media pass; safe current-image backup and
-an exact authenticated previous-image restoration policy that cannot permit
-arbitrary downgrade or trial-boot loops. Only then will SD-only recovery
-without a UART host be available. Actual SD removal and power interruption
-still require hardware qualification.
+### Optional native SD recovery (no UART host needed after provisioning)
+
+Select a real, explicitly verified v2 board profile declaring a dedicated
+`storage-sdspi` or fixed-3.3 V `storage-sdmmc` device. Recovery selects one
+binding by its logical device ID, not guessed pins or the generic board
+profile. Application drivers do not need to be started in factory recovery.
+Build/provision the independent image using:
+
+```sh
+python -m tools.single_recovery build --app-build BUILD --sd SD_DEVICE_ID
+python -m tools.single_recovery provision --app-build BUILD --sd SD_DEVICE_ID --port PORT
+```
+
+The second command is initial provisioning, not an update command. It
+rewrites boot metadata: do not use it as an in-service update or repartition
+an existing device without backups. Leaving `--sd` out keeps the UART-only
+recovery image (no FatFs or SD driver linked). Both variants retain the
+same 512 KiB factory and 96/128 KiB linked-DIRAM gates. The optional recovery
+mounts one FAT volume with at most two files and no auto-format, uses a
+conservative 400 kHz interface clock, and has one 1 KiB shared stream buffer.
+No main-application memory, radio, display, PSRAM or partition changes.
+
+**Normal update:** stage a newer compatible signed release in `EGUPDATE`,
+insert the card, and use the trusted existing `eg_ota_single_select_recovery()`
+API followed by orderly restart. Factory recovery independently checks the
+full candidate signature, exact native header, version, size and SHA-256
+before any application erase. If the device has an existing checkpoint,
+it must find its exact authenticated current flash image (or its last pinned
+restored image). It writes that image into `EGBACKUP/firmware.bin`, flushes
+and rereads it, then writes and verifies `firmware.mft` last. A pre-existing
+backup is accepted only if it is the exact authenticated image to preserve;
+otherwise the update stops. Archive old backup directories before staging
+subsequent releases; incomplete backups require inspection and explicit
+removal. Initial provisioning with no checkpoint has no earlier image.
+
+Only after candidate and backup verification does recovery atomically store
+both the new signed high-water manifest and exact prior manifest in the
+existing checkpoint NVS key. The old 148-byte checkpoint format is supported;
+the optional pair is 296 bytes. The app writer uses the same native OTA
+writer and checks the stream and flash again. It closes and unmounts the
+card before selecting the trial app. If any step fails, factory stays
+selected. A failed trial is not automatically retried: equal-version SD
+retry needs an explicit empty `UPDATE.REQ` file in the card root, which is
+consumed before writing. Only the exact high-water image can be retried.
+
+**Restoration:** insert the card containing the device's exact `EGBACKUP`
+and place an empty `RESTORE.REQ` file at the root. Enter factory recovery
+(or restart if already there). The marker is consumed before any erase.
+The backup must pass independent signature, exact pinned identity, header,
+length and payload checks; arbitrary signed older images are not allowed.
+The high-water version is never lowered. A restored image still enters
+native trial boot and requires explicit healthy acceptance. If media/write
+failure occurs, re-create the request only after correcting the problem.
+Do not set both markers simultaneously. A failed restoration does not loop
+without a new explicit request. The UART fallback remains available for
+same/newer signed releases; a newer UART install deliberately clears SD
+backup authorization because it did not create a verified backup.
+
+This backs up firmware only, not NVS, application data or external files.
+No general-purpose downgrade, recovery self-update, flash encryption/eFuse
+policy change or automatic health decision is introduced. Physical card
+removal, reset at each flash/NVS step, bootloader fallback and runtime
+stack/heap measurements still require S3/P4 hardware qualification. Fast
+CI builds the ordinary recovery on both targets and additional synthetic
+S3 SDSPI / P4 SDMMC recovery variants (empty trust anchor, never provision).
+Host fault tests exercise both processor header paths and the native install
+transaction with simulated flash/NVS and real file/hash operations.

@@ -11,6 +11,7 @@ from tools.board_profiles import ProfileError, load_registry, resolve as resolve
 from tools.build_selection import load_modules, load_presets
 from tools.build import (
     REQUIRED_ARTIFACTS, build_relative, check_existing_identity, interactive_request,
+    interactive_selection, load_configurations, write_resolved_profile,
     invalidate_report, main, native_arguments, report_artifacts, request_for,
     resolve_request, safe_build_path, save_profile, validate_profile,
 )
@@ -50,11 +51,74 @@ class BuildUtilityTests(unittest.TestCase):
         for changed in (dict(self.request, schema_version=True),
                         dict(self.request, drivers=["bad driver"]),
                         dict(self.request, unknown=True),
+                        dict(self.request, id="invalid id"),
+                        dict(self.request, id=None),
                         dict(self.request, mode="unknown")):
             with self.subTest(changed=changed), self.assertRaises(ProfileError):
                 validate_profile(changed)
         with self.assertRaises(ProfileError):
             resolve_request(self.boards, self.modules, self.presets, dict(self.request, board="no-board"))
+
+    def test_catalog_roundtrip_and_unchanged_identity(self):
+        configurations = load_configurations(self.boards, self.modules, self.presets)
+        self.assertTrue({"s3-minimal", "p4-minimal"} <= configurations.keys())
+        self.assertEqual({resolve_request(self.boards, self.modules, self.presets, p)[0]["target"]
+                          for p in configurations.values()}, {"esp32s3", "esp32p4"})
+        with tempfile.TemporaryDirectory() as directory, patch("tools.build.native_idf") as native:
+            root = Path(directory)
+            for ident, selected in configurations.items():
+                with self.subTest(ident=ident), contextlib.redirect_stdout(io.StringIO()) as output:
+                    saved = root / (ident + ".json")
+                    self.assertEqual(main(["--configuration", ident, "--validate", "--save-profile", str(saved)]), 0)
+                    self.assertEqual(json.loads(saved.read_text()), selected)
+                    self.assertEqual(main(["--profile", str(saved), "--validate"]), 0)
+                    board, composition = resolve_request(self.boards, self.modules, self.presets, selected)
+                    standalone = dict(selected)
+                    del standalone["id"]
+                    self.assertEqual(resolve_request(self.boards, self.modules, self.presets, standalone), (board, composition))
+                    build = root / ident
+                    build.mkdir()
+                    write_resolved_profile(build, selected)
+                    self.assertEqual(json.loads((build / "build-profile.json").read_text()), selected)
+                    self.assertIn(build_relative(board, composition).as_posix(), output.getvalue())
+            native.assert_not_called()
+
+    def test_catalog_preserves_list_order_and_rejects_invalid_entries(self):
+        named = dict(self.request, id="test", features=["system-info", "diagnostics"])
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = Path(directory) / "configurations.json"
+            for invalid in ({}, [], [self.request], [named, named], [dict(named, variant="no-variant")],
+                            [dict(named, features=["no-feature"])], [dict(named, unknown=True)], [None]):
+                with self.subTest(invalid=invalid):
+                    catalog.write_text(json.dumps(invalid), encoding="utf-8")
+                    with self.assertRaises(ProfileError):
+                        load_configurations(self.boards, self.modules, self.presets, catalog)
+            catalog.write_text(json.dumps([named]), encoding="utf-8")
+            saved = Path(directory) / "selected.json"
+            with patch("tools.build.CONFIGURATION_CATALOG", catalog), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["--configuration", "test", "--validate", "--save-profile", str(saved)]), 0)
+                self.assertEqual(json.loads(saved.read_text()), named)
+                copied = Path(directory) / "copied.json"
+                self.assertEqual(main(["--profile", str(saved), "--validate", "--save-profile", str(copied)]), 0)
+                self.assertEqual(json.loads(copied.read_text()), named)
+                legacy = dict(named)
+                del legacy["id"]
+                legacy_path = Path(directory) / "legacy.json"
+                legacy_path.write_text(json.dumps(legacy), encoding="utf-8")
+                canonical = Path(directory) / "canonical.json"
+                self.assertEqual(main(["--profile", str(legacy_path), "--validate", "--save-profile", str(canonical)]), 0)
+                self.assertEqual(json.loads(canonical.read_text()), dict(legacy, features=sorted(legacy["features"])))
+
+    def test_catalog_list_and_interactive_selection(self):
+        with patch("tools.build.native_idf") as native, contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(["--list-configurations"]), 0)
+            self.assertIn("s3-minimal: generic-esp32s3 / f4r0", output.getvalue())
+            self.assertIn("p4-minimal: generic-esp32p4 / f4r0", output.getvalue())
+            native.assert_not_called()
+        answers = iter(["2", "1"])
+        selected = interactive_selection(self.boards, self.modules, self.presets,
+                                         ask=lambda _: next(answers), emit=lambda _: None)
+        self.assertEqual(selected["id"], "p4-diagnostics")
 
     def test_interactive_selection(self):
         # Sorted boards: p4 first and s3 second; choose s3 and defaults.
@@ -154,6 +218,12 @@ class BuildUtilityTests(unittest.TestCase):
                          ["--board", "generic-esp32s3", "--monitor"],
                          ["--board", "generic-esp32s3", "--port", "COM7"],
                          ["--profile", "example.json", "--board", "generic-esp32s3"],
+                         ["--configuration", "s3-minimal", "--board", "generic-esp32s3"],
+                         ["--configuration", "s3-minimal", "--profile", "example.json"],
+                         ["--configuration", "s3-minimal", "--interactive"],
+                         ["--configuration", "s3-minimal", "--list-configurations"],
+                         ["--configuration", "unknown", "--validate"],
+                         ["--configuration", "", "--validate"],
                          ["--board", "generic-esp32s3", "--list-boards"]):
                 self.assertEqual(main(args), 1)
             native.assert_not_called()

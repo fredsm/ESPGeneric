@@ -55,6 +55,12 @@ OTA_FOUNDATION_TRANSITIONS = {
         "a3a38b4804fc6575c2c3a1703e2823634c64ee5e9359efbbd765dde8455baeb7",
     ),
 }
+# Stage 11A-C changes only host-side selection/provenance. Allow this exact
+# frontend transition, not arbitrary future edits to the shared build path.
+CONFIGURATION_FRONTEND_TRANSITION = (
+    "47914e6e722eebf743b2c17ad34eab1be264ca497e2beb49785249820865bb2b",
+    "73fdfbe2835949608832c8bdfc7d3d724b80fc65eb54ed6fb707fa1720b231c8",
+)
 SDK_ALIASES = {
     "ota-storage-flash": {"ota"},
     "ota-single-net": {"firmware-recovery-https"},
@@ -179,7 +185,8 @@ def direct_changes(paths, modules, cases):
                 broad.append(name)
         elif (top in {"docs", "tests", ".github", ".vscode", "main"} or
               name in {"README.md", ".gitignore", CATALOG, BUDGETS,
-                       "tools/ci_matrix.py", "tools/ci_build.sh"} or
+                       "tools/ci_matrix.py", "tools/ci_build.sh", "profiles/firmware-configurations.json",
+                       "schemas/build-profile-v1.schema.json", "schemas/firmware-configurations-v1.schema.json"} or
               name.startswith("profiles/examples/")):
             # Core/main changes are covered by representative integration
             # cases; stage closure or major core changes use explicit full CI.
@@ -249,6 +256,17 @@ def comparison(base, head, cases):
     except (subprocess.CalledProcessError, UnicodeError):
         return [], [], True
     changed = []
+    frontend = "tools/build.py"
+    if frontend in paths and "profiles/firmware-configurations.json" in paths:
+        prior = subprocess.run(["git", "show", base + ":" + frontend], cwd=ROOT, capture_output=True)
+        if prior.returncode == 0:
+            try:
+                before = prior.stdout.decode("utf-8").replace("\r\n", "\n")
+                after = (ROOT / frontend).read_text(encoding="utf-8")
+                if tuple(hashlib.sha256(s.encode()).hexdigest() for s in (before, after)) == CONFIGURATION_FRONTEND_TRANSITION:
+                    paths.remove(frontend)
+            except (OSError, UnicodeError):
+                pass
     if "features/firmware-recovery-https/manifest.json" in paths:
         # Exact optional network recovery layout and composition changes only.
         transitions = {'CMakeLists.txt': ('fe0644ff7fa433b007f073be476a06e0d4d04abed62534d87f7a6e8b0a9c6f4f', 'd717a62ae33503f3db74a4a60bfa43de76178ce5ecb6bcdd13ebf0a5b114d5de'), 'tools/build_selection.py': ('b17279a4703b8aa3a4ae01b779f06d5e12c3dfaa0185de24981bcc86a45bec6a', '3a99410ff6a3b138c2ace4a9752df5a8eb88ecb86cf3cd321729f4433ebd2c55'), 'tools/verify_composition.py': ('aababb6530cdadbf12716c7baa30aa4a8c64c3d1cac6ffcc622dbfc23dd7057d', 'c9db27a1ed2602338a2e752c868a5df0022264f800da2697346d0425eb82a194'), 'tools/verify_stage0.py': ('f3d36a225ef9c9a38cd77f0570f4e918ceb0b3b2f9da0e65312db3f590826050', 'e587febcc4a54dc9194eb0e5318f09c35e35b43ff4d64e713e536d3381f7ad40')}

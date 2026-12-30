@@ -64,6 +64,7 @@ jobs:
           python3 tools/build.py --list-features
           python3 tools/build.py --list-drivers
           python3 tools/build.py --list-presets
+          python3 tools/build.py --list-configurations
 
 
   firmware:

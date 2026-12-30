@@ -1,0 +1,46 @@
+[
+  {
+    "schema_version": 1,
+    "id": "s3-minimal",
+    "board": "generic-esp32s3",
+    "variant": "f4r0",
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [],
+    "drivers": [],
+    "exclude": []
+  },
+  {
+    "schema_version": 1,
+    "id": "p4-minimal",
+    "board": "generic-esp32p4",
+    "variant": "f4r0",
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [],
+    "drivers": [],
+    "exclude": []
+  },
+  {
+    "schema_version": 1,
+    "id": "s3-diagnostics",
+    "board": "generic-esp32s3",
+    "variant": "f4r0",
+    "mode": "generic-configurable",
+    "preset": "minimal",
+    "features": [],
+    "drivers": ["diagnostic-loopback"],
+    "exclude": []
+  },
+  {
+    "schema_version": 1,
+    "id": "p4-diagnostics",
+    "board": "generic-esp32p4",
+    "variant": "f4r0",
+    "mode": "generic-configurable",
+    "preset": "minimal",
+    "features": [],
+    "drivers": ["diagnostic-loopback"],
+    "exclude": []
+  }
+]

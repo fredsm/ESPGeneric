@@ -168,6 +168,8 @@ List available modules and resolve an optional feature configuration before comp
 python tools/build.py --list-features
 python tools/build.py --list-drivers
 python tools/build.py --list-presets
+python tools/build.py --list-configurations
+python tools/build.py --configuration s3-minimal --validate
 python tools/build.py --board generic-esp32s3 --feature tool-console,reference-tools --validate
 ```
 
@@ -199,6 +201,8 @@ python tools/build.py --profile my-build.json --print-build-dir
 ```
 
 Profiles contain selections, not credentials, serial ports or signing keys. Listing and validation do not require ESP-IDF. The generated native build directory contains isolated SDK configuration, board/module metadata, firmware binaries and ELF, bootloader, partition table, flasher arguments and an artifact report with sizes and SHA-256 digests.
+
+Named firmware configurations are maintained in `profiles/firmware-configurations.json` as an array of standalone build profile objects. Select a configuration with `--configuration ID` or copy its object directly into an individual profile. `build-profile.json` preserves the selected object, including its ID, while the board JSON remains hardware-only. See [Stage 11](docs/stage-11.md).
 
 ### 4. Flash and monitor
 

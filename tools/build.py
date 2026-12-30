@@ -18,6 +18,7 @@ from tools.build_selection import MODES, load_modules, load_presets, resolve as 
 SDK_VERSION = "v5.5.2"
 PROFILE_KEYS = {"schema_version", "board", "variant", "mode", "preset",
                 "features", "drivers", "exclude"}
+CONFIGURATION_CATALOG = ROOT / "profiles/firmware-configurations.json"
 REQUIRED_ARTIFACTS = ("espgeneric.bin", "espgeneric.elf", "bootloader/bootloader.bin",
                       "partition_table/partition-table.bin", "flasher_args.json",
                       "sdkconfig", "build-profile.json", "generated/board/selection.json",
@@ -29,9 +30,12 @@ def parse_ids(values):
 
 
 def validate_profile(profile):
-    exact_keys(profile, PROFILE_KEYS, "build profile")
+    exact_keys(profile, PROFILE_KEYS | ({"id"} if isinstance(profile, dict) and "id" in profile else set()),
+               "build profile")
     require(type(profile["schema_version"]) is int and profile["schema_version"] == 1,
             "unsupported build profile schema version")
+    if "id" in profile:
+        require(slug(profile["id"]), "invalid profile id")
     for key in ("board", "variant", "preset"):
         require(slug(profile[key]), f"invalid profile {key}")
     require(isinstance(profile["mode"], str) and profile["mode"] in MODES, "invalid build mode")
@@ -47,6 +51,25 @@ def resolve_request(boards, modules, presets, request, target=""):
         modules, presets, board, request["mode"], request["preset"],
         request["features"], request["drivers"], request["exclude"])
     return board, composition
+
+
+def load_configurations(boards, modules, presets, path=None):
+    """A catalog is an array of standalone profiles with unique IDs.
+
+    Validate every entry with the same resolver; keep the original objects
+    (including list order) for direct save/reload and artifact provenance.
+    """
+    entries = read_json(CONFIGURATION_CATALOG if path is None else path)
+    require(isinstance(entries, list) and entries, "firmware configuration catalog must be a nonempty array")
+    configurations = {}
+    for entry in entries:
+        validate_profile(entry)
+        require("id" in entry, "firmware configuration requires an id")
+        ident = entry["id"]
+        require(ident not in configurations, f"duplicate firmware configuration: {ident}")
+        resolve_request(boards, modules, presets, entry)
+        configurations[ident] = entry
+    return configurations
 
 
 def request_for(board, mode, preset, features, drivers, exclude):
@@ -92,6 +115,17 @@ def interactive_request(boards, modules, presets, ask=input, emit=print):
             drivers = parse_ids([value]) if (value := ask("Additional drivers (comma-separated, Enter for none): ").strip()) else []
     excluded = ask("Exclude optional modules (comma-separated, Enter for none): ").strip()
     return request_for(board, mode, preset, features, drivers, parse_ids([excluded]) if excluded else [])
+
+
+def interactive_selection(boards, modules, presets, ask=input, emit=print):
+    source = select_menu("Firmware selection", [("custom", "Custom board and feature selection"),
+                         ("catalog", "Predefined firmware configuration")], "custom", ask, emit)
+    if source == "custom":
+        return interactive_request(boards, modules, presets, ask, emit)
+    configurations = load_configurations(boards, modules, presets)
+    ident = select_menu("Firmware configuration", [(k, f"{k} ({v['board']} / {v['variant']})")
+                        for k, v in sorted(configurations.items())], ask=ask, emit=emit)
+    return configurations[ident]
 
 
 def build_relative(board, composition):
@@ -223,6 +257,7 @@ def parser_for():
         ("list-features", "list-features", "List optional features"),
         ("list-drivers", "list-drivers", "List optional drivers"),
         ("list-presets", "list-presets", "List presets"),
+        ("list-configurations", "list-configurations", "List named firmware configurations"),
         ("validate", "validate", "Resolve configuration without ESP-IDF or writes (unless saving a profile)"),
         ("print-build-dir", "print-build-dir", "Print only the repository-relative output directory"),
         ("configure", "configure", "Run native idf.py reconfigure"),
@@ -242,6 +277,7 @@ def parser_for():
     parser.add_argument("--driver", dest="drivers", action="append", default=[])
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--profile", type=Path)
+    parser.add_argument("--configuration", help="Select a named firmware configuration")
     parser.add_argument("--save-profile", type=Path, help="Write a reusable JSON profile; never overwrite")
     parser.add_argument("--interactive", action="store_true")
     parser.add_argument("--port", help="Explicit serial port, required for flash/monitor")
@@ -256,7 +292,7 @@ def main(argv=None):
         explicit = any([args.board, args.variant, args.target, args.mode, args.preset,
                         args.features, args.drivers, args.exclude])
         if args.action.startswith("list-"):
-            require(not (explicit or args.profile or args.interactive or args.save_profile or args.port),
+            require(not (explicit or args.profile or args.configuration is not None or args.interactive or args.save_profile or args.port),
                     "list action does not accept configuration or serial options")
             if args.action == "list-boards":
                 for ident, board in sorted(boards.items()):
@@ -264,6 +300,9 @@ def main(argv=None):
             elif args.action == "list-presets":
                 for ident, preset in sorted(presets.items()):
                     print(f"{ident}: " + (", ".join(preset["features"] + preset["drivers"]) or "minimal"))
+            elif args.action == "list-configurations":
+                for ident, entry in sorted(load_configurations(boards, modules, presets).items()):
+                    print(f"{ident}: {entry['board']} / {entry['variant']}")
             else:
                 kind = "feature" if args.action == "list-features" else "driver"
                 for ident, module in sorted(modules.items()):
@@ -271,23 +310,33 @@ def main(argv=None):
                         print(f"{ident}: {', '.join(module['targets'])}; requires: " +
                               (", ".join(module["requires"]) or "none"))
             return 0
-        require(not (args.profile and (explicit or args.interactive)), "--profile cannot be mixed with selection options")
+        require(not (args.profile and (explicit or args.interactive or args.configuration is not None)),
+                "--profile cannot be mixed with selection options")
+        require(not (args.configuration is not None and (explicit or args.interactive)),
+                "--configuration cannot be mixed with selection options")
         require(not (args.interactive and explicit), "--interactive cannot be mixed with explicit selection")
         require(args.action in {"flash", "monitor"} or not args.port, "--port requires flash or monitor")
         require(args.action not in {"flash", "monitor"} or args.port, "--flash and --monitor require an explicit --port")
         if args.profile:
             request = validate_profile(read_json(args.profile))
+        elif args.configuration is not None:
+            configurations = load_configurations(boards, modules, presets)
+            require(args.configuration in configurations, f"unknown firmware configuration: {args.configuration}")
+            request = configurations[args.configuration]
         elif args.interactive or (not explicit and sys.stdin.isatty()):
             require(sys.stdin.isatty(), "interactive selection requires a terminal")
-            request = interactive_request(boards, modules, presets)
+            request = interactive_selection(boards, modules, presets)
         else:
-            require(args.board or args.target, "select --board, --target, --profile or --interactive")
+            require(args.board or args.target, "select --board, --target, --profile, --configuration or --interactive")
             board = resolve_board(boards, args.board or "", args.variant or "", args.target or "")
             request = request_for(board, args.mode or "board-specific", args.preset or "minimal",
                                   parse_ids(args.features), parse_ids(args.drivers), parse_ids(args.exclude))
         board, composition = resolve_request(boards, modules, presets, request, args.target or "")
-        request = request_for(board, request["mode"], request["preset"], request["features"],
-                              request["drivers"], request["exclude"])
+        if "id" not in request:
+            # Preserve the legacy canonical output for unnamed profiles.
+            # Named profiles are literal catalog objects and must not be sorted/rebuilt.
+            request = request_for(board, request["mode"], request["preset"], request["features"],
+                                  request["drivers"], request["exclude"])
         relative = build_relative(board, composition)
         build = safe_build_path(ROOT, relative)
         if args.action == "print-build-dir":

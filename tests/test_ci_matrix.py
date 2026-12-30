@@ -188,6 +188,28 @@ class CISelectionTests(unittest.TestCase):
                                  for c in ("ota","ota-storage-flash")} <= set(map(key,chosen)))
         self.assertEqual(self.select(paths=[path])[1],"full")
 
+    def test_configuration_frontend_exact_impact(self):
+        from tools import ci_matrix
+        path = "tools/build.py"
+        catalog = "profiles/firmware-configurations.json"
+        old = b"reviewed prior frontend\n"
+        new = (ROOT / path).read_text(encoding="utf-8").encode()
+        self.assertTrue(all(len(digest) == 64 for digest in ci_matrix.CONFIGURATION_FRONTEND_TRANSITION))
+        pair = (hashlib.sha256(old).hexdigest(), hashlib.sha256(new).hexdigest())
+        for source, expected in ((old, "fast"), (old + b"unrelated edit\n", "full")):
+            with patch.object(ci_matrix, "CONFIGURATION_FRONTEND_TRANSITION", pair), patch(
+                    "tools.ci_matrix.subprocess.run", side_effect=[
+                        subprocess.CompletedProcess([], 0, (path + "\0" + catalog + "\0").encode()),
+                        subprocess.CompletedProcess([], 0, source)]):
+                paths, rows, missing = comparison("b"*40, "a"*40, self.cases)
+                chosen, mode, _ = self.select(paths=paths, changed=rows, missing=missing)
+                self.assertEqual(mode, expected)
+                if expected == "fast":
+                    self.assertEqual(chosen, self.select()[0])
+        self.assertEqual(self.select(paths=[path])[1], "full")
+        self.assertEqual(self.select(paths=[catalog, "schemas/build-profile-v1.schema.json",
+                                            "schemas/firmware-configurations-v1.schema.json"])[0], self.select()[0])
+
     def test_ota_staging_exact_impact(self):
         path="tools/verify_composition.py"
         new=(ROOT/path).read_text(encoding="utf-8")

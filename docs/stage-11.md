@@ -418,3 +418,7 @@ Final closure requires Fast CI and the independent Full CI matrix to
 pass for both targets, including disabled-feature isolation and all
 unchanged memory budgets. Hardware display/input testing is a separate
 follow-up; synthetic fixtures cannot establish hardware behavior.
+
+## Closure
+
+The independent Full CI matrix passed on `339fdd1` ([run 52800690966](https://github.com/fredsm/ESPGeneric/actions/runs/52800690966)), including the fast representative cases and their unchanged image/flash/DIRAM gates. The separately dispatched fast run was cancelled, not a second successful run. Stage 11 implementation and CI validation are closed; physical testing moves to Stage 12.

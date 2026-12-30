@@ -6,7 +6,7 @@ ESPGeneric is a native ESP-IDF platform for building custom embedded devices, fr
 
 Instead of shipping every subsystem on every device, ESPGeneric builds a separate firmware image for each board, memory configuration and selected set of features. Optional capabilities are linked only when required; hardware is activated explicitly through its owning manager. A headless device does not need a display, touchscreen, PSRAM, radio, web server or UI framework.
 
-The planned Stages 0-10 are implemented. Both processor targets are covered by native CI and host regression tests. Physical board qualification remains separate: this is a firmware foundation for integration, not a universal preconfigured image for arbitrary ESP32 boards.
+Stages 0-11 are implemented and covered by native CI and host regression tests for both processor targets. Stage 12 introduces the first provisional Guition hardware bring-up profiles. Physical board qualification remains separate: this is a firmware foundation for integration, not a universal preconfigured image for arbitrary ESP32 boards.
 
 ## Design principles
 
@@ -121,12 +121,13 @@ These are the current public build profiles. Memory labels describe selected fla
 | `generic-esp32p4` | ESP32-P4 | `f4r0` (default), `f16r0`, `f16r16-hex`, `f16r32-hex` |
 | `esp32-s3-devkitc-1-v1-1-n16r8` | ESP32-S3-DevKitC-1 v1.1 N16R8 | `f16r0` (default), `f16r8-octal` |
 | `esp32-p4-function-ev-board-v1-5-2` | ESP32-P4-Function-EV-Board v1.5.2 | `f16r0` |
+| `guition-jc4880p443c-i-w-y` | Guition JC4880P443C-I-W-Y (bring-up only; unverified routing) | `f16r0-rev0-1`, `f16r0-rev3` |
 
-Generic profiles use DIO flash and unverified GPIO routing; real physical pin access is denied without verified bindings. The two exact reference profiles have schematic-reviewed routing, not comprehensive board support or hardware-tested peripheral configurations. PSRAM is disabled in an R0 build even if physically present. Select quad/octal/HEX modes only for matching hardware.
+Generic and provisional Guition profiles use DIO flash and unverified GPIO routing; real physical pin access is denied without verified bindings. The two Espressif reference profiles have schematic-reviewed routing, not comprehensive board support or hardware-tested peripheral configurations. Guition revision-family variants must be matched to the physical P4 before any flash operation. PSRAM is disabled in an R0 build even if physically present. Select quad/octal/HEX modes only for matching hardware.
 
 To add a board, define its exact processor, module/revision, memory variants, reserved pins, assignable signals, controller instances and logical devices in a versioned board profile. Include only required drivers and the appropriate optional providers. Do not reuse synthetic CI fixture profiles as flashable hardware descriptions.
 
-See [board profiles](docs/board-profiles.md) and [reference boards](docs/reference-boards.md).
+See [board profiles](docs/board-profiles.md), [reference boards](docs/reference-boards.md), and [Guition hardware bring-up](docs/stage-12.md).
 
 ## Build and flash
 

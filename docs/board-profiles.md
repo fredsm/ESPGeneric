@@ -23,6 +23,10 @@ The board component exposes immutable metadata, safe pin eligibility checks and 
 
 Host validation: `python -m unittest discover -s tests -v`.
 
+### Optional P4 silicon revision family (Stage 12)
+
+A P4 v2 memory variant can declare `p4_revision_family`: `rev0-1` (SDK range v0.1–v1.99) or `rev3` (v3.0–v3.99). ESP-IDF v5.5.2 cannot produce one image for both families. The resolver emits the selected SDK revision switches and a compile-time range check. The choice is part of the existing board fingerprint and isolated build directory. Variants without this optional field keep exactly their previous settings; S3 and v1 profiles reject it. The actual silicon must be identified before selecting a family. No runtime auto-detection or additional allocation is introduced.
+
 ## Version 2 logical hardware bindings
 
 V2 extends v1 with exact manufacturer/model/revision identity, a routing-reference string, input-only GPIOs, and named interfaces/devices. A profile author must verify the actual schematic, module, flash/PSRAM pins, boot straps, console and electrical constraints. A routing-reference string records the source; the software cannot independently prove wiring safety.

@@ -3975,6 +3975,36 @@
       "fast": false,
       "fixture": "tests/fixtures/presentation-full-fixture-esp32p4.json",
       "publish": false
+    },
+    {
+      "target": "esp32p4",
+      "board": "guition-jc4880p443c-i-w-y",
+      "variant": "f16r0-rev0-1",
+      "case": "guition-bringup-rev0-1",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "serial-console",
+      "expect": "serial-console",
+      "group": "foundation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "board": "guition-jc4880p443c-i-w-y",
+      "variant": "f16r0-rev3",
+      "case": "guition-bringup-rev3",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "serial-console",
+      "expect": "serial-console",
+      "group": "foundation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

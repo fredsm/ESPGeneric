@@ -117,6 +117,9 @@
               "octal",
               "hex"
             ]
+          },
+          "p4_revision_family": {
+            "enum": ["rev0-1", "rev3"]
           }
         }
       }

@@ -6526,6 +6526,42 @@
       "reference_commit": "d11bbb751767f1547f6d15604adde5e399d7eb1f",
       "reference_run": 52359818365,
       "board": "presentation-full-fixture-esp32p4"
+    },
+    "esp32p4/guition-bringup-rev0-1": {
+      "board": "guition-jc4880p443c-i-w-y",
+      "variant": "f16r0-rev0-1",
+      "mode": "board-specific",
+      "selected": [
+        "serial-console"
+      ],
+      "baseline": {
+        "image": 200520,
+        "bin": 200848,
+        "diram": 72574
+      },
+      "limit": {
+        "image": 208712,
+        "bin": 209040,
+        "diram": 74622
+      }
+    },
+    "esp32p4/guition-bringup-rev3": {
+      "board": "guition-jc4880p443c-i-w-y",
+      "variant": "f16r0-rev3",
+      "mode": "board-specific",
+      "selected": [
+        "serial-console"
+      ],
+      "baseline": {
+        "image": 200520,
+        "bin": 200848,
+        "diram": 72574
+      },
+      "limit": {
+        "image": 208712,
+        "bin": 209040,
+        "diram": 74622
+      }
     }
   },
   "stage2_storage_reference": {

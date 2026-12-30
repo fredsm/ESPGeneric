@@ -91,7 +91,12 @@ def validate_board(board):
     require(isinstance(variants, list) and len(variants) > 0, "no memory variants")
     ids = set()
     for variant in variants:
-        exact_keys(variant, MEMORY_KEYS, "memory variant")
+        revision_field = ({"p4_revision_family"} if board["schema_version"] == 2 and
+                          isinstance(variant, dict) and "p4_revision_family" in variant else set())
+        exact_keys(variant, MEMORY_KEYS | revision_field, "memory variant")
+        if revision_field:
+            require(target == "esp32p4" and variant["p4_revision_family"] in ("rev0-1", "rev3"),
+                    "unsupported P4 silicon revision family")
         vid = variant["id"]
         require(slug(vid) and vid not in ids, "invalid or duplicate memory variant")
         ids.add(vid)
@@ -169,6 +174,15 @@ def generate(selection, output):
               '#error "Board processor does not match SDK target"', "#endif",
               f"#if !defined(CONFIG_ESPTOOLPY_FLASHSIZE_{flash}MB) || !defined(CONFIG_ESPTOOLPY_FLASHMODE_DIO)",
               '#error "Flash configuration does not match the board profile"', "#endif"]
+    # Explicit revision families are opt-in; legacy profiles keep identical SDK defaults.
+    revision = memory.get("p4_revision_family")
+    if revision:
+        early = revision == "rev0-1"
+        sdk += (["CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y", "CONFIG_ESP32P4_REV_MIN_1=y"] if early else
+                ["# CONFIG_ESP32P4_SELECTS_REV_LESS_V3 is not set", "CONFIG_ESP32P4_REV_MIN_300=y"])
+        min_rev, max_rev = (1, 199) if early else (300, 399)
+        checks += [f"#if CONFIG_ESP32P4_REV_MIN_FULL != {min_rev} || CONFIG_ESP32P4_REV_MAX_FULL != {max_rev}",
+                   '#error "P4 silicon revision family does not match the board variant"', "#endif"]
     if psram:
         symbol = mode_symbols[mode]
         speed = "80M" if mode == "hex" else "40M"

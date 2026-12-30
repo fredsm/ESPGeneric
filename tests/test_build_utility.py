@@ -115,7 +115,9 @@ class BuildUtilityTests(unittest.TestCase):
             self.assertIn("s3-minimal: generic-esp32s3 / f4r0", output.getvalue())
             self.assertIn("p4-minimal: generic-esp32p4 / f4r0", output.getvalue())
             native.assert_not_called()
-        answers = iter(["2", "1"])
+        catalog = load_configurations(self.boards, self.modules, self.presets)
+        index = sorted(catalog).index("p4-diagnostics") + 1
+        answers = iter(["2", str(index)])
         selected = interactive_selection(self.boards, self.modules, self.presets,
                                          ask=lambda _: next(answers), emit=lambda _: None)
         self.assertEqual(selected["id"], "p4-diagnostics")

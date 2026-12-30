@@ -23,6 +23,7 @@ GROUPS = {"foundation", "storage", "connectivity", "power", "presentation",
 IDENTITY = ("target", "board", "variant", "case", "mode", "preset", "drivers", "features", "expect")
 FIELDS = set(IDENTITY) | {"group", "fast", "fixture", "publish"}
 SHARED = {
+    "eg_firmware_common": {"ota-activation", "ota-single"},
     "eg_ethernet_common": {"ethernet-native", "ethernet-spi"},
     "eg_storage_fat": {"storage-flash", "storage-sdspi", "storage-sdmmc"},
     "eg_storage_sd_media": {"storage-sdspi", "storage-sdmmc"},

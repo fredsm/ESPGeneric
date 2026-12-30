@@ -22,6 +22,7 @@
     "eg_ota_trial_reject",
     "eg_ota_trial_status",
     "eg_ota_power_bind",
-    "eg_ota_sleep_quiescent"
+    "eg_ota_sleep_quiescent",
+    "eg_firmware_ab_bind"
   ]
 }

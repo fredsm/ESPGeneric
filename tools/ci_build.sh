@@ -109,6 +109,14 @@ if [[ ",$EXPECT," == *,ota,* ]]; then
   fi
 fi
 python -m tools.verify_composition "$out" --expect="$EXPECT" --mode="$MODE"
+# Firmware lifecycle facade must not be linked by ordinary or staging-only builds.
+python - "$out" "$EXPECT" <<'PY'
+import json, pathlib, sys
+built=set(json.loads((pathlib.Path(sys.argv[1])/"project_description.json").read_text())["build_components"])
+selected=set(sys.argv[2].split(","))
+if ("eg_firmware_common" in built) != bool({"ota-activation","ota-single"} & selected):
+    raise SystemExit("unexpected firmware lifecycle facade membership")
+PY
 python tools/build.py --profile "$out/build-profile.json" --size 2>&1 | tee "$out/size.txt"
 test -s "$out/artifacts.json"
 python -m tools.verify_stage0 "$out" --case="$CASE"

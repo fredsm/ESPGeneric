@@ -19,6 +19,7 @@
 #include "eg_ota.h"
 #ifdef EG_BUILD_HAS_OTA_ACTIVATION
 #include "eg_ota_activation.h"
+#include "eg_firmware_ab.h"
 #ifdef EG_BUILD_HAS_OTA_MANAGEMENT
 #include "eg_ota_management.h"
 #endif
@@ -29,6 +30,9 @@
 #endif
 #endif
 #endif
+#endif
+#ifdef EG_BUILD_HAS_OTA_SINGLE
+#include "eg_firmware_single.h"
 #endif
 #ifdef EG_BUILD_HAS_AUTOMATION
 #include "eg_automation.h"
@@ -260,6 +264,9 @@ static eg_lifecycle_t lifecycle;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
+#if defined(EG_BUILD_HAS_OTA_ACTIVATION) || defined(EG_BUILD_HAS_OTA_SINGLE)
+static eg_firmware_t firmware;
+#endif
 #ifdef EG_BUILD_HAS_OTA
 static eg_ota_t ota;
 static int32_t ota_init(void)
@@ -2065,8 +2072,14 @@ void app_main(void)
         ESP_LOGE(TAG, "Invalid manager registry");
     const eg_boot_mode_t mode = eg_lifecycle_boot(&lifecycle, eg_config_safe_requested(&config));
     report_runtime();
+#if defined(EG_BUILD_HAS_OTA_ACTIVATION) || defined(EG_BUILD_HAS_OTA_SINGLE)
 #ifdef EG_BUILD_HAS_OTA_ACTIVATION
-    if(lifecycle.states[M_OTA]==EG_MANAGER_ACTIVE&&eg_ota_trial_status(&ota)==EG_OTA_TRIAL_PENDING)
+    esp_err_t fw_result=eg_firmware_ab_bind(&firmware,&ota);
+#else
+    esp_err_t fw_result=eg_firmware_single_bind(&firmware);
+#endif
+    eg_firmware_status_t fw_status;
+    if(!fw_result&&!eg_firmware_status(&firmware,&fw_status)&&fw_status.phase==EG_FW_TRIAL)
         ESP_LOGW(TAG,"OTA trial pending: explicit healthy acceptance required; reset rolls back if unconfirmed");
 #endif
     if (mode == EG_BOOT_SAFE) {

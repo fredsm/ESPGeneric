@@ -12,12 +12,39 @@ python tools/build.py --list-boards
 python tools/build.py --list-features
 python tools/build.py --list-drivers
 python tools/build.py --list-presets
+python tools/build.py --list-configurations
+python tools/build.py --configuration s3-minimal
 python tools/build.py --board generic-esp32s3
 python tools/build.py --board generic-esp32p4 --memory f16r16-hex --mode generic-configurable --driver diagnostic-loopback
 python tools/build.py --board generic-esp32s3 --preset diagnostics --exclude diagnostic-loopback
 ```
 
-With no selection, the default interactive menu requires a terminal. Select a board, its memory variant, mode, preset and any additional features/drivers/exclusions. Non-interactive callers must explicitly select a board, target or profile. `--interactive` explicitly requests the menu; `--target esp32s3` resolves the generic board. Options `--enable` (alias `--feature`), `--driver` and `--exclude` accept repeated flags or comma-separated IDs. The same dependency and compatibility checks are always used.
+With no selection, the default interactive menu requires a terminal. Select a named configuration or customize a board, its memory variant, mode, preset and any additional features/drivers/exclusions. Non-interactive callers must explicitly select a board, target, profile or named configuration. `--interactive` explicitly requests the menu; `--target esp32s3` resolves the generic board. Options `--enable` (alias `--feature`), `--driver` and `--exclude` accept repeated flags or comma-separated IDs. The same dependency and compatibility checks are always used.
+
+## Named firmware configurations (Stage 11A-11C)
+
+`profiles/firmware-configurations.json` is an array of standalone build profile
+objects. Each has a unique `id` and references a registered board and memory
+variant. The interactive menu offers custom or catalog selection; custom is
+the default. Non-interactive builds can use `--configuration ID` instead of
+`--board`, `--target` or `--profile`. Selection overrides cannot be mixed with
+named configurations. The complete catalog is validated on listing or selection;
+unrelated custom/standalone builds do not depend on the catalog.
+
+```sh
+python tools/build.py --configuration p4-minimal --validate
+python tools/build.py --configuration s3-diagnostics --validate --save-profile my-build.json
+python tools/build.py --profile my-build.json
+```
+
+Copy any entry directly into a standalone profile or save it with the command
+above. The generated build-profile.json preserves the complete selected object,
+including its ID and array order (JSON formatting is not significant). Older
+standalone profiles without IDs remain valid and retain canonical sorting. The ID is host-only and does not
+affect resolved modules, native arguments, build directory or OTA compatibility.
+Board definitions remain hardware-only; optional software features belong in
+these configurations. The existing profile schema is shared by the catalog
+schema; unique catalog IDs and semantic dependencies are checked by the resolver.
 
 ## Save or load portable profiles
 

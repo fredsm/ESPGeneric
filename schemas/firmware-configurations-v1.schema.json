@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ESPGeneric firmware configuration catalog v1",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "$ref": "build-profile-v1.schema.json",
+    "required": ["id"]
+  }
+}

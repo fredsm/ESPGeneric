@@ -16,11 +16,21 @@ args=(--board "${BOARD:-generic-$TARGET}" --memory "$VARIANT" --mode "$MODE" --p
 if [[ -n "$DRIVERS" ]]; then args+=(--driver "$DRIVERS"); fi
 if [[ -n "$FEATURES" ]]; then args+=(--feature "$FEATURES"); fi
 python tools/build.py "${args[@]}" --validate --save-profile build/ci-profile.json
-out=$(python tools/build.py --profile build/ci-profile.json --print-build-dir)
+profile=build/ci-profile.json
 if [[ "$CASE" == "minimal" ]]; then
-  python tools/build.py --profile build/ci-profile.json --configure
+  # Exercise the named catalog on both native targets without changing the
+  # independent CI case identity or relaxing any existing size/link gate.
+  configuration="${TARGET#esp32}-minimal"
+  profile=build/ci-configuration.json
+  python tools/build.py --configuration "$configuration" --validate --save-profile "$profile"
+  python -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); b.pop("id"); assert a == b, "catalog differs from independent CI case"' build/ci-profile.json "$profile"
 fi
-python tools/build.py --profile build/ci-profile.json
+out=$(python tools/build.py --profile "$profile" --print-build-dir)
+if [[ "$CASE" == "minimal" ]]; then
+  python tools/build.py --profile "$profile" --configure
+fi
+python tools/build.py --profile "$profile"
+python -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(sys.argv[2])), "generated build profile changed"' "$profile" "$out/build-profile.json"
 grep -Fx "CONFIG_IDF_TARGET=\"$TARGET\"" "$out/sdkconfig"
 if [[ "$CASE" == "reference-psram" ]]; then
   grep -Fx "CONFIG_SPIRAM=y" "$out/sdkconfig"

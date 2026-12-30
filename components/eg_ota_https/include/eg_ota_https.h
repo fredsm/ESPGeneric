@@ -1,19 +1,10 @@
 #pragma once
 #include "eg_ota.h"
-#include "eg_network.h"
+#include "eg_ota_https_transport.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define EG_OTA_HTTPS_BUFFER_BYTES 1024u
-#define EG_OTA_HTTPS_URL_MAX 512u
-#define EG_OTA_HTTPS_CA_MAX 8192u
-
-typedef struct {
-    const char *manifest_url, *image_url;
-    const char *ca;
-    size_t ca_bytes; /* PEM including terminating NUL, or DER bytes */
-} eg_ota_https_config_t;
 typedef struct {
     uint32_t token, image_bytes, written_bytes;
     esp_err_t error, cleanup_error;

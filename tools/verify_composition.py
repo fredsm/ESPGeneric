@@ -196,7 +196,7 @@ def main():
         if "ota" in expected:
             require({"mbedtls_ecdsa_verify", "mbedtls_sha256_update", "esp_ota_get_partition_description"} <= symbols,
                     "missing native OTA authentication linkage")
-        if "ota-https" in expected:
+        if {"ota-https", "firmware-update"} & expected:
             require("esp_http_client" in built and
                     {"esp_http_client_init", "esp_http_client_open", "esp_http_client_read",
                      "esp_http_client_cleanup", "esp_http_client_fetch_headers"} <= symbols,
@@ -324,7 +324,7 @@ def main():
         for ident, module in modules.items():
             for symbol in module["link_symbols"]:
                 enabled = (ident in expected or (hosted and ident == "wifi-native" and symbol != "eg_wifi_provider")
-                           or ("ota-console" in expected and symbol == "eg_console_run_cooperative")
+                           or ({"ota-console","firmware-update"} & expected and symbol == "eg_console_run_cooperative")
                            or ((panel_console or {"automation-dispatch", "serial-console"} <= expected) and symbol == "eg_console_run_cooperative"))
                 require((symbol in symbols) == enabled,
                         f"unexpected ELF symbol state: {symbol}")

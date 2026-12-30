@@ -82,7 +82,7 @@ if("eg_ota_single" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota-single.defaults")
 endif()
 # OTA-only HTTPS client uses on-demand native TLS buffers.
-if("eg_ota_https" IN_LIST EG_SELECTED_COMPONENTS)
+if("eg_ota_https" IN_LIST EG_SELECTED_COMPONENTS OR "eg_firmware_update" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota-https.defaults")
 endif()
 # Native HTTPS is explicit; keep TLS memory tuning isolated to its composition.

@@ -107,7 +107,7 @@ class OtaTests(unittest.TestCase):
         budgets=json.loads((ROOT/"profiles/stage-0-budgets.json").read_text())
         ref=budgets["stage10_final_reference"]
         cases,mods=load_cases()
-        ota_cases={key(r):r for r in cases if r["group"]=="ota" and "ota" in r["expect"].split(",")}
+        ota_cases={key(r):r for r in cases if r["group"]=="ota" and "ota" in r["expect"].split(",") and "firmware-update" not in r["expect"].split(",")}
         fresh={t+"/ota-complete" for t in ("esp32s3","esp32p4")}
         self.assertEqual(set(ref["measurements"]),set(ota_cases)-fresh)
         self.assertEqual(len(ref["measurements"]),22)

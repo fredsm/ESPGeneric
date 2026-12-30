@@ -1,5 +1,8 @@
 #include "eg_ota_crypto.h"
 #include "sdkconfig.h"
+#if defined(EG_DISCOVERY_ONLY) && !defined(CONFIG_EG_OTA_TRUST_KEY_HEX)
+#define CONFIG_EG_OTA_TRUST_KEY_HEX CONFIG_EG_SINGLE_TRUST_KEY_HEX
+#endif
 #include "mbedtls/ecdsa.h"
 #include "mbedtls/sha256.h"
 #include <string.h>

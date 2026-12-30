@@ -206,6 +206,9 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
 
     for ident in sorted(roots):
         include(ident)
+    if "firmware-update" in done:
+        require("ota-single" in done or {"ota-https", "ota-activation"} <= done,
+                "firmware-update requires ota-single or ota-https plus ota-activation")
     # The runtime registry is deliberately fixed at two volumes.
     require(len(done & {"storage-flash", "storage-sdspi", "storage-sdmmc"}) <= 2,
             "at most two concrete storage providers may be selected")
@@ -293,7 +296,7 @@ def generate(selection, out):
     components = [m["component"] for m in selection["modules"]]
     header = ["#pragma once", "/* Host-resolved compile-time feature flags. */"]
     header += [f"#define {macro_name(ident)} 1" for ident in selection["selected"]]
-    if "ota" in selection["selected"]:
+    if {"ota", "ota-single"} & set(selection["selected"]):
         from tools.ota_profile import compatibility_id
         header += [f'#define EG_OTA_COMPATIBILITY_ID "{compatibility_id(selection)}"']
     write_if_changed(out / "eg_features_generated.h", "\n".join(header) + "\n")

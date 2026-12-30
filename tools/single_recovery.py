@@ -15,7 +15,8 @@ import os
 import struct
 import tempfile
 
-from tools.board_profiles import ROOT, read_json, require
+from tools.board_profiles import ROOT, read_json, require, validate_board, load_registry
+from tools.board_bindings import CONSOLE_PINS
 from tools.build import native_idf
 from tools.ota_manifest import prefix, version_fields, SPKI_P256, openssl
 from tools.ota_profile import compatibility_id, SINGLE_RECOVERY_BYTES, SINGLE_DATA_OFFSET, SINGLE_SLOT_BYTES
@@ -43,6 +44,47 @@ def inputs(build, allow_unprovisioned=False):
             "minimum": version}
 
 
+def sd_binding(board, device_id):
+    """Recovery never probes pins; select exactly one verified dedicated SD binding."""
+    require(board.get("schema_version") == 2 and board.get("routing_verified"),
+            "native SD recovery requires verified v2 board routing")
+    matches = [d for d in board["devices"] if d["id"] == device_id and
+               d["driver"] in ("storage-sdspi", "storage-sdmmc")]
+    require(len(matches) == 1, "select exactly one declared SD memory device")
+    d = matches[0]
+    i = next(i for i in board["interfaces"] if i["id"] == d["interface"])
+    require(sum(x.get("interface") == i["id"] for x in board["devices"]) == 1,
+            "recovery SD interface must be dedicated")
+    result = {"kind": i["kind"], "instance": i["instance"], "pins": i["pins"]}
+    if i["kind"] == "spi":
+        result["cs"] = d["cs"]
+    else:
+        require(i["kind"] == "sdmmc" and i["io_voltage_mv"] == 3300,
+                "recovery SD requires fixed 3.3 V SDMMC")
+        result["width"] = i["width"]
+    return result
+
+
+def ci_sd_binding(target):
+    """Synthetic compile-only route; never accepted for provisioning."""
+    board = dict(load_registry()["generic-" + target])
+    board.update(schema_version=2, routing_verified=True, id="recovery-ci-"+target,
+                 identity={"manufacturer":"Test only","model":"SD recovery","revision":"1"},
+                 routing_reference="Synthetic compile-only route; never flash",
+                 reserved_pins=sorted(CONSOLE_PINS[target]), assignable_pins=list(range(1,8)),
+                 input_only_pins=[])
+    if target == "esp32s3":
+        board.update(interfaces=[dict(id="sd-bus",kind="spi",instance=1,
+                                      pins=dict(sclk=1,mosi=2,miso=3),rate=10_000_000)],
+                     devices=[dict(id="sd-slot",driver="storage-sdspi",kind="spi",interface="sd-bus",
+                                   cs=4,clock_hz=4_000_000,mode=0,cs_active_high=False)])
+    else:
+        board.update(interfaces=[dict(id="sd-bus",kind="sdmmc",instance=1,width=4,io_voltage_mv=3300,
+                                      pins=dict(clk=1,cmd=2,d0=3,d1=4,d2=5,d3=6),rate=20_000_000)],
+                     devices=[dict(id="sd-slot",driver="storage-sdmmc",kind="sdmmc",interface="sd-bus")])
+    return sd_binding(validate_board(board),"sd-slot")
+
+
 def generate(build, identity):
     canonical = json.dumps(identity, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(canonical.encode()).hexdigest()
@@ -62,7 +104,16 @@ def generate(build, identity):
         "#pragma once\n#include <stdint.h>\n"
         f"static const uint8_t eg_recovery_compatibility[32]={{{compat}}};\n"
         f"static const uint16_t eg_recovery_minimum[3]={{{minimum}}};\n", encoding="utf-8")
-    (out / "trust.cmake").write_text(f'set(EG_RECOVERY_KEY "{identity["key"]}")\n', encoding="utf-8")
+    sd = identity.get("sd")
+    defines = []
+    if sd:
+        defines = [f"#define EG_REC_SD_SLOT {sd['instance']}"]
+        defines += [f"#define EG_REC_SD_{name.upper()} {pin if pin is not None else -1}"
+                    for name,pin in sd["pins"].items()]
+        defines.append(f"#define EG_REC_SD_{'CS' if sd['kind']=='spi' else 'WIDTH'} {sd['cs'] if sd['kind']=='spi' else sd['width']}")
+    (out / "recovery_sd_config.h").write_text("#pragma once\n" + "\n".join(defines)+"\n",encoding="utf-8")
+    (out / "trust.cmake").write_text(f'set(EG_RECOVERY_KEY "{identity["key"]}")\n'
+                                    f'set(EG_RECOVERY_SD "{sd["kind"] if sd else "none"}")\n', encoding="utf-8")
     csv = (ROOT / "partitions.ota-single.csv").as_posix()
     (out / "sdkconfig.defaults").write_text(
         "CONFIG_COMPILER_OPTIMIZATION_SIZE=y\n"
@@ -73,7 +124,10 @@ def generate(build, identity):
         f'CONFIG_ESPTOOLPY_FLASHSIZE_{identity["flash"]}MB=y\n'
         "CONFIG_ESP_CONSOLE_UART_DEFAULT=y\n"
         "CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200\n"
-        "CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144\n", encoding="utf-8")
+        "CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144\n" +
+        ("CONFIG_FATFS_LFN_NONE=y\nCONFIG_FATFS_VOLUME_COUNT=1\nCONFIG_FATFS_FS_LOCK=2\n"
+         "# CONFIG_FATFS_PER_FILE_CACHE is not set\n"
+         "# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set\n" if sd else ""), encoding="utf-8")
     return out
 
 
@@ -180,9 +234,16 @@ def stage_sd(identity, release, card, backup=False):
         raise
 
 
-def build_recovery(build, port=None, allow_unprovisioned=False):
+def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=False):
     require(not (port and allow_unprovisioned), "never flash unprovisioned recovery")
     identity = inputs(build, allow_unprovisioned)
+    require(not ci_sd or (allow_unprovisioned and not port and not sd and not identity["key"]),
+            "synthetic SD route is compile-only with an empty anchor")
+    if sd:
+        identity["sd"] = sd_binding(read_json(build / "generated/board/selection.json"), sd)
+    elif ci_sd:
+        identity["sd"] = ci_sd_binding(identity["target"])
+        identity["ci_only"] = True
     out = generate(build, identity)
     command = native_idf() + ["-B", str(out), f'-DIDF_TARGET={identity["target"]}',
                              f"-DEG_RECOVERY_INPUT={out}", f"-DSDKCONFIG={out / 'sdkconfig'}",
@@ -212,7 +273,9 @@ def build_recovery(build, port=None, allow_unprovisioned=False):
     require(metrics["diram"] <= (96 if identity["target"]=="esp32s3" else 128)*1024,
             "recovery linked DIRAM budget exceeded")
     project = read_json(out / "project_description.json")
-    require(not ({"esp_wifi","esp_netif","lwip","bt","fatfs","esp_http_client","esp_psram"} & set(project["build_components"])),
+    banned = {"esp_wifi","esp_netif","lwip","bt","esp_http_client","esp_psram"}
+    components = set(project["build_components"])
+    require(not (banned & components) and ("fatfs" in components) == bool(identity.get("sd")),
             "unexpected recovery network, storage, or PSRAM component")
     print(f"Recovery verified: {image.stat().st_size} binary bytes, {metrics['diram']} linked DIRAM bytes")
     if port:
@@ -263,8 +326,11 @@ def main():
     for name in ("build","provision"):
         p=subs.add_parser(name)
         p.add_argument("--app-build",type=Path,required=True)
+        p.add_argument("--sd",help="explicit verified board SD device ID")
         if name=="provision":p.add_argument("--port",required=True)
-        else:p.add_argument("--allow-unprovisioned",action="store_true")
+        else:
+            p.add_argument("--allow-unprovisioned",action="store_true")
+            p.add_argument("--ci-sd",action="store_true",help="synthetic compile-only routing")
     p=subs.add_parser("stage-sd")
     p.add_argument("--recovery-build",type=Path,required=True)
     p.add_argument("--release",type=Path,required=True)
@@ -280,7 +346,8 @@ def main():
             identity=read_json(args.recovery_build / "identity.json")
             dest=stage_sd(identity,args.release,args.card,args.backup)
             print(f"Verified signed release staged: {dest}; safely eject the SD card.")
-        else:build_recovery(args.app_build.resolve(),getattr(args,"port",None),getattr(args,"allow_unprovisioned",False))
+        else:build_recovery(args.app_build.resolve(),getattr(args,"port",None),getattr(args,"allow_unprovisioned",False),
+                            args.sd,getattr(args,"ci_sd",False))
     except (ValueError,OSError,KeyError,ImportError,subprocess.CalledProcessError) as exc:
         parser.exit(1,f"Recovery failed: {exc}\n")
 

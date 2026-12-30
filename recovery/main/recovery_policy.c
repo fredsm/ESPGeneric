@@ -40,3 +40,16 @@ bool eg_rec_admit(const uint8_t *candidate,const eg_rec_info_t *info,
     /* Same-release retry is only for the exact authenticated identity/hash. */
     return c>0||(c==0&&!memcmp(candidate,checkpoint,EG_REC_SIGNED_BYTES));
 }
+
+bool eg_rec_exact(const uint8_t *a,const uint8_t *b)
+{
+    return a&&b&&!memcmp(a,b,EG_REC_SIGNED_BYTES);
+}
+bool eg_rec_restore_admit(const uint8_t *candidate,const eg_rec_info_t *info,
+                         const uint16_t minimum[3],const eg_rec_checkpoint_t *state,size_t len)
+{
+    if(!state||len!=sizeof(*state)||!candidate||!info||!minimum||
+       !eg_rec_exact(candidate,state->previous)||compare(info->version,minimum)<0)return false;
+    uint16_t high[3]={u16(state->current+12),u16(state->current+14),u16(state->current+16)};
+    return compare(info->version,high)<0;
+}

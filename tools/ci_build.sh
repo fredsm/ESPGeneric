@@ -116,6 +116,7 @@ if [[ ",$EXPECT," == *,ota-single,* ]]; then
   grep -Fx "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y" "$out/sdkconfig"
   grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.ota-single.csv"' "$out/sdkconfig"
   python -m tools.single_recovery build --app-build "$out" --allow-unprovisioned
+  python -m tools.single_recovery build --app-build "$out" --allow-unprovisioned --ci-sd
 fi
 wc -c "$out/espgeneric.bin"
 printf "%s\n" "$out" > build/ci-output-dir.txt

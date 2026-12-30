@@ -13,6 +13,13 @@ int main(void)
     m[52]=1;assert(!eg_rec_admit(m,&info,floor,prior));m[52]=0;
     m[12]=2;assert(eg_rec_parse(m,sizeof(m),compat,&info));
     assert(eg_rec_admit(m,&info,floor,prior));
+    eg_rec_checkpoint_t cp;memcpy(cp.current,m,sizeof(m));memcpy(cp.previous,prior,sizeof(prior));
+    assert(eg_rec_parse(prior,sizeof(prior),compat,&info));
+    assert(eg_rec_restore_admit(prior,&info,floor,&cp,sizeof(cp)));
+    assert(!eg_rec_restore_admit(prior,&info,floor,&cp,sizeof(prior)));
+    prior[52]=1;assert(!eg_rec_restore_admit(prior,&info,floor,&cp,sizeof(cp)));prior[52]=0;
+    assert(eg_rec_parse(m,sizeof(m),compat,&info));
+    assert(!eg_rec_restore_admit(m,&info,floor,&cp,sizeof(cp)));
     m[12]=0;assert(eg_rec_parse(m,sizeof(m),compat,&info));
     assert(!eg_rec_admit(m,&info,floor,prior));
     m[12]=1;m[5]=1;assert(!eg_rec_parse(m,sizeof(m),compat,&info));m[5]=2;

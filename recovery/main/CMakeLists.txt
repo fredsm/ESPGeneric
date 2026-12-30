@@ -1,6 +1,26 @@
-idf_component_register(SRCS "recovery_main.c" "recovery_policy.c" "../../components/eg_ota/eg_ota_crypto.c"
-    PRIV_INCLUDE_DIRS "." "${EG_RECOVERY_INPUT}" "../../components/eg_ota"
-    PRIV_REQUIRES app_update esp_partition esp_app_format bootloader_support esp_driver_uart nvs_flash mbedtls esp_system)
 # The existing crypto backend is compiled with the generated deployment key.
+set(EG_RECOVERY_SD "$ENV{EG_RECOVERY_SD}")
+set(sd_sources "")
+set(sd_components "")
+if(NOT EG_RECOVERY_SD STREQUAL "none")
+    set(sd_sources "recovery_sd.c")
+    set(sd_components fatfs sdmmc)
+    if(EG_RECOVERY_SD STREQUAL "spi")
+        list(APPEND sd_components esp_driver_spi esp_driver_sdspi)
+    elseif(EG_RECOVERY_SD STREQUAL "sdmmc")
+        list(APPEND sd_components esp_driver_sdmmc)
+    else()
+        message(FATAL_ERROR "Invalid recovery SD provider")
+    endif()
+endif()
+idf_component_register(SRCS "recovery_main.c" "recovery_policy.c" "../../components/eg_ota/eg_ota_crypto.c" ${sd_sources}
+    PRIV_INCLUDE_DIRS "." "${EG_RECOVERY_INPUT}" "../../components/eg_ota"
+    PRIV_REQUIRES app_update esp_partition esp_app_format bootloader_support esp_driver_uart nvs_flash mbedtls esp_system ${sd_components})
 include("${EG_RECOVERY_INPUT}/trust.cmake")
 target_compile_definitions(${COMPONENT_LIB} PRIVATE CONFIG_EG_OTA_TRUST_KEY_HEX="${EG_RECOVERY_KEY}")
+if(sd_sources)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE EG_REC_SD=1)
+    if(EG_RECOVERY_SD STREQUAL "spi")
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE EG_REC_SD_SPI=1)
+    endif()
+endif()

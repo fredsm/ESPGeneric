@@ -11,7 +11,7 @@ from tools.board_profiles import resolve as resolve_board
 from tools.ota_manifest import prefix, key_hex, openssl, sign_manifest
 from tools.ota_profile import compatibility_id, SINGLE_SLOT_BYTES
 from tools.verify_composition import verify_partitions
-from tools.single_recovery import generate, recovery_size_metrics, stage_sd, verify_release
+from tools.single_recovery import generate, recovery_size_metrics, stage_sd, verify_release, ci_sd_binding, sd_binding
 
 
 class SingleRecoveryTests(unittest.TestCase):
@@ -135,3 +135,24 @@ class SingleRecoveryTests(unittest.TestCase):
                 archive=stage_sd(identity,release,card,backup=True)
                 self.assertEqual(archive.name,"EGBACKUP")
                 self.assertEqual((archive/"firmware.mft").read_bytes(),manifest)
+
+    def test_native_sd_policy_and_transactions(self):
+        for target, kind in (("esp32s3","spi"),("esp32p4","sdmmc")):
+            with tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp)
+                ident={"target":target,"flash":4,"compatibility":"ab"*32,"minimum":[1,0,0],"key":"",
+                       "sd":ci_sd_binding(target),"ci_only":True}
+                self.assertEqual(ident["sd"]["kind"],kind)
+                generated=generate(out,ident)
+                self.assertIn(f'set(EG_RECOVERY_SD "{kind}")',(generated/"trust.cmake").read_text())
+                exe=out/"sd.exe"
+                includes=[generated,ROOT/"tests/ota_stubs",ROOT/"tests/stubs",ROOT/"tests/recovery_stubs",
+                          ROOT/"recovery/main",ROOT/"components/eg_ota"]
+                subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror",
+                                "-DCONFIG_IDF_TARGET_"+target.upper()+"=1",
+                                *["-I"+str(i) for i in includes],
+                                str(ROOT/"tests/single_recovery_sd_test.c"),
+                                str(ROOT/"recovery/main/recovery_policy.c"),"-o",str(exe),"-lcrypto"],check=True)
+                subprocess.run([str(exe)],cwd=out,check=True)
+            with self.assertRaises(ProfileError):
+                sd_binding(resolve_board(load_registry(),"generic-"+target,"f4r0",target),"sd-slot")

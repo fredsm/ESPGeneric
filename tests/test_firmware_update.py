@@ -14,6 +14,10 @@ class FirmwareUpdateTests(unittest.TestCase):
         rows, mode, _ = choose(cases, modules, "fast", paths=["features/firmware-update/manifest.json"])
         self.assertEqual(mode, "fast")
         self.assertEqual(len(cases), 256)
+        workflow=(ROOT/".github/workflows/firmware-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("!contains(format(',{0},', matrix.expect), ',ota-single,')",workflow)
+        defaults=(ROOT/"sdkconfig.firmware-update.defaults").read_text()
+        self.assertIn("CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192",defaults)
         new = [r for r in rows if "firmware-update" in r["expect"].split(",")]
         self.assertEqual(len(new), 3)
         self.assertEqual({r["target"] for r in new}, {"esp32s3","esp32p4"})

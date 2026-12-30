@@ -1,0 +1,2 @@
+# Extra owner-task stack margin for synchronous TLS; no new task.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

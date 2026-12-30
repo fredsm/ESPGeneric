@@ -76,3 +76,18 @@ class KeyboardTests(unittest.TestCase):
                 subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-DEG_UI_INPUT_MODAL=1",
                                 *includes, str(ROOT / "tests" / name), *map(str, sources), "-o", str(exe)], check=True)
                 subprocess.run([str(exe)], check=True)
+
+    def test_render(self):
+        cc = shutil.which(os.environ.get("CC", "cc"))
+        self.assertIsNotNone(cc)
+        components = ["eg_ui_input", "eg_ui", "eg_tools", "eg_display", "eg_input", "eg_gestures", "eg_touch",
+                      "eg_capabilities", "eg_events", "eg_resources", "eg_platform", "eg_keyboard", "eg_ui_render", "eg_render"]
+        includes = ["-I" + str(ROOT / "tests/stubs")] + ["-I" + str(ROOT / "components" / c / "include") for c in components]
+        sources = [ROOT / "components" / c / (c + ".c") for c in components if c not in {"eg_platform", "eg_keyboard"}]
+        sources += [ROOT / "components/eg_keyboard" / name for name in ("eg_keyboard.c", "eg_keyboard_layout.c", "eg_keyboard_modal.c", "eg_keyboard_render.c")]
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("keyboard_render_test.c", "ui_render_test.c"):
+                exe = Path(tmp) / ("keyboard-render.exe" if os.name == "nt" else "keyboard-render")
+                subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-DEG_UI_INPUT_MODAL=1",
+                                "-DEG_RENDER_KEYBOARD=1", *includes, str(ROOT / "tests" / name), *map(str, sources), "-o", str(exe)], check=True)
+                subprocess.run([str(exe)], check=True)

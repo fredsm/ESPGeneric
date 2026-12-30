@@ -15,7 +15,7 @@ typedef enum {
  * alive until detached; buffers must not overlap this context, router or
  * layout/request storage. No new global context or task. Read result and
  * last_error on the owner task; do not mutate fields or use raw editor
- * mutations while attached. The future renderer owns the preview region. */
+ * mutations while attached. Visible sessions use eg_keyboard_render_open. */
 typedef struct {
     eg_ui_input_modal_t binding;
     eg_ui_input_t *router;
@@ -24,6 +24,9 @@ typedef struct {
     uint32_t token;
     esp_err_t last_error; /* recoverable edit/validation failure, never text */
     uint8_t result,mode,page,count; /* cached current page, no key table */
+    uint16_t revision; /* owner-task activation generation, never text */
+    uint8_t present_methods; /* zero for raw adapter; nonzero for painted session */
+    bool uppercase; /* cached label state; fits existing padding */
 } eg_keyboard_modal_t;
 
 /* Requires an already active router/display and usable caller-supplied

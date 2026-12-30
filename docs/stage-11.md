@@ -267,8 +267,8 @@
   define is propagated to dependent components. Without the feature,
   modal fields, functions and keyboard dependencies are absent. The
   48-byte target router fence remains unchanged.
-- Caller-owned keyboard modal context (maximum 48 target bytes, no
-  global instance) contains the selected 16-byte geometry, token,
+- Caller-owned keyboard modal context (48 target bytes at 11R; 52 after presentation metadata in
+  11S-11U, no global instance) contains the selected 16-byte geometry, token,
   adapter binding, cached mode/page/count and recoverable error/result.
   No per-key array. The 40-byte editor and original text ownership are
   unchanged. The adapter checks current session ownership and readiness
@@ -298,6 +298,68 @@
   reference tool integration remain deferred; no invisible keyboard is
   opened automatically by existing firmware.
 
-## Remaining agreed plan 11S-11U: bounded rendering, password handling,
-  text preview, presentation/lifecycle. 11V-11X: reference integration,
-  verification, documentation and full CI closure.
+## 11S - Bounded keyboard rendering
+
+- Optional keyboard presenter wraps the existing parent renderer on the
+  same owner task. Reuse the 512-byte scanout scratch and 16-packet step
+  limit with the existing RGB565, RGB888 and MONO1 raster path. No full
+  framebuffer, additional display provider, heap, task, queue or timer.
+  Draw one region packet at a time, using a 64-bit dirty mask rather
+  than retained key geometry or a widget tree.
+- Feature-gated exact ASCII glyphs (lowercase and all punctuation) plus
+  a reserved left-pointing Backspace glyph. The ordinary uppercase
+  label/text renderer behaves as before, including in keyboard-enabled
+  builds. Key labels scale within their actual rectangles; touch and
+  physical focus remain visually distinct. No font or presenter code
+  linked when ui-keyboard is absent.
+- Initial open/relayout clears the full display incrementally. Subsequent
+  page/mode changes clear only the keyboard region and repaint keys;
+  casing changes repaint key labels, text edits repaint the preview,
+  and rotary focus changes repaint only the old and new key. No idle
+  writes. The caller-owned render progress is capped at 56 target bytes.
+
+## 11T - Adaptive preview and sensitive input
+
+- Reserve an adaptive strip at the top of the requested available region
+  (including the preview) and select the existing keyboard layout for
+  the remainder. Try the preferred strip then the actual font minimum;
+  never reduce minimum key sizes. Reject regions that cannot fit a
+  readable preview and usable keyboard. The preview follows the
+  cursor with horizontal scrolling and a visible caret; error indication
+  is a separate '!' cell and color where available.
+- Sensitive sessions always display masking glyphs, including after errors
+  and during scrolling. Pass no sensitive text pointer to the raster
+  path; the mask is generated from length/cursor only. No reveal control,
+  logging, copied text buffer or plaintext pixel representation.
+  Non-sensitive text is read directly from the bounded editor slice.
+- A two-byte owner-task activation generation (wrap-safe for bounded
+  pump/render cadence) and presentation method/label state occupy four
+  additional bytes in the caller-owned modal context (52-byte fence).
+  This detects even same-length/same-cursor replacement without a hash
+  or copy of text. The 40-byte editor and 48-byte router fences remain.
+
+## 11U - Presentation lifecycle and regression gates
+
+- Visible sessions use the explicit render-open/relayout API. While
+  painting the initial, changed page/mode/case or relayout, temporarily
+  disable modal touch/physical selection and movement (Back/Home can
+  still cancel). Once all packets are painted, refresh existing router
+  edges and stale-queue boundary, restore configured methods and the
+  already-painted focus. No invisible key activation or stale input
+  replay. Ordinary text/focus updates do not block continued editing.
+- Parent renderer is invalid throughout the modal; no overlapping parent
+  writes or enabled Run action. On terminal result, invalidate and
+  repaint the unchanged parent. Display/route/readiness or raster fault
+  cancels/wipes the keyboard; no input queue consumption by the presenter.
+  Parent owner loop and explicit reference invocation are Stage 11V-11X.
+- Host tests exercise exact glyphs, masked packet equivalence across
+  different secrets, preview scrolling/error/focus, same-length edits,
+  bounded packets, small/large and all three formats, partial-frame
+  input exclusion, cancellation/restore and display failures. Original
+  parent renderer regressions run both with and without keyboard
+  glyph support. Native matrix and flash/RAM budgets remain unchanged.
+
+## Remaining agreed plan
+
+- 11V-11X: reference integration, verification, documentation and full CI
+  closure.

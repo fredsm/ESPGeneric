@@ -14,6 +14,7 @@ typedef struct {
     const char *manifest_url, *image_url;
     const char *ca;
     size_t ca_bytes; /* PEM including terminating NUL, or DER bytes */
+    bool borrow_lease; /* explicit: caller already owns this exact owner/kind and releases it */
 } eg_ota_https_config_t;
 
 /* Transport only: caller MUST authenticate and admit the returned manifest.

@@ -44,6 +44,9 @@ typedef struct {
     uint32_t (*wait_ms)(void *context);
     int32_t (*close)(void *context);
     void *context;
+#ifdef EG_CONSOLE_FIRMWARE_UPDATE
+    const bool *stop_requested; /* explicit one-step update, checked after handled command */
+#endif
 } eg_console_hooks_t;
 int32_t eg_console_run_cooperative(eg_console_handler_t handler, void *context,
                                    const eg_console_hooks_t *hooks);

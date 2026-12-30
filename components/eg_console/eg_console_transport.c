@@ -69,6 +69,9 @@ static int32_t run(eg_console_handler_t handler, void *context
 #ifdef EG_CONSOLE_PANEL
             clear_line(&parser);
 #endif
+#ifdef EG_CONSOLE_FIRMWARE_UPDATE
+            if(hooks->stop_requested&&*hooks->stop_requested){handler(EG_CONSOLE_EXIT,context);break;}
+#endif
             continue;
         }
 #endif

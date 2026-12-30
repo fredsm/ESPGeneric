@@ -17,6 +17,8 @@
 #include "eg_features_generated.h"
 #ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
 #include "eg_firmware_update.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #endif
 #ifdef EG_BUILD_HAS_OTA
 #include "eg_ota.h"
@@ -1465,11 +1467,11 @@ static void console_management(eg_console_command_t command)
 #endif
 
 #ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
-static bool firmware_restart_requested;
+static bool firmware_restart_requested,firmware_exit_requested;
 static bool firmware_console_line(char *line)
 {
     const eg_firmware_update_t session={.firmware=&firmware,.network=&network,.lifecycle=&lifecycle,
-        .config=&config,.owner=M_OTA,
+        .config=&config,.owner=M_OTA,.exit_requested=&firmware_exit_requested,
 #ifdef EG_BUILD_HAS_FIRMWARE_SD
         .sd_storage=&storage,
 #endif
@@ -2108,6 +2110,11 @@ void app_main(void)
     ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",
              (unsigned)EG_CONFIG_SCHEMA, (unsigned)config.status, config.error,
              eg_config_safe_requested(&config) ? "yes" : "no");
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+    void *trial_guard=NULL;
+    esp_err_t trial_arm=eg_firmware_trial_arm(&trial_guard);
+    if(trial_arm)ESP_LOGW(TAG,"Automatic trial deadline unavailable: %" PRId32,(int32_t)trial_arm);
+#endif
     eg_events_init(&events);
     eg_events_subscribe(&events, EG_EVENT_MANAGER_STATE, observe, NULL);
     if (!eg_lifecycle_init(&lifecycle, managers, sizeof(managers) / sizeof(managers[0]), &events))
@@ -2123,6 +2130,35 @@ void app_main(void)
     eg_firmware_status_t fw_status;
     if(!fw_result&&!eg_firmware_status(&firmware,&fw_status)&&fw_status.phase==EG_FW_TRIAL)
         ESP_LOGW(TAG,"OTA trial pending: explicit healthy acceptance required; reset rolls back if unconfirmed");
+#endif
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+    if(trial_guard){
+        /* Existing main task only. Four samples across three seconds, with the
+         * one-shot trial deadline still armed during lifecycle/health checks. */
+        bool healthy=!fw_result&&!eg_firmware_status(&firmware,&fw_status)&&fw_status.phase==EG_FW_TRIAL;
+        for(unsigned i=0;healthy&&i<4;++i){
+            eg_memory_info_t memory;eg_memory_snapshot(&memory);
+            healthy=eg_firmware_update_health_sample(&lifecycle,&config,memory.internal.free,memory.internal.largest_free);
+            if(healthy&&i<3)vTaskDelay(pdMS_TO_TICKS(1000));
+        }
+        if(healthy){
+            esp_err_t e=eg_firmware_trial_disarm(trial_guard);
+            if(!e){
+                const eg_firmware_health_t evidence={EG_FW_CHECK_SELF_TEST,EG_FW_CHECK_SELF_TEST,0};
+                e=eg_firmware_accept(&firmware,&lifecycle,&evidence);
+            }
+            if(e){ESP_LOGE(TAG,"Automatic trial acceptance failed: %" PRId32,(int32_t)e);healthy=false;}
+            else ESP_LOGI(TAG,"Firmware trial accepted after bounded health checks");
+        }
+        if(!healthy){
+            ESP_LOGW(TAG,"Firmware trial failed; leaving trial unaccepted and restarting");
+            if(!fw_result)(void)eg_firmware_reject(&firmware,&lifecycle);
+            /* The timer remains armed on failed health samples; after an
+             * acceptance/stop failure fall back to an explicit reboot. */
+            (void)eg_lifecycle_shutdown(&lifecycle);
+            esp_restart();return;
+        }
+    }
 #endif
     if (mode == EG_BOOT_SAFE) {
         ESP_LOGE(TAG, "Safe boot: optional activation halted; check manager cleanup states");
@@ -2147,12 +2183,20 @@ void app_main(void)
         ,.tool={.tools=&tools,.events=&events,.now=eg_system_uptime_us}
 #endif
     };
-    const eg_console_hooks_t hooks={.line=panel_session_line,.wait_ms=panel_session_wait,
+    const eg_console_hooks_t hooks={
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+        .stop_requested=&firmware_exit_requested,
+#endif
+        .line=panel_session_line,.wait_ms=panel_session_wait,
         .close=panel_session_close,.context=&session};
     const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
 #elif defined(EG_BUILD_HAS_TOOL_CONSOLE)
     eg_tool_console_t session={.tools=&tools,.events=&events,.now=eg_system_uptime_us};
     const eg_console_hooks_t hooks={
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+        .stop_requested=&firmware_exit_requested,
+#endif
+
 #ifdef EG_BUILD_HAS_ADDON_MANAGER
                                     .line=tools_and_addons_line,
 #elif defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_CONSOLE) || defined(EG_BUILD_HAS_FIRMWARE_UPDATE)
@@ -2168,23 +2212,35 @@ void app_main(void)
                                     .close=eg_tool_console_close,.context=&session};
     const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
 #elif defined(EG_BUILD_HAS_AUTOMATION_DISPATCH)
-    const eg_console_hooks_t hooks={.line=automation_console_line,.wait_ms=automation_console_wait,
+    const eg_console_hooks_t hooks={
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+        .stop_requested=&firmware_exit_requested,
+#endif
+        .line=automation_console_line,.wait_ms=automation_console_wait,
         .close=automation_console_close};
     const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
 #elif defined(EG_BUILD_HAS_OTA_CONSOLE)
-    const eg_console_hooks_t hooks={.line=ota_only_line,.wait_ms=ota_only_wait,.close=ota_only_close};
+    const eg_console_hooks_t hooks={
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+        .stop_requested=&firmware_exit_requested,
+#endif
+        .line=ota_only_line,.wait_ms=ota_only_wait,.close=ota_only_close};
     const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
 #elif defined(EG_BUILD_HAS_FIRMWARE_UPDATE)
-    const eg_console_hooks_t hooks={.line=firmware_only_line,.wait_ms=firmware_only_wait,.close=firmware_only_close};
+    const eg_console_hooks_t hooks={
+#ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
+        .stop_requested=&firmware_exit_requested,
+#endif
+        .line=firmware_only_line,.wait_ms=firmware_only_wait,.close=firmware_only_close};
     const int32_t error=eg_console_run_cooperative(console_command,&pending,&hooks);
 #else
     const int32_t error = eg_console_run(console_command, &pending);
 #endif
     if (error) ESP_LOGE(TAG, "Console unavailable: %" PRId32, error);
 #ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
-    if(firmware_restart_requested&&!error&&eg_firmware_restart_ready(&firmware)){
-        if(eg_lifecycle_shutdown(&lifecycle))esp_restart();
-        ESP_LOGE(TAG,"Firmware restart refused: manager cleanup failed");
+    if(firmware_restart_requested){
+        if(!error&&eg_firmware_restart_ready(&firmware)&&eg_lifecycle_shutdown(&lifecycle))esp_restart();
+        ESP_LOGE(TAG,"Firmware restart refused: cleanup or boot selection failed");
         return;
     }
 #endif

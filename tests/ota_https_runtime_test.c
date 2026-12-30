@@ -28,7 +28,7 @@ static struct http {
     esp_http_client_config_t cfg;
     unsigned number,pos,length;
 } http;
-static const eg_ota_https_config_t cfg={"https://release.example/manifest","https://release.example/image","ca",3};
+static const eg_ota_https_config_t cfg={"https://release.example/manifest","https://release.example/image","ca",3,false};
 
 TaskHandle_t xTaskGetCurrentTaskHandle(void){return &net;}
 int64_t esp_timer_get_time(void){return clock_us;}
@@ -53,7 +53,7 @@ bool eg_ota_status(const eg_ota_t *o,eg_ota_status_t *s)
 bool eg_ota_progress(const eg_ota_t *o,eg_ota_progress_t *p)
 {assert(o==&ota);*p=progress;return true;}
 esp_err_t eg_ota_begin(eg_ota_t *o,const uint8_t *m,size_t n,uint32_t *token)
-{assert(o==&ota&&m[0]==7&&n==EG_OTA_MANIFEST_BYTES&&opened==closed&&leases==1);++begins;
+{assert(o==&ota&&m[0]==7&&n==EG_OTA_MANIFEST_BYTES&&opened==closed&&(cs.owners&(1u<<OWNER)));++begins;
  if(fault==BEGIN_QUARANTINE){*token=0;progress.state=EG_OTA_QUARANTINED;progress.cleanup_error=ESP_FAIL;return ESP_ERR_INVALID_STATE;}
  if(fault==BAD_SIG)return ESP_ERR_INVALID_CRC;
  *token=8;progress=(eg_ota_progress_t){.token=8,.image_bytes=IMAGE,.state=EG_OTA_WRITING};return ESP_OK;}
@@ -149,6 +149,20 @@ int main(void)
     for(unsigned k=0;k<2;++k){
         kind=k?EG_CONN_ETHERNET:EG_CONN_STA;
         image_stream_tests();
+        reset(GOOD);eg_ota_https_config_t borrowed=cfg;borrowed.borrow_lease=true;
+        eg_ota_https_result_t br;
+        assert(eg_ota_https_download(&ota,&net,kind,OWNER,&borrowed,scratch,&br)&&!opened&&!leases);
+        cs.owners|=1u<<OWNER;
+        assert(!eg_ota_https_download(&ota,&net,kind,OWNER,&borrowed,scratch,&br));
+        assert(!leases&&!releases&&(cs.owners&(1u<<OWNER))&&br.written_bytes==IMAGE);
+        reset(READ_FAIL);cs.owners|=1u<<OWNER;
+        assert(eg_ota_https_download(&ota,&net,kind,OWNER,&borrowed,scratch,&br));
+        assert(!leases&&!releases&&(cs.owners&(1u<<OWNER))&&opened==closed);
+        reset(GOOD);cs.owners|=1u<<OWNER;uint8_t bm[EG_FIRMWARE_MANIFEST_BYTES];
+        assert(!eg_ota_https_fetch_manifest(&net,kind,OWNER,&borrowed,bm)&&!leases&&!releases);
+        reset(GOOD);cs.owners|=1u<<OWNER;image_only=true;
+        assert(!eg_ota_https_stream_image(&net,kind,OWNER,&borrowed,IMAGE,scratch,sink,NULL)&&!leases&&!releases&&streamed==IMAGE);
+
         for(unsigned f=GOOD;f<=BEGIN_QUARANTINE;++f){
             reset(f);eg_ota_https_result_t r;
             esp_err_t e=run(&r);

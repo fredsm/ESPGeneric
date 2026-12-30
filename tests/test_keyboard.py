@@ -1,0 +1,53 @@
+"""Stage 11 foundation: optional composition, native gates and portable editor."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from tools.board_profiles import ROOT, ProfileError, load_registry, read_json, resolve
+from tools.build_selection import load_modules, load_presets, resolve as select
+from tools.ci_matrix import choose, key, load_cases
+
+
+class KeyboardTests(unittest.TestCase):
+    def test_optional_composition(self):
+        boards, modules = load_registry(), load_modules()
+        presets = load_presets(modules)
+        expected = ["display", "input", "render-basic", "tool-runtime", "ui-input", "ui-keyboard", "ui-manager", "ui-render"]
+        for target in ("esp32s3", "esp32p4"):
+            board = resolve(boards, target=target)
+            for mode in ("board-specific", "generic-configurable"):
+                self.assertEqual(select(modules, presets, board, mode)["selected"], [])
+                self.assertNotIn("ui-keyboard", select(modules, presets, board, mode, features=["ui-render", "ui-input"])["selected"])
+                self.assertEqual(sorted(select(modules, presets, board, mode, features=["ui-keyboard"])["selected"]), expected)
+                with self.assertRaises(ProfileError):
+                    select(modules, presets, board, mode, features=["ui-keyboard"], excludes=["ui-render"])
+        for config in read_json(ROOT / "profiles/firmware-configurations.json"):
+            self.assertNotIn("ui-keyboard", config["features"])
+
+    def test_native_gates(self):
+        cases, modules = load_cases()
+        budgets = read_json(ROOT / "profiles/stage-0-budgets.json")
+        selected, mode, _ = choose(cases, modules, "fast", paths=["features/ui-keyboard/manifest.json"])
+        self.assertEqual(mode, "fast")
+        for target in ("esp32s3", "esp32p4"):
+            for case in ("ui-keyboard", "ui-keyboard-fixture"):
+                ident = target + "/" + case
+                self.assertIn(ident, set(map(key, selected)))
+                entry = budgets["cases"][ident]
+                self.assertIn("ui-keyboard", entry["selected"])
+                self.assertLessEqual(entry["limit"]["diram"] - entry["baseline"]["diram"], 2048)
+        self.assertEqual(len(selected), 14)
+
+    def test_runtime(self):
+        cc = shutil.which(os.environ.get("CC", "cc"))
+        self.assertIsNotNone(cc)
+        components = ["eg_keyboard", "eg_capabilities", "eg_events", "eg_platform"]
+        includes = ["-I" + str(ROOT / "tests/stubs")] + ["-I" + str(ROOT / "components" / c / "include") for c in components]
+        sources = [ROOT / "tests/keyboard_runtime_test.c", ROOT / "components/eg_keyboard/eg_keyboard.c", ROOT / "components/eg_capabilities/eg_capabilities.c"]
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / ("keyboard.exe" if os.name == "nt" else "keyboard")
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", *includes, *map(str, sources), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)

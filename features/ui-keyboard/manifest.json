@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "ui-keyboard",
+  "kind": "feature",
+  "component": "eg_keyboard",
+  "targets": ["esp32s3", "esp32p4"],
+  "modes": ["board-specific", "generic-configurable"],
+  "requires": ["ui-manager", "ui-input", "ui-render"],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": ["eg_keyboard_init", "eg_keyboard_shutdown", "eg_keyboard_active", "eg_keyboard_open", "eg_keyboard_view", "eg_keyboard_insert", "eg_keyboard_cursor", "eg_keyboard_backspace", "eg_keyboard_delete", "eg_keyboard_clear", "eg_keyboard_confirm", "eg_keyboard_cancel"]
+}

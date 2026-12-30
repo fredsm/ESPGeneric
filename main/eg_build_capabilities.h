@@ -74,6 +74,9 @@ static inline uint32_t eg_build_compiled_capabilities(void)
 #ifdef EG_BUILD_HAS_UI_MANAGER
     compiled |= EG_CAP_UI;
 #endif
+#ifdef EG_BUILD_HAS_UI_KEYBOARD
+    compiled |= EG_CAP_KEYBOARD;
+#endif
 #ifdef EG_BUILD_HAS_PERIPHERAL_MANAGER
     compiled |= EG_CAP_PERIPHERALS;
 #endif

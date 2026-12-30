@@ -1,0 +1,90 @@
+name: Native firmware build shard
+
+on:
+  workflow_call:
+    inputs:
+      matrix:
+        required: true
+        type: string
+      mode:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: Build (${{ matrix.target }} / ${{ matrix.variant }} / ${{ matrix.case }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore compiler cache (representative non-full builds)
+        if: matrix.fast && inputs.mode != 'full'
+        id: compiler-cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/esp-ccache
+          key: ccache-v1-idf-v5.5.2-${{ runner.os }}-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}-${{ github.sha }}
+          restore-keys: |
+            ccache-v1-idf-v5.5.2-${{ runner.os }}-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}-
+      - name: Pull pinned SDK image (retry transient registry failures)
+        run: |
+          for attempt in 1 2 3; do
+            if docker pull espressif/idf:v5.5.2; then exit 0; fi
+            if [[ "$attempt" == "3" ]]; then exit 1; fi
+            sleep "$((attempt * 10))"
+          done
+      - name: Build through native ESPGeneric frontend
+        id: build
+        env:
+          TARGET: ${{ matrix.target }}
+          BOARD: ${{ matrix.board }}
+          VARIANT: ${{ matrix.variant }}
+          CASE: ${{ matrix.case }}
+          MODE: ${{ matrix.mode }}
+          PRESET: ${{ matrix.preset }}
+          DRIVERS: ${{ matrix.drivers }}
+          FEATURES: ${{ matrix.features }}
+          EXPECT: ${{ matrix.expect }}
+          FIXTURE: ${{ matrix.fixture }}
+          CI_USE_CCACHE: ${{ matrix.fast && inputs.mode != 'full' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/esp-ccache"
+          docker run --pull=never --rm -v "$PWD:/project" -w /project \
+            -v "$RUNNER_TEMP/esp-ccache:/ccache" \
+            -e TARGET -e BOARD -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e FEATURES -e EXPECT \
+            -e FIXTURE -e CI_USE_CCACHE espressif/idf:v5.5.2 bash tools/ci_build.sh
+          echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
+      - name: Upload firmware and resolved build metadata
+        if: matrix.publish && !contains(format(',{0},', matrix.expect), ',ota-single,')
+        uses: actions/upload-artifact@v4
+        with:
+          name: espgeneric-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}
+          if-no-files-found: error
+          path: |
+            ${{ steps.build.outputs.dir }}/espgeneric.bin
+            ${{ steps.build.outputs.dir }}/espgeneric.elf
+            ${{ steps.build.outputs.dir }}/bootloader/bootloader.bin
+            ${{ steps.build.outputs.dir }}/partition_table/partition-table.bin
+            ${{ steps.build.outputs.dir }}/flasher_args.json
+            ${{ steps.build.outputs.dir }}/ota_data_initial.bin
+            ${{ steps.build.outputs.dir }}/sdkconfig
+            ${{ steps.build.outputs.dir }}/size.txt
+            ${{ steps.build.outputs.dir }}/budget-report.json
+            ${{ steps.build.outputs.dir }}/build-profile.json
+            ${{ steps.build.outputs.dir }}/artifacts.json
+            ${{ steps.build.outputs.dir }}/generated/board/selection.json
+            ${{ steps.build.outputs.dir }}/generated/composition/selection.json
+      - name: Save representative compiler cache
+        if: matrix.fast && inputs.mode != 'full' && github.event_name != 'pull_request' && steps.compiler-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/esp-ccache
+          key: ccache-v1-idf-v5.5.2-${{ runner.os }}-${{ matrix.target }}-${{ matrix.variant }}-${{ matrix.case }}-${{ github.sha }}

@@ -2,6 +2,9 @@
 #include "eg_ota_https_transport.h"
 #include "eg_features_generated.h"
 #include "firmware_ca.h"
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+#include "eg_firmware_sd.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -107,6 +110,53 @@ esp_err_t eg_firmware_update_discover(const eg_firmware_update_t *u,const char *
     memcpy(out->sha256,info.sha256,sizeof(out->sha256));return ESP_OK;
 #endif
 }
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+typedef struct {
+    eg_network_t *network;
+    const eg_ota_https_config_t *cfg;
+    unsigned kind,owner;
+} sd_source_t;
+static esp_err_t sd_admit(const uint8_t m[EG_FW_SD_MANIFEST])
+{
+    eg_firmware_release_t release;
+    return single_manifest(m,&release);
+}
+static esp_err_t sd_stream(void *ctx,uint32_t bytes,uint8_t scratch[EG_FW_SD_CHUNK],eg_fw_sd_sink_t sink,void *sink_ctx)
+{
+    const sd_source_t *s=ctx;
+    return eg_ota_https_stream_image(s->network,s->kind,s->owner,s->cfg,bytes,scratch,sink,sink_ctx);
+}
+static esp_err_t sd_action(const eg_firmware_update_t *u,bool install,bool download)
+{
+    if(!ready(u)||!u->sd_storage||u->owner>=EG_STORAGE_NO_OWNER)return ESP_ERR_INVALID_STATE;
+    eg_firmware_status_t status;
+    if(eg_firmware_status(u->firmware,&status)||status.phase!=EG_FW_READY)return ESP_ERR_INVALID_STATE;
+    uint8_t *scratch=malloc(EG_FW_SD_CHUNK);
+    if(!scratch)return ESP_ERR_NO_MEM;
+    eg_fw_sd_result_t r={0};
+    esp_err_t e=ESP_OK;
+    if(download){
+        unsigned kind=0;char manifest[RELEASE_URL_BYTES],image[RELEASE_URL_BYTES];
+        if(release_ca_size<=1)e=ESP_ERR_NOT_SUPPORTED;
+        if(!e)e=route(u,&kind);
+        if(!e)e=endpoints(manifest,image);
+        if(!e){
+            eg_ota_https_config_t cfg={manifest,image,(const char *)release_ca,release_ca_size};
+            uint8_t wire[EG_FW_SD_MANIFEST];
+            e=eg_ota_https_fetch_manifest(u->network,kind,u->owner,&cfg,wire);
+            if(!e){
+                sd_source_t source={u->network,&cfg,kind,u->owner};
+                e=eg_firmware_sd_stage(u->sd_storage,(uint8_t)u->owner,wire,sd_admit,sd_stream,&source,scratch,&r);
+            }
+        }
+    }else e=eg_firmware_sd_verify(u->sd_storage,(uint8_t)u->owner,sd_admit,scratch,&r);
+    free(scratch);
+    printf("firmware SD bytes=%" PRIu32 " published=%u cleanup=%" PRId32 "\n",r.bytes,r.published,(int32_t)r.cleanup_error);
+    if(!e&&install)e=eg_firmware_activate(u->firmware,u->lifecycle,0,NULL,0);
+    if(!e&&download)puts("SD release verified; use firmware install confirm to select recovery");
+    return e;
+}
+#endif
 #ifndef EG_BUILD_HAS_OTA_SINGLE
 static esp_err_t stage(const eg_firmware_update_t *u)
 {
@@ -145,6 +195,9 @@ bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *rest
         puts("firmware status | source | source set HTTPS_BASE | source clear | check");
 #ifdef EG_BUILD_HAS_OTA_SINGLE
         puts("firmware recovery confirm (verified SD/UART recovery; no live app write)");
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+        puts("firmware stage confirm | sd verify | install confirm (verified SD pair, then restart confirm)");
+#endif
 #else
         puts("firmware stage confirm | cancel TOKEN | activate TOKEN");
 #endif
@@ -169,6 +222,11 @@ bool eg_firmware_update_line(char *line,const eg_firmware_update_t *u,bool *rest
     }
 #ifdef EG_BUILD_HAS_OTA_SINGLE
     else if(!strcmp(cmd,"recovery confirm"))e=eg_firmware_activate(u->firmware,u->lifecycle,0,NULL,0);
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+    else if(!strcmp(cmd,"stage confirm"))e=sd_action(u,false,true);
+    else if(!strcmp(cmd,"sd verify"))e=sd_action(u,false,false);
+    else if(!strcmp(cmd,"install confirm"))e=sd_action(u,true,false);
+#endif
 #else
     else if(!strcmp(cmd,"stage confirm"))e=stage(u);
     else if(!strncmp(cmd,"cancel ",7)){

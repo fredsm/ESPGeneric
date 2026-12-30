@@ -137,6 +137,23 @@ static esp_err_t dispose(esp_http_client_handle_t *client)
     esp_err_t e=esp_http_client_cleanup(*client);
     *client=NULL;return e;
 }
+static esp_err_t acquire(transfer_t *t,eg_network_t *net,unsigned kind,unsigned owner)
+{
+    if(!net->initialized||!net->running||net->busy||!net->connections||
+       net->connections->busy||net->owner!=xTaskGetCurrentTaskHandle()||
+       (net->events&&net->events->dispatching)||
+       (net->connections->events&&net->connections->events->dispatching))return ESP_ERR_INVALID_STATE;
+    *t=(transfer_t){.net=net,.kind=kind,.owner=owner,.start=esp_timer_get_time()};
+    eg_conn_status_t c;eg_net_status_t n;
+    esp_err_t e=eg_net_pump(net,0);
+    if(e)return e;
+    if(!snapshot(t,&c,&n)||(c.owners&(UINT32_C(1)<<owner))||
+       (!c.owners&&c.mode!=EG_CONN_ON))return ESP_ERR_INVALID_STATE;
+    t->generation=c.generation;t->ip=n.ip.ip.addr;
+    if((e=esp_netif_get_netif_impl_name(t->iface,t->ifname.ifr_name)))return e;
+    if(!t->ifname.ifr_name[0])return ESP_ERR_INVALID_STATE;
+    return eg_conn_request(net->connections,kind,owner);
+}
 /* Read-only transport shared with the single-slot application. */
 esp_err_t eg_ota_https_fetch_manifest(eg_network_t *net,unsigned kind,unsigned owner,
     const eg_ota_https_config_t *cfg,uint8_t manifest[EG_FIRMWARE_MANIFEST_BYTES])
@@ -145,20 +162,8 @@ esp_err_t eg_ota_https_fetch_manifest(eg_network_t *net,unsigned kind,unsigned o
        cfg->ca_bytes>EG_OTA_HTTPS_CA_MAX||(kind!=EG_CONN_STA&&kind!=EG_CONN_ETHERNET)||
        owner>=EG_CONN_OWNER_LIMIT)return ESP_ERR_INVALID_ARG;
     memset(manifest,0,EG_FIRMWARE_MANIFEST_BYTES);
-    if(!net->initialized||!net->running||net->busy||!net->connections||
-       net->connections->busy||net->owner!=xTaskGetCurrentTaskHandle()||
-       (net->events&&net->events->dispatching)||
-       (net->connections->events&&net->connections->events->dispatching))return ESP_ERR_INVALID_STATE;
-    transfer_t t={.net=net,.kind=kind,.owner=owner,.start=esp_timer_get_time()};
-    eg_conn_status_t c;eg_net_status_t n;
-    esp_err_t e=eg_net_pump(net,0);
-    if(e)return e;
-    if(!snapshot(&t,&c,&n)||(c.owners&(UINT32_C(1)<<owner))||
-       (!c.owners&&c.mode!=EG_CONN_ON))return ESP_ERR_INVALID_STATE;
-    t.generation=c.generation;t.ip=n.ip.ip.addr;
-    if((e=esp_netif_get_netif_impl_name(t.iface,t.ifname.ifr_name)))return e;
-    if(!t.ifname.ifr_name[0])return ESP_ERR_INVALID_STATE;
-    if((e=eg_conn_request(net->connections,kind,owner)))return e;
+    transfer_t t;
+    esp_err_t e=acquire(&t,net,kind,owner);if(e)return e;
     esp_http_client_handle_t client=NULL;
     e=open_response(&t,cfg,cfg->manifest_url,EG_FIRMWARE_MANIFEST_BYTES,&client);
     if(!e)e=read_exact(&t,client,manifest,EG_FIRMWARE_MANIFEST_BYTES);
@@ -171,6 +176,32 @@ esp_err_t eg_ota_https_fetch_manifest(eg_network_t *net,unsigned kind,unsigned o
     if(e)memset(manifest,0,EG_FIRMWARE_MANIFEST_BYTES);
     return e;
 }
+#ifdef EG_FIRMWARE_SD_TRANSPORT
+esp_err_t eg_ota_https_stream_image(eg_network_t *net,unsigned kind,unsigned owner,
+    const eg_ota_https_config_t *cfg,uint32_t bytes,uint8_t scratch[EG_OTA_HTTPS_BUFFER_BYTES],
+    eg_ota_https_sink_t sink,void *ctx)
+{
+    if(!net||!cfg||!scratch||!sink||!bytes||bytes>0x300000u||
+       !url_ok(cfg->image_url)||!cfg->ca||!cfg->ca_bytes||
+       cfg->ca_bytes>EG_OTA_HTTPS_CA_MAX||(kind!=EG_CONN_STA&&kind!=EG_CONN_ETHERNET)||
+       owner>=EG_CONN_OWNER_LIMIT)return ESP_ERR_INVALID_ARG;
+    transfer_t t;
+    esp_err_t e=acquire(&t,net,kind,owner);if(e)return e;
+    esp_http_client_handle_t client=NULL;
+    e=open_response(&t,cfg,cfg->image_url,bytes,&client);
+    for(uint32_t off=0;!e&&off<bytes;){
+        size_t n=bytes-off;if(n>EG_OTA_HTTPS_BUFFER_BYTES)n=EG_OTA_HTTPS_BUFFER_BYTES;
+        e=read_exact(&t,client,scratch,n);
+        if(!e)e=sink(ctx,scratch,n);
+        if(!e)off+=(uint32_t)n;
+    }
+    if(!e&&!esp_http_client_is_complete_data_received(client))e=ESP_ERR_INVALID_RESPONSE;
+    esp_err_t cleanup=dispose(&client);if(!e)e=cleanup;
+    if(!e)e=check(&t);
+    cleanup=eg_conn_release(net->connections,kind,owner);
+    return e?e:cleanup;
+}
+#endif
 #ifndef EG_DISCOVERY_ONLY
 static void save_cleanup(eg_ota_https_result_t *r,esp_err_t e)
 {if(e&&!r->cleanup_error)r->cleanup_error=e;}

@@ -1468,7 +1468,12 @@ static void console_management(eg_console_command_t command)
 static bool firmware_restart_requested;
 static bool firmware_console_line(char *line)
 {
-    const eg_firmware_update_t session={&firmware,&network,&lifecycle,&config,M_OTA};
+    const eg_firmware_update_t session={.firmware=&firmware,.network=&network,.lifecycle=&lifecycle,
+        .config=&config,.owner=M_OTA,
+#ifdef EG_BUILD_HAS_FIRMWARE_SD
+        .sd_storage=&storage,
+#endif
+    };
     return eg_firmware_update_line(line,&session,&firmware_restart_requested);
 }
 #if !defined(EG_BUILD_HAS_OTA_CONSOLE) && !defined(EG_BUILD_HAS_TOOL_CONSOLE) && !defined(EG_BUILD_HAS_WEB_PANEL) && !defined(EG_BUILD_HAS_AUTOMATION_DISPATCH)

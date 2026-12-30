@@ -11,6 +11,7 @@ typedef struct {
     const eg_lifecycle_t *lifecycle;
     const eg_config_state_t *config;
     unsigned owner;
+    void *sd_storage; /* optional eg_storage_t, only used by firmware-sd builds */
 } eg_firmware_update_t;
 typedef struct {uint16_t version[3];uint32_t image_bytes;uint8_t sha256[32];} eg_firmware_release_t;
 /* Base URL only; appended filenames are fixed and bounded. No credentials,

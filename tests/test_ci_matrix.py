@@ -205,9 +205,11 @@ class CISelectionTests(unittest.TestCase):
                       "CONFIG_PM_ENABLE", "CONFIG_ESP_HOSTED", "CONFIG_SPIRAM", "CONFIG_ESP_WIFI_NVS_ENABLED",
                       "CONFIG_FATFS_VOLUME_COUNT", "artifacts.json"):
             self.assertIn(check, script)
-        self.assertIn("fromJSON(needs.profiles.outputs.matrix)", workflow)
-        self.assertIn("if: matrix.publish", workflow)
-        self.assertIn("matrix.fast && needs.profiles.outputs.mode != 'full'", workflow)
+        native = (ROOT/".github/workflows/native-build.yml").read_text(encoding="utf-8")
+        self.assertIn("fromJSON(inputs.matrix)", native)
+        self.assertIn("needs.profiles.outputs.overflow_count != '0'", workflow)
+        self.assertIn("if: matrix.publish", native)
+        self.assertIn("matrix.fast && inputs.mode != 'full'", native)
         self.assertIn("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", workflow)
         self.assertIn("python3 -m unittest discover -s tests -v", workflow)
 

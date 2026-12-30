@@ -6268,6 +6268,89 @@
       "reference_run": 52625831438,
       "reference_commit": "e28cd59e3bdf8ad3245337a1780c0c4811164148",
       "board": "esp32-p4-function-ev-board-v1-5-2"
+    },
+    "esp32s3/firmware-update-sd": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "connectivity",
+        "firmware-sd",
+        "firmware-update",
+        "network",
+        "ota-single",
+        "serial-console",
+        "storage",
+        "storage-sdspi",
+        "wifi-native"
+      ],
+      "baseline": {
+        "bin": 775040,
+        "image": 774919,
+        "diram": 86107
+      },
+      "limit": {
+        "bin": 1050000,
+        "image": 1050000,
+        "diram": 130000
+      },
+      "reference_run": 52625831438,
+      "reference_commit": "e28cd59e3bdf8ad3245337a1780c0c4811164148",
+      "board": "firmware-sd-esp32s3"
+    },
+    "esp32p4/firmware-update-sd": {
+      "variant": "f4r0",
+      "mode": "board-specific",
+      "selected": [
+        "connectivity",
+        "ethernet-native",
+        "firmware-sd",
+        "firmware-update",
+        "network",
+        "ota-single",
+        "serial-console",
+        "storage",
+        "storage-sdmmc"
+      ],
+      "baseline": {
+        "bin": 610176,
+        "image": 609810,
+        "diram": 79750
+      },
+      "limit": {
+        "bin": 950000,
+        "image": 950000,
+        "diram": 125000
+      },
+      "reference_run": 52625831438,
+      "reference_commit": "e28cd59e3bdf8ad3245337a1780c0c4811164148",
+      "board": "firmware-sd-esp32p4"
+    },
+    "esp32p4/firmware-update-ab": {
+      "variant": "f16r0",
+      "mode": "board-specific",
+      "selected": [
+        "connectivity",
+        "ethernet-native",
+        "firmware-update",
+        "network",
+        "ota",
+        "ota-activation",
+        "ota-https",
+        "serial-console"
+      ],
+      "baseline": {
+        "bin": 610176,
+        "image": 609810,
+        "diram": 79750
+      },
+      "limit": {
+        "bin": 820000,
+        "image": 820000,
+        "diram": 115000
+      },
+      "reference_run": 52625831438,
+      "reference_commit": "e28cd59e3bdf8ad3245337a1780c0c4811164148",
+      "board": "esp32-p4-function-ev-board-v1-5-2"
     }
   },
   "stage2_storage_reference": {

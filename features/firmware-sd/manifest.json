@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "firmware-sd",
+  "kind": "feature",
+  "component": "eg_firmware_sd",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "firmware-update",
+    "ota-single",
+    "storage"
+  ],
+  "conflicts": [],
+  "hardware": [
+    "verified-routing"
+  ],
+  "link_symbols": [
+    "eg_firmware_sd_stage",
+    "eg_firmware_sd_verify"
+  ]
+}

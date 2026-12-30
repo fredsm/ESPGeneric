@@ -209,6 +209,9 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
     if "firmware-update" in done:
         require("ota-single" in done or {"ota-https", "ota-activation"} <= done,
                 "firmware-update requires ota-single or ota-https plus ota-activation")
+    if "firmware-sd" in done:
+        from tools.ota_profile import firmware_sd_device
+        firmware_sd_device(board, done)
     # The runtime registry is deliberately fixed at two volumes.
     require(len(done & {"storage-flash", "storage-sdspi", "storage-sdmmc"}) <= 2,
             "at most two concrete storage providers may be selected")

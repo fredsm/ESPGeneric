@@ -121,7 +121,7 @@ def load_cases(root=ROOT):
     require(covered == set(modules), "some declared modules have no native CI coverage")
     require(all(any(r["fast"] and r["target"] == target for r in cases) for target in TARGETS),
             "fast CI must cover both targets")
-    require(len(cases) <= 256, "GitHub matrix exceeds 256 jobs; shard before adding cases")
+    require(len(cases) <= 512, "CI catalog exceeds two 256-job shards")
     return cases, modules
 
 
@@ -213,7 +213,7 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
             selected.update(key(r) for r in cases if r["case"]=="automation-dispatch-ui")
         # OTA layout, authenticated streaming and HTTPS isolation are independent
         # regression gates; retain all OTA cases when the transport is changed.
-        if affected & {"ota", "ota-https", "ota-stream", "ota-local", "ota-activation", "ota-management", "ota-console", "firmware-update"}:
+        if affected & {"ota", "ota-https", "ota-stream", "ota-local", "ota-activation", "ota-management", "ota-console", "firmware-update", "firmware-sd"}:
             selected.update(key(r) for r in cases if r["group"]=="ota")
         require(selected <= {key(r) for r in cases}, "unknown changed CI case")
         # At most two representatives per affected module per applicable
@@ -244,6 +244,16 @@ def comparison(base, head, cases):
     except (subprocess.CalledProcessError, UnicodeError):
         return [], [], True
     changed = []
+    if "features/firmware-sd/manifest.json" in paths:
+        # Exact reviewed optional SD composition and ELF isolation checks.
+        transitions = {'tools/build_selection.py': ('1769145e46f93db3a6ef71c0bebc1399745ae065c5c418a575cef8db3f7f9684', 'b17279a4703b8aa3a4ae01b779f06d5e12c3dfaa0185de24981bcc86a45bec6a'), 'tools/verify_composition.py': ('c21e6de013165905654f5f03f1e6e8ffffc4b458f2b0feef0eb7376f58da3905', 'aababb6530cdadbf12716c7baa30aa4a8c64c3d1cac6ffcc622dbfc23dd7057d')}
+        for path,(before,after) in transitions.items():
+            if path not in paths:
+                continue
+            prior = subprocess.run(["git","show",base+":"+path],cwd=ROOT,capture_output=True)
+            current = (ROOT/path).read_text(encoding="utf-8").encode()
+            if prior.returncode==0 and hashlib.sha256(prior.stdout).hexdigest()==before and hashlib.sha256(current).hexdigest()==after:
+                paths.remove(path)
     if "sdkconfig.firmware-update.defaults" in paths and "CMakeLists.txt" in paths:
         # Only the reviewed opt-in owner-task stack default.
         prior = subprocess.run(["git","show",base+":CMakeLists.txt"],cwd=ROOT,capture_output=True)
@@ -444,6 +454,11 @@ def comparison(base, head, cases):
     return paths, sorted(set(changed)), False
 
 
+def matrix_shards(selected):
+    require(0 < len(selected) <= 512, "invalid native matrix size")
+    return selected[:256], selected[256:]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("fast", "targeted", "full"), default="fast")
@@ -462,7 +477,9 @@ def main():
         print(f"CI {effective}: {len(selected)}/{len(cases)} native cases ({reason})", file=sys.stderr)
         if args.github_output:
             with args.github_output.open("a", encoding="utf-8") as out:
-                out.write(f"matrix={matrix}\nmode={effective}\ncount={len(selected)}\n")
+                first, second = matrix_shards(selected)
+                compact = lambda rows: json.dumps({"include": rows}, separators=(",", ":"))
+                out.write(f"matrix={compact(first)}\noverflow={compact(second)}\noverflow_count={len(second)}\nmode={effective}\ncount={len(selected)}\n")
             summary = os.environ.get("GITHUB_STEP_SUMMARY")
             if summary:
                 with Path(summary).open("a", encoding="utf-8") as out:

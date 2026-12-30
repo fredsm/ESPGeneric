@@ -19,7 +19,7 @@ from tools.board_profiles import ROOT, read_json, require, validate_board, load_
 from tools.board_bindings import CONSOLE_PINS
 from tools.build import native_idf
 from tools.ota_manifest import prefix, version_fields, SPKI_P256, openssl
-from tools.ota_profile import compatibility_id, SINGLE_RECOVERY_BYTES, SINGLE_DATA_OFFSET, SINGLE_SLOT_BYTES
+from tools.ota_profile import compatibility_id, SINGLE_RECOVERY_BYTES, SINGLE_DATA_OFFSET, SINGLE_SLOT_BYTES, firmware_sd_device
 from tools.verify_stage0 import verify_artifacts, parse_size_report
 from tools.verify_composition import verify_partitions
 
@@ -239,8 +239,15 @@ def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=F
     identity = inputs(build, allow_unprovisioned)
     require(not ci_sd or (allow_unprovisioned and not port and not sd and not identity["key"]),
             "synthetic SD route is compile-only with an empty anchor")
+    selection = read_json(build / "generated/composition/selection.json")
+    board = read_json(build / "generated/board/selection.json")
+    if "firmware-sd" in selection["selected"]:
+        pinned = firmware_sd_device(board, selection["selected"])
+        require(not ci_sd and (sd is None or sd == pinned),
+                "firmware-sd recovery must use the application SD binding")
+        sd = pinned
     if sd:
-        identity["sd"] = sd_binding(read_json(build / "generated/board/selection.json"), sd)
+        identity["sd"] = sd_binding(board, sd)
     elif ci_sd:
         identity["sd"] = ci_sd_binding(identity["target"])
         identity["ci_only"] = True

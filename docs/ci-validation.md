@@ -13,7 +13,7 @@ default or budget was changed by this migration. Synthetic board fixtures
 | --- | --- | --- |
 | Fast | Push, pull request, or manual fast | 10 representative cases; automatic changes may add affected cases |
 | Targeted | Manual targeted with comma-separated groups | Fast baseline plus every case in the requested groups |
-| Full | Manual full, or automatic structural/unknown change fallback | All 203 cases, clean uncached compilation |
+| Full | Manual full, or automatic structural/unknown change fallback | All 259 current cases, clean uncached compilation |
 
 In GitHub Actions, select **Native ESP-IDF CI → Run workflow** and choose
 `fast`, `targeted` or `full`. For targeted, enter groups such as
@@ -70,9 +70,11 @@ shared native gate script (`tools/ci_build.sh`), including the actual
 SDK checks, ELF isolation, artifact hashes, partition/flash verification
 and measured memory limits. Select a suitable group; add a fast case
 only when consciously changing the baseline budget of CI time.
-If the full catalog reaches GitHub's 256-job matrix cap, shard by
-target before adding further cases; the planner refuses oversized
-matrices rather than dropping coverage.
+The planner now splits the selected catalog into two consecutive shards of
+at most 256 rows, with a shared reusable native-build workflow. Fast and
+targeted selections below the limit use only the first shard; a complete
+259-case run uses 256 + 3 builds. The host validation job runs once.
+The planner rejects catalogs above 512 rather than dropping coverage.
 
 Local inspection (does not compile firmware):
 

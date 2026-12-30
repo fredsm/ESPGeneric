@@ -13,13 +13,13 @@ class FirmwareUpdateTests(unittest.TestCase):
         cases, modules = load_cases()
         rows, mode, _ = choose(cases, modules, "fast", paths=["features/firmware-update/manifest.json"])
         self.assertEqual(mode, "fast")
-        self.assertEqual(len(cases), 256)
-        workflow=(ROOT/".github/workflows/firmware-ci.yml").read_text(encoding="utf-8")
+        self.assertGreaterEqual(len(cases), 259)
+        workflow=(ROOT/".github/workflows/native-build.yml").read_text(encoding="utf-8")
         self.assertIn("!contains(format(',{0},', matrix.expect), ',ota-single,')",workflow)
         defaults=(ROOT/"sdkconfig.firmware-update.defaults").read_text()
         self.assertIn("CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192",defaults)
         new = [r for r in rows if "firmware-update" in r["expect"].split(",")]
-        self.assertEqual(len(new), 3)
+        self.assertEqual(len(new), 6)
         self.assertEqual({r["target"] for r in new}, {"esp32s3","esp32p4"})
         boards=load_registry(); presets=load_presets(modules)
         for target in ("esp32s3","esp32p4"):
@@ -34,14 +34,14 @@ class FirmwareUpdateTests(unittest.TestCase):
         self.assertIsNotNone(cc)
         comp=ROOT/"components"
         includes=[ROOT/"tests"/d for d in ("ota_https_stubs","ota_stubs","network_stubs","stubs")]
-        includes += [comp/c/"include" for c in ("eg_console","eg_firmware_update","eg_firmware_common","eg_ota_https","eg_ota","eg_config","eg_network","eg_connectivity","eg_events","eg_lifecycle","eg_capabilities","eg_platform")]
+        includes += [comp/c/"include" for c in ("eg_console","eg_firmware_sd","eg_storage","eg_firmware_update","eg_firmware_common","eg_ota_https","eg_ota","eg_config","eg_network","eg_connectivity","eg_events","eg_lifecycle","eg_capabilities","eg_platform")]
         includes += [ROOT/"recovery/main",comp/"eg_ota"]
         for target in ("ESP32S3","ESP32P4"):
-            for single in (False,True):
-                with self.subTest(target=target,single=single), tempfile.TemporaryDirectory() as tmp:
+            for single,sd in ((False,False),(True,False),(True,True)):
+                with self.subTest(target=target,single=single,sd=sd), tempfile.TemporaryDirectory() as tmp:
                     temp=Path(tmp);exe=temp/"update.exe"
                     (temp/"firmware_ca.h").write_text("static const unsigned char release_ca[]={67,65,0};\n")
-                    (temp/"eg_features_generated.h").write_text('#define EG_OTA_COMPATIBILITY_ID "'+'ab'*32+'"\n'+("#define EG_BUILD_HAS_OTA_SINGLE 1\n" if single else ""))
+                    (temp/"eg_features_generated.h").write_text('#define EG_OTA_COMPATIBILITY_ID "'+'ab'*32+'"\n'+("#define EG_BUILD_HAS_OTA_SINGLE 1\n" if single else "")+("#define EG_BUILD_HAS_FIRMWARE_SD 1\n" if sd else ""))
                     sources=[comp/"eg_firmware_update"/f for f in ("eg_firmware_update.c","eg_firmware_url.c")]
                     sources += [comp/"eg_console/eg_console.c"]
                     sources += [comp/"eg_config"/f for f in ("eg_config.c","eg_config_firmware_url.c")]

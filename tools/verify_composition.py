@@ -203,6 +203,8 @@ def main():
                     "missing native HTTPS OTA download linkage")
         elif "ota" in expected and "wifi-hosted" not in expected:
             require("esp_http_client_init" not in symbols, "OTA-only build must not link HTTP client")
+        require(("eg_ota_https_stream_image" in symbols) == ("firmware-sd" in expected),
+                "unexpected SD firmware image stream linkage")
         panel_symbols = {"eg_panel_console_line", "eg_panel_console_wait", "eg_panel_console_close"}
         require((panel_symbols <= symbols) if panel_console else not (panel_symbols & symbols),
                 "unexpected physical panel console linkage")

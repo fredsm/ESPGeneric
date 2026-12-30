@@ -3840,6 +3840,51 @@
       "fast": false,
       "fixture": "",
       "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "firmware-update-sd",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "storage-sdspi,wifi-native",
+      "features": "firmware-sd",
+      "board": "firmware-sd-esp32s3",
+      "group": "ota",
+      "fast": false,
+      "fixture": "tests/fixtures/firmware-sd-esp32s3.json",
+      "publish": false,
+      "expect": "connectivity,firmware-sd,firmware-update,network,ota-single,serial-console,storage,storage-sdspi,wifi-native"
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f4r0",
+      "case": "firmware-update-sd",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "storage-sdmmc,ethernet-native",
+      "features": "firmware-sd",
+      "board": "firmware-sd-esp32p4",
+      "group": "ota",
+      "fast": false,
+      "fixture": "tests/fixtures/firmware-sd-esp32p4.json",
+      "publish": false,
+      "expect": "connectivity,ethernet-native,firmware-sd,firmware-update,network,ota-single,serial-console,storage,storage-sdmmc"
+    },
+    {
+      "target": "esp32p4",
+      "variant": "f16r0",
+      "case": "firmware-update-ab",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "ethernet-native",
+      "expect": "connectivity,ethernet-native,firmware-update,network,ota,ota-activation,ota-https,serial-console",
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "features": "ota-https,ota-activation,firmware-update",
+      "group": "ota",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

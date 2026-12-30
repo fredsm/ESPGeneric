@@ -916,3 +916,109 @@ single with native Ethernet (820000 image/bin, 115000 DIRAM). Existing ceilings
 and Stage 10 closure fences remain unchanged. Host tests exercise both strategies
 for both targets; existing P4 A/B native regression remains, but there is no
 separate native P4 A/B firmware-tool composition within this matrix.
+
+
+## 10AE and remaining Stage 10 closure — HTTPS-to-SD installation
+
+Select optional `firmware-sd` with exactly one native `storage-sdspi` or
+`storage-sdmmc` driver on a schema-v2 verified board. It brings
+`firmware-update`, `ota-single`, `network`, `serial-console` and `storage`.
+The selected SD device must be on a dedicated bus (fixed 3.3 V for SDMMC);
+generic/unverified routing, no SD driver, two SD providers and A/B layouts are
+rejected for this feature. A/B continues using the existing inactive-slot
+HTTPS writer. Ordinary firmware-update and single-slot builds do not link
+the SD staging code.
+
+Provision the independent recovery image using the regular
+`python -m tools.single_recovery build --app-build PATH` workflow.
+For a firmware-sd build the verified application SD binding is automatically
+pinned in recovery; an explicitly provided `--sd DEVICE_ID` must match.
+The synthetic recovery override is rejected for this feature. Initial
+provisioning, the compiled signing key and release compatibility identity
+must match the feature composition. An existing device of another composition
+requires initial provisioning, not a bypass of the compatibility checks.
+
+With a ready STA/Ethernet default route, trusted HTTPS CA and signed release
+pair, the local firmware tool offers:
+
+| Command | Effect |
+| --- | --- |
+| `firmware check` | Authenticated read-only discovery (148-byte manifest) |
+| `firmware stage confirm` | Authenticate the manifest, download the exact image through HTTPS to SD, reread/verify, publish the recovery-ready pair |
+| `firmware sd verify` | Independently reauthenticate and reread the staged pair, no network or boot change |
+| `firmware install confirm` | Reverify SD and select independent recovery only on success; does not restart |
+| `firmware restart confirm`, then `exit` | Native selection readback, orderly lifecycle shutdown and restart |
+| `firmware accept healthy` / `firmware reject confirm` | Explicit trial decision in the newly booted application |
+
+The existing manual `firmware recovery confirm` remains available for
+UART/host-prepared SD recovery. No native application writer is linked in
+the single-slot composition. Recovery remains the sole authority for
+backup, flash erase/write, image validation, boot selection and exact
+backup restoration.
+
+### Storage transaction and failure handling
+
+The updater uses the existing Storage Manager's owner-task API and only
+one removable SD volume. It requires no live handles, mounts only when
+needed (writable for download, read-only for verification), and unmounts
+only its own mount. An already-mounted writable card is left mounted,
+with all staging handles closed. No formatting or automatic retry.
+
+1. Fetch and authenticate the signed manifest (strictly newer than the
+   running version and the authenticated high-water checkpoint).
+2. Refuse pre-existing `EGUPDATE`, `EGSTAGE`, `EGBACKUP`, or root
+   `UPDATE.REQ` / `RESTORE.REQ` markers. Archive prior directories and clear
+   old requests explicitly before a subsequent new update; no previous
+   release or backup is automatically deleted or replaced.
+3. Create a new `EGSTAGE` directory and exclusively create its image file.
+   Stream at most 1 KiB per chunk, requiring exact Content-Length, verified
+   TLS, a leased ready route, and no redirects, encoding or chunked response.
+4. Close/flush, reopen, check exact length, native chip/header/version and
+   SHA-256 from SD contents. Write the signed 148-byte manifest as the last
+   file, close and reread. Publish by same-volume directory rename
+   `EGSTAGE` to `EGUPDATE`; the factory only recognizes the latter.
+5. On failure remove only the newly owned temporary files, never an old
+   candidate/backup. Uncertain cleanup is reported; partial directories
+   remain for explicit inspection. No error, including card removal,
+   write/close/unmount/lease failure, grants activation. A failure after
+   rename can leave a published pair, which must pass a new verification
+   before install confirmation.
+
+FAT rename is not a power-loss transaction; independent recovery still
+authenticates the manifest, validates the complete binary before erase,
+backs up the authenticated running image, and revalidates written flash.
+If a verified pair is present when factory is entered by another explicit
+or fallback path, the existing recovery admission policy applies.
+The staged image is not proof of successful installation or healthy trial.
+Direct HTTPS endpoints must serve a fixed-length response (redirecting
+release URLs are not accepted). No auto-network connect, auto-update,
+automatic health approval, remote mutation UI or downgrade override.
+
+### Resource and CI closure
+
+The transfer borrows one 1 KiB on-demand scratch buffer; the SD coordinator
+is at most 20 bytes of call-local state on either 32-bit target. Only fixed
+paths, a single native file handle at a time and bounded manifest/hash
+buffers are used. No resident image, manager, worker, polling, cache or
+additional stack allocation beyond the previous 8 KiB firmware-tool main
+stack. Temporary FatFs/TLS allocations are owned by the existing providers.
+
+All 256 pre-existing native compositions and measured limits are retained.
+Three additional cases cover S3 Wi-Fi + SDSPI, P4 Ethernet + SDMMC (compile-only
+verified-routing fixtures), and P4 native Ethernet + A/B firmware tool.
+The new SD cases use provisional image/bin ceilings of 1,050,000 / 950,000
+bytes for S3/P4 and linked DIRAM ceilings of 130,000 / 125,000 bytes,
+respectively. The independent recovery retains its earlier 512 KiB slot
+and recovery size gates. The P4 A/B tool inherits the previous P4
+firmware-tool ceiling. Native CI is sharded at 256 jobs without removing
+coverage; fast runs remain one shard. Single-slot main images are never
+published as ordinary flashing bundles.
+
+Host fault tests cover both processor headers, signed admission, incomplete
+streams, network loss/cleanup, hash and image-header mismatches, short
+reads/writes, existing files/backups/markers, busy/no/multiple SD, mount
+ownership, close/unmount quarantine, verification and explicit recovery
+selection. Actual SD media/power interruption, bootloader rollback,
+provisioned TLS peak heap and stack high-water still require hardware
+qualification. Stage 10 implementation is complete; native CI and physical
+qualification are separate validation gates.

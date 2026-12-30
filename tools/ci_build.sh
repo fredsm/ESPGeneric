@@ -125,9 +125,13 @@ if [[ ",$EXPECT," == *,firmware-update,* ]]; then
 fi
 if [[ ",$EXPECT," == *,ota-single,* ]]; then
   grep -Fx "CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y" "$out/sdkconfig"
-  grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.ota-single.csv"' "$out/sdkconfig"
+  if [[ ",$EXPECT," == *,firmware-recovery-https,* ]]; then
+    grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.ota-single-net.csv"' "$out/sdkconfig"
+  else
+    grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.ota-single.csv"' "$out/sdkconfig"
+  fi
   python -m tools.single_recovery build --app-build "$out" --allow-unprovisioned
-  if [[ ",$EXPECT," != *,firmware-sd,* ]]; then
+  if [[ ",$EXPECT," != *,firmware-sd,* && ",$EXPECT," != *,firmware-recovery-https,* ]]; then
     python -m tools.single_recovery build --app-build "$out" --allow-unprovisioned --ci-sd
   fi
 fi

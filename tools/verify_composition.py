@@ -30,7 +30,7 @@ def verify_server_isolation(built, symbols, expected):
                 f"unexpected native server linkage: {sorted(group)}")
 
 
-def verify_partitions(table, flash, flash_mb, ota=False, single=False):
+def verify_partitions(table, flash, flash_mb, ota=False, single=False, net_recovery=False):
     # Pinned SDK v5.5.2 uses a 0xC00-byte partition table with a required
     # MD5 record followed by erased padding. Validate all bytes, not just
     # the prefix before the first non-entry marker.
@@ -58,11 +58,14 @@ def verify_partitions(table, flash, flash_mb, ota=False, single=False):
             "PHY layout changed")
     labels = {"nvs", "phy_init", "factory", "eg_config"}
     if single:
-        require(not ota and not flash and flash_mb >= 4, "incompatible single-slot layout")
+        require(not ota and not flash and flash_mb >= (8 if net_recovery else 4), "incompatible single-slot layout")
+        from tools.ota_profile import NET_RECOVERY_BYTES, NET_APP_OFFSET, NET_CONFIG_OFFSET, NET_DATA_OFFSET
         require(entries == {
             "nvs": (1,2,0x9000,0x6000,0), "phy_init": (1,1,0xf000,0x1000,0),
-            "recovery": (0,0,0x10000,0x80000,0), "ota_0": (0,0x10,0x90000,0x300000,0),
-            "eg_config": (1,2,0x390000,0x3000,0), "otadata": (1,0,0x393000,0x2000,0),
+            "recovery": (0,0,0x10000,NET_RECOVERY_BYTES if net_recovery else 0x80000,0),
+            "ota_0": (0,0x10,NET_APP_OFFSET if net_recovery else 0x90000,0x300000,0),
+            "eg_config": (1,2,NET_CONFIG_OFFSET if net_recovery else 0x390000,0x3000,0),
+            "otadata": (1,0,NET_DATA_OFFSET if net_recovery else 0x393000,0x2000,0),
         }, "invalid single-slot recovery partition layout")
         return
     if ota:
@@ -111,7 +114,7 @@ def main():
         removable = sdspi or sdmmc
         adc = bool(expected & {"battery-adc", "adc-native"})
         scanout = bool(expected & {"lcd-rgb", "lcd-dsi"})
-        verify_partitions(table, flash, board["memory"]["flash_mb"], "ota" in expected, "ota-single" in expected)
+        verify_partitions(table, flash, board["memory"]["flash_mb"], "ota" in expected, "ota-single" in expected, "firmware-recovery-https" in expected)
         if "ota-single" in expected:
             require("app_update" in built, "missing single-slot boot selection dependency")
         if "ota" in expected:

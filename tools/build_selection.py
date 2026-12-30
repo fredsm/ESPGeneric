@@ -209,6 +209,9 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
     if "firmware-update" in done:
         require("ota-single" in done or {"ota-https", "ota-activation"} <= done,
                 "firmware-update requires ota-single or ota-https plus ota-activation")
+    if "firmware-recovery-https" in done:
+        from tools.ota_profile import recovery_network_binding
+        recovery_network_binding(board, done)
     if "firmware-sd" in done:
         from tools.ota_profile import firmware_sd_device
         firmware_sd_device(board, done)

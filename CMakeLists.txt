@@ -78,7 +78,9 @@ if("eg_ota" IN_LIST EG_SELECTED_COMPONENTS)
 endif()
 # Independent factory recovery layout. Main image is release-only; never flash it
 # over the factory recovery slot selected by the native SDK flash target.
-if("eg_ota_single" IN_LIST EG_SELECTED_COMPONENTS)
+if("eg_firmware_recovery_https" IN_LIST EG_SELECTED_COMPONENTS)
+    list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota-single-net.defaults")
+elseif("eg_ota_single" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.ota-single.defaults")
 endif()
 # OTA-only HTTPS client uses on-demand native TLS buffers.

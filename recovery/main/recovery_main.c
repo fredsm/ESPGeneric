@@ -13,6 +13,12 @@
 #include "mbedtls/sha256.h"
 #include <stdio.h>
 #include <string.h>
+#ifdef EG_REC_NET_LAYOUT
+#include "recovery_request.h"
+#include "recovery_https.h"
+#include "recovery_link.h"
+#include "recovery_ca.h"
+#endif
 #ifdef EG_REC_SD
 #include "recovery_sd.h"
 #include <errno.h>
@@ -315,6 +321,82 @@ done:
     return close_checked(fd,e);
 }
 #endif
+#ifdef EG_REC_NET_LAYOUT
+static esp_err_t network_clear(nvs_handle_t nvs)
+{
+    esp_err_t e=nvs_erase_key(nvs,EG_REC_REQ_KEY);
+    if(e==ESP_ERR_NVS_NOT_FOUND)return ESP_OK;
+    return e?e:nvs_commit(nvs);
+}
+static bool candidate_header(const uint8_t *p,const eg_rec_info_t *info)
+{
+    uint32_t magic;uint16_t version[3];memcpy(&magic,p+32,4);
+    return header_valid(p)&&magic==ESP_APP_DESC_MAGIC_WORD&&eg_rec_version((const char *)p+48,32,version)&&
+        !memcmp(version,info->version,sizeof(version));
+}
+/* Authenticate the complete image over the first HTTPS pass without touching
+ * application flash. The same authenticated digest is enforced a second time
+ * by write_image, including native and physical flash verification. */
+static esp_err_t network_preflight(eg_rec_http_t *http,const eg_rec_request_t *req,const eg_rec_info_t *info,uint8_t *scratch)
+{
+    mbedtls_sha256_context hash;mbedtls_sha256_init(&hash);
+    esp_err_t e=mbedtls_sha256_starts(&hash,0)?ESP_FAIL:ESP_OK;uint8_t digest[32];
+    for(uint32_t off=0;!e&&off<info->bytes;){
+        size_t n=info->bytes-off;if(n>EG_REC_CHUNK)n=EG_REC_CHUNK;
+        e=eg_rec_http_read(http,scratch,n);if(e)break;
+        if(!off&&!candidate_header(scratch,info)){e=ESP_ERR_OTA_VALIDATE_FAILED;break;}
+        if(mbedtls_sha256_update(&hash,scratch,n)){e=ESP_FAIL;break;}off+=(uint32_t)n;
+    }
+    if(!e&&(mbedtls_sha256_finish(&hash,digest)||memcmp(digest,req->manifest+52,32)))e=ESP_ERR_INVALID_CRC;
+    mbedtls_sha256_free(&hash);
+    if(!e)e=eg_rec_http_complete(http);
+    return e;
+}
+typedef struct {eg_rec_http_t *http;const eg_rec_info_t *info;bool first;} network_reader_t;
+static esp_err_t network_read(void *ctx,void *data,size_t n)
+{
+    network_reader_t *reader=ctx;
+    esp_err_t e=eg_rec_http_read(reader->http,data,n);
+    if(!e&&reader->first){reader->first=false;if(!candidate_header(data,reader->info))return ESP_ERR_OTA_VALIDATE_FAILED;}
+    return e;
+}
+static esp_err_t network_install(const esp_partition_t *factory,const esp_partition_t *app,nvs_handle_t nvs)
+{
+    eg_rec_request_t req;size_t n=sizeof(req);
+    esp_err_t e=nvs_get_blob(nvs,EG_REC_REQ_KEY,&req,&n);
+    if(e==ESP_ERR_NVS_NOT_FOUND)return ESP_ERR_NOT_FOUND;
+    if(e||n!=sizeof(req)||!eg_rec_request_valid(&req)||sizeof(recovery_ca)<=1)return ESP_ERR_INVALID_VERSION;
+    eg_rec_info_t info;e=authenticated(req.manifest,&info);if(e)return e;
+    eg_rec_checkpoint_t state;size_t len;e=load_checkpoint(nvs,&state,&len);if(e)return e;
+    if(!eg_rec_admit(req.manifest,&info,eg_recovery_minimum,len?state.current:NULL))return ESP_ERR_INVALID_VERSION;
+    char url[EG_REC_URL_MAX+20];size_t base=strlen(req.base);
+    int count=snprintf(url,sizeof(url),"%s%sfirmware.bin",req.base,req.base[base-1]=='/'?"":"/");
+    if(count<0||(size_t)count>=sizeof(url))return ESP_ERR_INVALID_SIZE;
+    eg_rec_wifi_t wifi={0};
+#ifdef EG_REC_NET_WIFI
+    n=sizeof(wifi);e=nvs_get_blob(nvs,EG_REC_WIFI_KEY,&wifi,&n);
+    if(e||n!=sizeof(wifi)||!eg_rec_wifi_valid(&wifi)){eg_rec_wipe(&wifi,sizeof(wifi));return ESP_ERR_INVALID_ARG;}
+#endif
+    esp_netif_t *iface=NULL;e=eg_rec_link_start(&wifi,&iface);eg_rec_wipe(&wifi,sizeof(wifi));
+    eg_rec_http_t http={0};uint8_t scratch[EG_REC_CHUNK];
+    if(!e)e=eg_rec_http_open(&http,iface,url,(const char *)recovery_ca,sizeof(recovery_ca),info.bytes);
+    if(!e)e=network_preflight(&http,&req,&info,scratch);
+    esp_err_t cleanup=eg_rec_http_close(&http);if(cleanup)e=ESP_ERR_INVALID_STATE;
+    if(!e&&!factory_selected(factory))e=ESP_ERR_INVALID_STATE;
+    /* Request remains pinned through interruption. An exact high-water
+     * request may retry, but never authorize an older or different image. */
+    if(!e&&(!len||!eg_rec_exact(req.manifest,state.current)))e=save_checkpoint(nvs,req.manifest,NULL);
+    if(!e)e=eg_rec_http_open(&http,iface,url,(const char *)recovery_ca,sizeof(recovery_ca),info.bytes);
+    network_reader_t reader={.http=&http,.info=&info,.first=true};
+    if(!e)e=write_image(factory,app,req.manifest,&info,network_read,&reader,scratch);
+    if(!e)e=eg_rec_http_complete(&http);
+    cleanup=eg_rec_http_close(&http);if(cleanup)e=ESP_ERR_INVALID_STATE;
+    cleanup=eg_rec_link_stop();if(cleanup)e=ESP_ERR_INVALID_STATE;
+    /* Consume before trial selection: a rejected/aborted trial cannot loop. */
+    if(!e)e=network_clear(nvs);
+    return e;
+}
+#endif
 void app_main(void)
 {
     const esp_partition_t *factory,*app;
@@ -335,6 +417,13 @@ void app_main(void)
     }
     if(sd==ESP_ERR_INVALID_STATE||!factory_selected(factory)){nvs_close(nvs);return;}
 #endif
+#ifdef EG_REC_NET_LAYOUT
+    esp_err_t net=network_install(factory,app,nvs);
+    if(!net)net=factory_selected(factory)?esp_ota_set_boot_partition(app):ESP_ERR_INVALID_STATE;
+    if(!net){reply("EG HTTPS installed");nvs_close(nvs);esp_restart();return;}
+    if(net!=ESP_ERR_NOT_FOUND)printf("EG HTTPS failed %ld\n",(long)net);
+    if(net==ESP_ERR_INVALID_STATE||!factory_selected(factory)){nvs_close(nvs);return;}
+#endif
     /* Physical UART0 maintenance remains available without SD. */
     if(uart_driver_install(UART_NUM_0,2048,0,0,NULL,0)){
         nvs_close(nvs);reply("EG console unavailable");return;
@@ -346,6 +435,9 @@ void app_main(void)
             (void)uart_flush_input(UART_NUM_0);continue;
         }
         esp_err_t e=uart_install(factory,app,nvs);
+#ifdef EG_REC_NET_LAYOUT
+        if(!e)e=network_clear(nvs);
+#endif
         if(!e)e=factory_selected(factory)?esp_ota_set_boot_partition(app):ESP_ERR_INVALID_STATE;
         if(!e){
             reply("EG installed");nvs_close(nvs);

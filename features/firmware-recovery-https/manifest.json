@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "firmware-recovery-https",
+  "kind": "feature",
+  "component": "eg_firmware_recovery_https",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "ota-single",
+    "firmware-update"
+  ],
+  "conflicts": [
+    "firmware-sd"
+  ],
+  "hardware": [],
+  "link_symbols": [
+    "eg_rec_request_valid"
+  ]
+}

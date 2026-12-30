@@ -9,6 +9,9 @@ endif()
 if("eg_firmware_sd" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND extra_requires eg_firmware_sd)
 endif()
+if("eg_firmware_recovery_https" IN_LIST EG_SELECTED_COMPONENTS)
+    list(APPEND extra_requires eg_firmware_recovery_https)
+endif()
 idf_component_register(SRCS "eg_firmware_update.c" "eg_firmware_url.c" "eg_firmware_trial.c" ${extra_sources}
     INCLUDE_DIRS "include" PRIV_INCLUDE_DIRS "../eg_ota_https/include" "../eg_ota" "../../recovery/main" "${eg_build_dir}/generated/composition"
     REQUIRES eg_firmware_common eg_network eg_config PRIV_REQUIRES esp_timer app_update esp_system freertos ${extra_requires})

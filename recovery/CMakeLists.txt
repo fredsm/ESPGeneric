@@ -13,6 +13,10 @@ endif()
 # IDF resolves component requirements in a child CMake process; propagate
 # only the verified provider selector, not the trust anchor.
 set(ENV{EG_RECOVERY_SD} "${EG_RECOVERY_SD}")
+if(NOT EG_RECOVERY_NET MATCHES "^(none|wifi|ethernet)$" OR (NOT EG_RECOVERY_NET STREQUAL "none" AND NOT EG_RECOVERY_SD STREQUAL "none"))
+    message(FATAL_ERROR "Invalid recovery network/SD selection")
+endif()
+set(ENV{EG_RECOVERY_NET} "${EG_RECOVERY_NET}")
 set(COMPONENTS main)
 set(PROJECT_VER "0.0.1")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

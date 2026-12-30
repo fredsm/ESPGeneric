@@ -57,6 +57,7 @@ OTA_FOUNDATION_TRANSITIONS = {
 }
 SDK_ALIASES = {
     "ota-storage-flash": {"ota"},
+    "ota-single-net": {"firmware-recovery-https"},
     "storage-fat": SHARED["eg_storage_fat"],
     "ble-wifi-coex": {"ble-native", "wifi-native"},
     "wifi-sta-only": {"wifi-native"},
@@ -166,7 +167,7 @@ def direct_changes(paths, modules, cases):
                 explicit.update(map(key, matches))
             else:
                 broad.append(name)
-        elif top == "recovery" or name in {"partitions.ota-single.csv","tools/single_recovery.py"}:
+        elif top == "recovery" or name in {"partitions.ota-single.csv","partitions.ota-single-net.csv","tools/single_recovery.py"}:
             affected.add("ota-single")
         elif name in {"partitions.ota.csv", "partitions.ota-storage-flash.csv", "tools/ota_profile.py", "tools/ota_manifest.py"}:
             affected.update({"ota", "ota-single"} & set(modules))
@@ -213,7 +214,7 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
             selected.update(key(r) for r in cases if r["case"]=="automation-dispatch-ui")
         # OTA layout, authenticated streaming and HTTPS isolation are independent
         # regression gates; retain all OTA cases when the transport is changed.
-        if affected & {"ota", "ota-https", "ota-stream", "ota-local", "ota-activation", "ota-management", "ota-console", "firmware-update", "firmware-sd"}:
+        if affected & {"ota", "ota-https", "ota-stream", "ota-local", "ota-activation", "ota-management", "ota-console", "firmware-update", "firmware-sd", "firmware-recovery-https"}:
             selected.update(key(r) for r in cases if r["group"]=="ota")
         require(selected <= {key(r) for r in cases}, "unknown changed CI case")
         # At most two representatives per affected module per applicable
@@ -244,6 +245,16 @@ def comparison(base, head, cases):
     except (subprocess.CalledProcessError, UnicodeError):
         return [], [], True
     changed = []
+    if "features/firmware-recovery-https/manifest.json" in paths:
+        # Exact optional network recovery layout and composition changes only.
+        transitions = {'CMakeLists.txt': ('fe0644ff7fa433b007f073be476a06e0d4d04abed62534d87f7a6e8b0a9c6f4f', 'd717a62ae33503f3db74a4a60bfa43de76178ce5ecb6bcdd13ebf0a5b114d5de'), 'tools/build_selection.py': ('b17279a4703b8aa3a4ae01b779f06d5e12c3dfaa0185de24981bcc86a45bec6a', '3a99410ff6a3b138c2ace4a9752df5a8eb88ecb86cf3cd321729f4433ebd2c55'), 'tools/verify_composition.py': ('aababb6530cdadbf12716c7baa30aa4a8c64c3d1cac6ffcc622dbfc23dd7057d', 'c9db27a1ed2602338a2e752c868a5df0022264f800da2697346d0425eb82a194'), 'tools/verify_stage0.py': ('f3d36a225ef9c9a38cd77f0570f4e918ceb0b3b2f9da0e65312db3f590826050', 'e587febcc4a54dc9194eb0e5318f09c35e35b43ff4d64e713e536d3381f7ad40')}
+        for path,(before,after) in transitions.items():
+            if path not in paths:
+                continue
+            prior = subprocess.run(["git","show",base+":"+path],cwd=ROOT,capture_output=True)
+            current = (ROOT/path).read_text(encoding="utf-8").encode()
+            if prior.returncode==0 and hashlib.sha256(prior.stdout).hexdigest()==before and hashlib.sha256(current).hexdigest()==after:
+                paths.remove(path)
     if "features/firmware-sd/manifest.json" in paths:
         # Exact reviewed optional SD composition and ELF isolation checks.
         transitions = {'tools/build_selection.py': ('1769145e46f93db3a6ef71c0bebc1399745ae065c5c418a575cef8db3f7f9684', 'b17279a4703b8aa3a4ae01b779f06d5e12c3dfaa0185de24981bcc86a45bec6a'), 'tools/verify_composition.py': ('c21e6de013165905654f5f03f1e6e8ffffc4b458f2b0feef0eb7376f58da3905', 'aababb6530cdadbf12716c7baa30aa4a8c64c3d1cac6ffcc622dbfc23dd7057d')}

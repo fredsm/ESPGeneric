@@ -19,7 +19,7 @@ from tools.board_profiles import ROOT, read_json, require, validate_board, load_
 from tools.board_bindings import CONSOLE_PINS
 from tools.build import native_idf
 from tools.ota_manifest import prefix, version_fields, SPKI_P256, openssl
-from tools.ota_profile import compatibility_id, SINGLE_RECOVERY_BYTES, SINGLE_DATA_OFFSET, SINGLE_SLOT_BYTES, firmware_sd_device
+from tools.ota_profile import compatibility_id, SINGLE_RECOVERY_BYTES, SINGLE_DATA_OFFSET, SINGLE_SLOT_BYTES, firmware_sd_device, network_recovery, recovery_network_binding, NET_RECOVERY_BYTES, NET_DATA_OFFSET
 from tools.verify_stage0 import verify_artifacts, parse_size_report
 from tools.verify_composition import verify_partitions
 
@@ -30,7 +30,7 @@ def inputs(build, allow_unprovisioned=False):
     verify_artifacts(build, board, selection)
     require("ota-single" in selection["selected"], "select ota-single in the main build")
     verify_partitions((build / "partition_table/partition-table.bin").read_bytes(),
-                      False, board["memory"]["flash_mb"], single=True)
+                      False, board["memory"]["flash_mb"], single=True, net_recovery=network_recovery(selection))
     config = (build / "sdkconfig").read_text(encoding="utf-8")
     keys = re.findall(r'^CONFIG_EG_SINGLE_TRUST_KEY_HEX="([0-9a-fA-F]*)"$', config, re.M)
     require(len(keys) == 1 and (re.fullmatch(r"04[0-9a-fA-F]{128}", keys[0]) or
@@ -39,9 +39,19 @@ def inputs(build, allow_unprovisioned=False):
     image = (build / "espgeneric.bin").read_bytes()
     prefix(selection, image)
     version = version_fields(image[48:80].split(b"\0", 1)[0].decode("ascii"))
-    return {"target": board["target"], "flash": board["memory"]["flash_mb"],
-            "compatibility": compatibility_id(selection), "key": keys[0].lower(),
-            "minimum": version}
+    identity = {"target": board["target"], "flash": board["memory"]["flash_mb"],
+                "compatibility": compatibility_id(selection), "key": keys[0].lower(), "minimum": version}
+    if network_recovery(selection):
+        identity["network"] = recovery_network_binding(board, selection["selected"])
+        # Read the exact bytes generated into the main build; never read a
+        # possibly changed external CA file during subsequent provisioning.
+        header = (build / "esp-idf/eg_firmware_update/firmware_ca.h").read_text(encoding="ascii")
+        require(re.fullmatch(r"static const unsigned char release_ca\[\]=\{(?:0x[0-9a-fA-F]{2},)*0\};\s*", header) is not None,
+                "invalid generated firmware CA")
+        ca = bytes(int(x,16) for x in re.findall(r"0x([0-9a-fA-F]{2})", header))
+        require(len(ca)<=8191 and (bool(ca) or allow_unprovisioned), "network recovery needs a provisioned HTTPS CA")
+        identity["ca"] = ca.hex()
+    return identity
 
 
 def sd_binding(board, device_id):
@@ -112,9 +122,18 @@ def generate(build, identity):
                     for name,pin in sd["pins"].items()]
         defines.append(f"#define EG_REC_SD_{'CS' if sd['kind']=='spi' else 'WIDTH'} {sd['cs'] if sd['kind']=='spi' else sd['width']}")
     (out / "recovery_sd_config.h").write_text("#pragma once\n" + "\n".join(defines)+"\n",encoding="utf-8")
+    net = identity.get("network")
+    net_defines = []
+    if net and net["kind"] == "ethernet":
+        net_defines = [f"#define EG_REC_NET_{name.upper()} {pin if pin is not None else -1}" for name,pin in net["pins"].items()]
+        net_defines.append(f"#define EG_REC_NET_PHY {net['phy_address']}")
+    (out / "recovery_net_config.h").write_text("#pragma once\n"+"\n".join(net_defines)+"\n",encoding="utf-8")
+    ca = bytes.fromhex(identity.get("ca", ""))
+    (out / "recovery_ca.h").write_text("static const unsigned char recovery_ca[]={"+"".join(f"0x{x:02x}," for x in ca)+"0};\n",encoding="ascii")
     (out / "trust.cmake").write_text(f'set(EG_RECOVERY_KEY "{identity["key"]}")\n'
-                                    f'set(EG_RECOVERY_SD "{sd["kind"] if sd else "none"}")\n', encoding="utf-8")
-    csv = (ROOT / "partitions.ota-single.csv").as_posix()
+                                    f'set(EG_RECOVERY_SD "{sd["kind"] if sd else "none"}")\n'
+                                    f'set(EG_RECOVERY_NET "{net["kind"] if net else "none"}")\n', encoding="utf-8")
+    csv = (ROOT / ("partitions.ota-single-net.csv" if net else "partitions.ota-single.csv")).as_posix()
     (out / "sdkconfig.defaults").write_text(
         "CONFIG_COMPILER_OPTIMIZATION_SIZE=y\n"
         "CONFIG_PARTITION_TABLE_CUSTOM=y\n"
@@ -123,8 +142,11 @@ def generate(build, identity):
         "CONFIG_ESPTOOLPY_FLASHMODE_DIO=y\n"
         f'CONFIG_ESPTOOLPY_FLASHSIZE_{identity["flash"]}MB=y\n'
         "CONFIG_ESP_CONSOLE_UART_DEFAULT=y\n"
-        "CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200\n"
-        "CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144\n" +
+        "CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200\n" +
+        ("CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288\n" if net else "CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144\n") +
+        ((ROOT / "sdkconfig.ota-https.defaults").read_text(encoding="utf-8")+"\n"+
+         ((ROOT / "sdkconfig.wifi-native.defaults").read_text(encoding="utf-8")+(ROOT / "sdkconfig.wifi-sta-only.defaults").read_text(encoding="utf-8")
+          if net["kind"] == "wifi" else (ROOT / "sdkconfig.ethernet-native.defaults").read_text(encoding="utf-8")) if net else "") +
         ("CONFIG_FATFS_LFN_NONE=y\nCONFIG_FATFS_VOLUME_COUNT=1\nCONFIG_FATFS_FS_LOCK=2\n"
          "# CONFIG_FATFS_PER_FILE_CACHE is not set\n"
          "# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set\n" if sd else ""), encoding="utf-8")
@@ -241,6 +263,8 @@ def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=F
             "synthetic SD route is compile-only with an empty anchor")
     selection = read_json(build / "generated/composition/selection.json")
     board = read_json(build / "generated/board/selection.json")
+    if identity.get("network"):
+        require(not sd and not ci_sd, "network recovery is a separate layout and cannot select SD recovery")
     if "firmware-sd" in selection["selected"]:
         pinned = firmware_sd_device(board, selection["selected"])
         require(not ci_sd and (sd is None or sd == pinned),
@@ -257,13 +281,13 @@ def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=F
                              f"-DSDKCONFIG_DEFAULTS={out / 'sdkconfig.defaults'}"]
     subprocess.run(command + ["build"], cwd=ROOT / "recovery", check=True)
     image = out / "eg-recovery.bin"
-    require(0 < image.stat().st_size <= SINGLE_RECOVERY_BYTES, "recovery image exceeds factory capacity")
+    require(0 < image.stat().st_size <= (min(NET_RECOVERY_BYTES, 0x140000) if identity.get("network") else SINGLE_RECOVERY_BYTES), "recovery image exceeds factory capacity or network budget")
     require((out / "partition_table/partition-table.bin").read_bytes() ==
             (build / "partition_table/partition-table.bin").read_bytes(), "recovery and application layout differ")
     flash = read_json(out / "flasher_args.json")
     expected = {0 if identity["target"] == "esp32s3" else 0x2000: "bootloader/bootloader.bin",
                 0x8000: "partition_table/partition-table.bin", 0x10000: "eg-recovery.bin",
-                SINGLE_DATA_OFFSET: "ota_data_initial.bin"}
+                (NET_DATA_OFFSET if identity.get("network") else SINGLE_DATA_OFFSET): "ota_data_initial.bin"}
     require({int(k,0):v for k,v in flash["flash_files"].items()} == expected,
             "unexpected recovery provisioning map")
     require((out / "ota_data_initial.bin").read_bytes() == b"\xff"*0x2000, "invalid recovery boot metadata")
@@ -277,13 +301,18 @@ def build_recovery(build, port=None, allow_unprovisioned=False, sd=None, ci_sd=F
     print(result.stdout, end="")
     result.check_returncode()
     metrics = recovery_size_metrics(result.stdout, size_file)
-    require(metrics["diram"] <= (96 if identity["target"]=="esp32s3" else 128)*1024,
+    require(metrics["diram"] <= (160 if identity.get("network") else (96 if identity["target"]=="esp32s3" else 128))*1024,
             "recovery linked DIRAM budget exceeded")
     project = read_json(out / "project_description.json")
     banned = {"esp_wifi","esp_netif","lwip","bt","esp_http_client","esp_psram"}
     components = set(project["build_components"])
-    require(not (banned & components) and ("fatfs" in components) == bool(identity.get("sd")),
-            "unexpected recovery network, storage, or PSRAM component")
+    if identity.get("network"):
+        expected_net = {"esp_netif", "lwip", "esp_http_client", "esp_wifi" if identity["network"]["kind"] == "wifi" else "esp_eth"}
+        require(expected_net <= components and not ({"bt", "fatfs"} & components), "unexpected network recovery component set")
+        require(("esp_wifi" in components) == (identity["network"]["kind"] == "wifi"), "unexpected recovery radio")
+    else:
+        require(not (banned & components) and ("fatfs" in components) == bool(identity.get("sd")),
+                "unexpected recovery network, storage, or PSRAM component")
     print(f"Recovery verified: {image.stat().st_size} binary bytes, {metrics['diram']} linked DIRAM bytes")
     if port:
         subprocess.run(command + ["-p", port, "flash"], cwd=ROOT / "recovery", check=True)

@@ -83,6 +83,68 @@
   validation/reentry, cancellation, sensitive cleanup and readiness loss.
   Actual native measurements are pending CI, not claimed from host tests.
 
-**Pause before 11G.** No keyboard layouts, sizing rules, touch routing,
-font additions, screen transitions, or keyboard rendering are implemented.
-Review the universal presentation design with the user before continuing.
+## 11G - Shared geometry and semantic keys
+
+- `eg_keyboard_layout.h`/`.c` is a pure geometry service inside the existing
+  optional keyboard component. The caller provides the remaining keyboard
+  viewport after reserving the text preview and any parent controls. It
+  works in logical pixels without a display or input provider, framebuffer,
+  new task, timer, queue, heap allocation or session mutation.
+- Immutable four-byte key definitions identify character, casing, numeric,
+  special characters, Backspace, forward Delete, cursor left/right, Space,
+  Enter, Clear and Cancel. Lowercase alphabetic definitions preserve QWERTY
+  order; future mode state controls labels/actions. The label-cell contract
+  reserves enough space for ASCII fallback labels, without changing fonts.
+- A caller-owned layout result is capped at 16 bytes (key result 14 bytes).
+  There is no per-key table or resident geometry context. Row-major lookup
+  and hit testing compute from the same immutable definitions and geometry;
+  gaps and margins are not hit targets. Reject malformed inputs and unknown
+  layouts safely. The 40-byte text session stays unchanged.
+
+## 11H - Adaptive selection
+
+- Select using available viewport, complete font-cell metrics, usable
+  minimum key dimensions and input methods, not board or processor ID.
+  Default touch minimum 28x28 logical pixels, margin/gap/padding 4/2/2;
+  physical-only default 10x10, 1/1/1. Hybrid input prioritizes touch.
+  A caller may supply explicit minimum dimensions for actual hardware;
+  the font and label constraints are still enforced. These are pixel
+  constraints, not proof of physical finger-target usability.
+- Default maximum keyboard width is 640 pixels, centred within the caller's
+  region; the caller may override it. Height is chosen by the caller's
+  available region (docking and preview allocation are later presentation
+  work). Use minimum label/target widths plus weighted leftover space, and
+  distribute integer remainders so rows exactly fill the inner region.
+- Try full QWERTY, then standard QWERTY. Failure to fit returns
+  ESP_ERR_NOT_SUPPORTED with zeroed output; no unsafe key shrinking or
+  fallback to an unimplemented layout. Compact, split and paged fallbacks
+  arrive in 11J-11L. No fixed mapping to display dimensions.
+
+## 11I - Full and standard QWERTY
+
+- Full five-row layout (47 keys): digits plus Backspace, QWERTY row,
+  ASDF row plus forward Delete, casing and ZXCV row plus Enter, and footer
+  with separate numeric/symbol launchers, cursor arrows, wide Space,
+  Clear and Cancel. Standard four-row layout (37 keys) omits the dedicated
+  digit row, keeps Backspace on the third row and Enter in the footer.
+  Both include every common logical edit control; no control is a trash
+  icon for Backspace. Actions remain semantic until input/render integration.
+- Host tests verify every letter once in QWERTY order, optional digits,
+  distinct controls, exact row coverage, key minima, odd/extreme geometry,
+  unknown or invalid requests, hybrid and physical input, margins/gaps,
+  and lookup/hit consistency. The four existing keyboard-enabled native
+  cases enforce new symbol inclusion and all disabled builds enforce
+  exclusion. Their budgets and the 265-case catalog remain unchanged.
+
+## Remaining agreed plan
+
+- 11J-11L: compact four-row QWERTY, two-page split QWERTY, then paged
+  character selection preserving QWERTY sequence. Prefer QWERTY whenever
+  usable; provide secondary edit controls on constrained layouts.
+- 11M-11O: persistent session casing toggle (no auto-capitalization),
+  numeric and symbol pages, specialized modes, and precise ASCII/control
+  glyphs. Preserve casing while switching pages.
+- 11P-11R: touch, buttons and rotary, focus navigation, modal ownership
+  and parent restoration. 11S-11U: bounded rendering, password handling,
+  text preview, presentation/lifecycle. 11V-11X: reference integration,
+  verification, documentation and full CI closure.

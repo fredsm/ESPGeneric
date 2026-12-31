@@ -4,6 +4,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* Small owner stacks can trade more partition reads for less scratch. */
+#define EG_OTA_ACTIVATION_MIN_BYTES 256u
 #define EG_OTA_ACTIVATION_BUFFER_BYTES 1024u
 
 /* All calls trusted owner-task only. No implicit reboot, activation or

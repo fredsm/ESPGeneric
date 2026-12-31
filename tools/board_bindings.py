@@ -55,8 +55,9 @@ def validate_bindings(board, require, exact_keys, slug):
                 board["companion"] == "esp32c6-sdio-slot1" and
                 {14, 15, 16, 17, 18, 19, 54} <= set(board["reserved_pins"]),
                 "companion requires verified P4 C6 SDIO routing and reserved pins")
-        require(not any(isinstance(i, dict) and i.get("kind") == "sdmmc" for i in board["interfaces"]),
-                "companion requires exclusive SDMMC controller")
+        require(all(i.get("instance") == 0 for i in board["interfaces"]
+                    if isinstance(i, dict) and i.get("kind") == "sdmmc"),
+                "companion reserves SDMMC slot 1")
 
     names, pins, controllers, interfaces = set(), set(), set(), {}
     addresses, uart_devices = set(), set()
@@ -77,6 +78,11 @@ def validate_bindings(board, require, exact_keys, slug):
     for entry in board["interfaces"]:
         require(isinstance(entry, dict), "invalid interface")
         extra = {"width", "io_voltage_mv"} if entry.get("kind") == "sdmmc" else set()
+        if extra and "io_ldo" in entry:
+            require(target == "esp32p4" and entry.get("instance") == 0 and
+                    type(entry["io_ldo"]) is int and entry["io_ldo"] == 4,
+                    "only P4 SDMMC slot 0 supports the optional LDO4 supply")
+            extra.add("io_ldo")
         exact_keys(entry, {"id", "kind", "instance", "pins", "rate"} | extra, "interface")
         name(entry)
         kind = entry["kind"]

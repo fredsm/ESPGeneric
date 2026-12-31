@@ -60,7 +60,7 @@ def read_json(path):
 def validate_board(board):
     require(isinstance(board, dict) and type(board.get("schema_version")) is int and
             board["schema_version"] in (1, 2), "unsupported board schema version")
-    exact_keys(board, BOARD_KEYS | ((V2_KEYS | ({"ethernet", "companion", "battery_adc", "lcd_spi", "lcd_rgb", "lcd_dsi", "touch", "buttons", "encoder"} & set(board))) if board["schema_version"] == 2 else set()), "board")
+    exact_keys(board, BOARD_KEYS | ((V2_KEYS | ({"ethernet", "companion", "battery_adc", "lcd_spi", "lcd_rgb", "lcd_dsi", "touch", "buttons", "encoder", "primary_console"} & set(board))) if board["schema_version"] == 2 else set()), "board")
     require(slug(board["id"]), "invalid board id")
     require(isinstance(board["name"], str) and 0 < len(board["name"]) <= 80,
             "invalid board name")
@@ -68,6 +68,10 @@ def validate_board(board):
     require(isinstance(target, str) and target in TARGETS, "unsupported target")
     caps = TARGETS[target]
     require(type(board["routing_verified"]) is bool, "invalid routing flag")
+    if "primary_console" in board:
+        require(target == "esp32p4" and not board["routing_verified"] and
+                board["primary_console"] == "usb-serial-jtag",
+                "USB Serial/JTAG console requires an unverified P4 bring-up profile")
     require(type(board["native_radio"]) is bool and
             (not board["native_radio"] or caps["radio"]), "invalid native radio")
     pins = board["reserved_pins"]
@@ -192,7 +196,11 @@ def generate(selection, output):
                    '#error "PSRAM configuration does not match the board profile"', "#endif"]
     else:
         checks += ["#ifdef CONFIG_SPIRAM", '#error "PSRAM must be disabled for this memory variant"', "#endif"]
-    if selection["schema_version"] == 2 and selection["routing_verified"]:
+    if selection.get("primary_console") == "usb-serial-jtag":
+        sdk += ["CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y"]
+        checks += ["#if !defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG) || defined(CONFIG_ESP_CONSOLE_UART)",
+                   '#error "Board requires USB Serial/JTAG as primary console"', "#endif"]
+    elif selection["schema_version"] == 2 and selection["routing_verified"]:
         sdk += ["CONFIG_ESP_CONSOLE_UART_DEFAULT=y"]
         checks += ["#if !defined(CONFIG_ESP_CONSOLE_UART_DEFAULT)",
                    '#error "Verified v2 routing currently requires the default SDK UART console"', "#endif"]
@@ -211,6 +219,8 @@ def generate(selection, output):
              f'set(EG_RESOLVED_BOARD "{board}")',
              f'set(EG_RESOLVED_VARIANT "{variant}")',
              f'set(EG_ENABLE_PSRAM {"ON" if psram else "OFF"})']
+    if any(i.get("io_ldo") == 4 for i in selection.get("interfaces", [])):
+        cmake.append("set(EG_SDMMC_LDO4 ON)")
     write_if_changed(output / "sdkconfig.board", "\n".join(sdk) + "\n")
     write_if_changed(output / "eg_board_generated.h", "\n".join(header) + "\n")
     write_if_changed(output / "eg_board_bindings_generated.h", generate_bindings(selection))

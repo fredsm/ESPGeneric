@@ -71,7 +71,11 @@ esp_err_t usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t *cfg)
 }
 int usb_serial_jtag_read_bytes(void *buffer, uint32_t size, TickType_t wait)
 {
+#if CONFIG_VFS_SUPPORT_IO
     assert(blocking_vfs);
+#else
+    assert(!blocking_vfs);
+#endif
     return read_byte(buffer, size, wait);
 }
 esp_err_t usb_serial_jtag_driver_uninstall(void) { assert(!blocking_vfs); return uninstall(); }

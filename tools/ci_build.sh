@@ -32,6 +32,9 @@ fi
 python tools/build.py --profile "$profile"
 python -c 'import json,sys; assert json.load(open(sys.argv[1])) == json.load(open(sys.argv[2])), "generated build profile changed"' "$profile" "$out/build-profile.json"
 grep -Fx "CONFIG_IDF_TARGET=\"$TARGET\"" "$out/sdkconfig"
+if [[ "$CASE" == guition-* ]]; then
+  python -m tools.verify_guition --case "$CASE"
+fi
 if [[ "$CASE" == "reference-psram" ]]; then
   grep -Fx "CONFIG_SPIRAM=y" "$out/sdkconfig"
   grep -Fx "CONFIG_SPIRAM_MODE_OCT=y" "$out/sdkconfig"

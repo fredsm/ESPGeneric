@@ -1,6 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ESPGeneric board profile v2",
+  "$defs": {
+    "sdPin": {"type": "integer", "minimum": 0, "maximum": 54},
+    "sdOptionalPin": {"anyOf": [{"$ref": "#/$defs/sdPin"}, {"type": "null"}]}
+  },
+  "allOf": [
+    {
+      "if": {"required": ["primary_console"]},
+      "then": {"properties": {"target": {"const": "esp32p4"}, "routing_verified": {"const": false}}}
+    },
+    {
+      "if": {"properties": {"interfaces": {"contains": {"required": ["io_ldo"]}}}},
+      "then": {"properties": {"target": {"const": "esp32p4"}, "routing_verified": {"const": true}}}
+    }
+  ],
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -44,6 +58,7 @@
     "routing_verified": {
       "type": "boolean"
     },
+    "primary_console": {"const": "usb-serial-jtag"},
     "native_radio": {
       "type": "boolean"
     },
@@ -177,6 +192,35 @@
       "maxItems": 32,
       "items": {
         "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "instance", "pins", "width", "rate", "io_voltage_mv"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$"},
+              "kind": {"const": "sdmmc"},
+              "instance": {"enum": [0, 1]},
+              "width": {"enum": [1, 4]},
+              "rate": {"type": "integer", "minimum": 400000, "maximum": 20000000},
+              "io_voltage_mv": {"const": 3300},
+              "io_ldo": {"const": 4},
+              "pins": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["clk", "cmd", "d0", "d1", "d2", "d3"],
+                "properties": {
+                  "clk": {"$ref": "#/$defs/sdPin"},
+                  "cmd": {"$ref": "#/$defs/sdPin"},
+                  "d0": {"$ref": "#/$defs/sdPin"},
+                  "d1": {"$ref": "#/$defs/sdOptionalPin"},
+                  "d2": {"$ref": "#/$defs/sdOptionalPin"},
+                  "d3": {"$ref": "#/$defs/sdOptionalPin"}
+                }
+              }
+            },
+            "if": {"required": ["io_ldo"]},
+            "then": {"properties": {"instance": {"const": 0}}}
+          },
           {
             "type": "object",
             "additionalProperties": false,
@@ -369,6 +413,17 @@
       "maxItems": 32,
       "items": {
         "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "driver", "interface"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$"},
+              "kind": {"const": "sdmmc"},
+              "driver": {"const": "storage-sdmmc"},
+              "interface": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$"}
+            }
+          },
           {
             "type": "object",
             "additionalProperties": false,

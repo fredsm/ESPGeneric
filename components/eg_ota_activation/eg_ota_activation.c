@@ -27,13 +27,13 @@ bool eg_ota_sleep_quiescent(const eg_ota_t *ota)
         !ota->held&&!ota->native_handle&&!ota->hash_active&&
         (ota->progress.state==EG_OTA_IDLE||ota->progress.state==EG_OTA_FAILED||ota->progress.state==EG_OTA_CANCELLED);
 }
-static esp_err_t hash_flash(const esp_partition_t *p,uint32_t bytes,void *scratch,const uint8_t *expected)
+static esp_err_t hash_flash(const esp_partition_t *p,uint32_t bytes,void *scratch,size_t block,const uint8_t *expected)
 {
     mbedtls_sha256_context hash;uint8_t digest[32];
     mbedtls_sha256_init(&hash);
     esp_err_t e=mbedtls_sha256_starts(&hash,0)?ESP_FAIL:ESP_OK;
     for(uint32_t off=0;!e&&off<bytes;){
-        size_t n=bytes-off;if(n>EG_OTA_ACTIVATION_BUFFER_BYTES)n=EG_OTA_ACTIVATION_BUFFER_BYTES;
+        size_t n=bytes-off;if(n>block)n=block;
         e=esp_partition_read(p,off,scratch,n);
         if(!e&&mbedtls_sha256_update(&hash,scratch,n))e=ESP_FAIL;
         off+=(uint32_t)n;
@@ -44,7 +44,7 @@ static esp_err_t hash_flash(const esp_partition_t *p,uint32_t bytes,void *scratc
 }
 esp_err_t eg_ota_activate(eg_ota_t *ota,uint32_t token,void *scratch,size_t capacity)
 {
-    if(!scratch||capacity<EG_OTA_ACTIVATION_BUFFER_BYTES)return ESP_ERR_INVALID_ARG;
+    if(!scratch||capacity<EG_OTA_ACTIVATION_MIN_BYTES)return ESP_ERR_INVALID_ARG;
     if(!ready(ota)||!token||ota->progress.token!=token||ota->progress.state!=EG_OTA_STAGED||
        ota->trial!=EG_OTA_TRIAL_VALID||ota->native_handle||ota->hash_active||
        (ota->hold&&!ota->held))
@@ -57,7 +57,9 @@ esp_err_t eg_ota_activate(eg_ota_t *ota,uint32_t token,void *scratch,size_t capa
     if(!ota->progress.image_bytes||ota->progress.image_bytes>EG_OTA_SLOT_BYTES||
        ota->progress.written_bytes!=ota->progress.image_bytes)
         return eg_ota_activation_fail(ota,ESP_ERR_INVALID_STATE);
-    esp_err_t e=hash_flash(p,ota->progress.image_bytes,scratch,ota->expected_hash);
+    size_t block=capacity>=EG_OTA_ACTIVATION_BUFFER_BYTES ?
+        EG_OTA_ACTIVATION_BUFFER_BYTES : EG_OTA_ACTIVATION_MIN_BYTES;
+    esp_err_t e=hash_flash(p,ota->progress.image_bytes,scratch,block,ota->expected_hash);
     if(e)return eg_ota_activation_fail(ota,e);
     /* Re-check actual slot and trial state immediately before writing metadata. */
     if(eg_ota_activation_inactive(ota)!=p||!native_state(ota->status.running_slot,ESP_OTA_IMG_VALID)){

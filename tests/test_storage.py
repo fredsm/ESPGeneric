@@ -120,6 +120,7 @@ class StorageTests(unittest.TestCase):
 
     def test_sdmmc_runtime(self):
         self._run_runtime("sdmmc_runtime_test.c", sdmmc=True)
+        self._run_runtime("sdmmc_runtime_test.c", sdmmc=True, ldo=True)
 
     def test_storage_runtime(self):
         self._run_runtime("storage_runtime_test.c")
@@ -130,7 +131,7 @@ class StorageTests(unittest.TestCase):
     def test_filesystem_runtime(self):
         self._run_runtime("filesystem_runtime_test.c")
 
-    def _run_runtime(self, source, flash=False, sdspi=False, sdmmc=False, sd_media=False):
+    def _run_runtime(self, source, flash=False, sdspi=False, sdmmc=False, sd_media=False, ldo=False):
         cc = shutil.which(os.environ.get("CC", "cc"))
         if not cc:
             if os.environ.get("CI"):
@@ -160,13 +161,14 @@ class StorageTests(unittest.TestCase):
                 sources.append(components / driver / (driver + ".c"))
             subprocess.run([
                 cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                *(["-DEG_SDMMC_LDO4=1"] if ldo else []),
                 "-I", str(ROOT / "tests/stubs"),
                 *[arg for path in includes for arg in ("-I", str(path))],
                 *map(str, sources), str(ROOT / "tests" / source),
                 "-o", str(exe),
             ], check=True)
             if sdmmc:
-                for scenario in ('s3', 'p4', 'init-fail'):
+                for scenario in (('p4', 'ldo-stop') if ldo else ('s3', 'p4', 'init-fail')):
                     subprocess.run([str(exe), scenario], check=True)
             elif sdspi:
                 for scenario in ('free-fail', 'reset-fail'):

@@ -114,6 +114,7 @@ int main(void)
 {
     raster();
     runtime(800,480,EG_DISPLAY_RGB565,true,false);
+    runtime(480,800,EG_DISPLAY_RGB565,true,false);
     runtime(410,502,EG_DISPLAY_RGB888,true,false);
     runtime(128,64,EG_DISPLAY_MONO1,true,false);
     runtime(1,1,EG_DISPLAY_MONO1,true,false);

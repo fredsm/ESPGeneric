@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "eg_resources.h"
+#include "eg_sdmmc_slots.h"
 #include "eg_capabilities.h"
 #include "eg_memory.h"
 #include "esp_heap_caps.h"
@@ -131,8 +132,51 @@ static void test_memory(void)
     assert(info_calls == 4 && total_calls == 4);
 }
 
+static void test_sdmmc_slots(void)
+{
+    const eg_resource_policy_t policy={.controllers={[EG_RESOURCE_SDMMC-1]=3}};
+    eg_resources_t r;
+    for(unsigned first=0;first<2;++first){
+        unsigned second=1-first;
+        eg_resources_init(&r,&policy);
+        eg_sdmmc_slots_t s={0};
+        assert(!eg_sdmmc_begin(&s,&r,1,first,false,true,1)); /* foreign host */
+        assert(eg_sdmmc_begin(&s,&r,1,first,false,false,0));
+        assert(!eg_sdmmc_begin(&s,&r,2,second,false,false,0));
+        assert(!eg_sdmmc_finish(&s,&r,2,first,true,false,true,1));
+        assert(eg_sdmmc_finish(&s,&r,1,first,true,false,true,1));
+        assert(eg_sdmmc_begin(&s,&r,2,second,false,true,1));
+        assert(!eg_sdmmc_finish(&s,&r,2,second,false,true,true,1));
+        assert(!s.uncertain && r.count==1);
+        assert(eg_sdmmc_begin(&s,&r,2,second,false,true,1));
+        assert(eg_sdmmc_finish(&s,&r,2,second,true,false,true,2));
+        assert(r.count==2 && !eg_sdmmc_begin(&s,&r,2,first,true,true,2));
+        assert(eg_sdmmc_begin(&s,&r,1,first,true,true,2));
+        assert(eg_sdmmc_finish(&s,&r,1,first,true,false,true,1));
+        assert(r.count==1 && eg_sdmmc_begin(&s,&r,2,second,true,true,1));
+        assert(eg_sdmmc_finish(&s,&r,2,second,true,false,false,0));
+        assert(!r.count && !s.active);
+        assert(eg_sdmmc_begin(&s,&r,1,first,false,false,0));
+        assert(eg_sdmmc_finish(&s,&r,1,first,true,false,true,1));
+        assert(eg_sdmmc_begin(&s,&r,2,second,false,true,1));
+        assert(!eg_sdmmc_finish(&s,&r,2,second,false,false,true,1));
+        assert(s.uncertain && r.count==2 && !eg_sdmmc_begin(&s,&r,1,first,true,true,1));
+    }
+    eg_sdmmc_slots_t s={0};
+    eg_resources_init(&r,&policy);
+    assert(eg_sdmmc_begin(&s,&r,1,0,false,false,0));
+    assert(eg_sdmmc_finish(&s,&r,1,0,true,false,true,1));
+    assert(eg_sdmmc_begin(&s,&r,2,1,false,true,1));
+    assert(eg_sdmmc_finish(&s,&r,2,1,true,false,true,2));
+    assert(eg_sdmmc_begin(&s,&r,2,1,true,true,2));
+    /* Unexpected whole-host shutdown must not release either lease. */
+    assert(!eg_sdmmc_finish(&s,&r,2,1,true,false,false,0));
+    assert(s.uncertain && r.count==2);
+}
+
 int main(void)
 {
+    test_sdmmc_slots();
     test_policy_and_ownership();
     test_capacity();
     test_capabilities();

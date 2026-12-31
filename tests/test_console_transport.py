@@ -17,13 +17,14 @@ class ConsoleTransportTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         console = root / "components/eg_console"
         with tempfile.TemporaryDirectory() as tmp:
-            for transport in ("UART", "USB_SERIAL_JTAG"):
-                with self.subTest(transport=transport):
+            for transport, vfs in (("UART", False), ("USB_SERIAL_JTAG", False), ("USB_SERIAL_JTAG", True)):
+                with self.subTest(transport=transport, vfs=vfs):
                     exe = Path(tmp) / (transport + (".exe" if os.name == "nt" else ""))
                     for flags in ([], ["-DEG_CONSOLE_COOPERATIVE=1", "-DconfigTICK_RATE_HZ=100"]):
                         subprocess.run([
                             cc, *flags, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                             "-D" + "CONFIG_ESP_CONSOLE_" + transport + "=1",
+                            *(["-DCONFIG_VFS_SUPPORT_IO=1"] if vfs else []),
                             "-I", str(root / "tests/stubs"), "-I", str(console / "include"),
                             str(console / "eg_console.c"), str(console / "eg_console_transport.c"),
                             str(root / "tests/console_transport_test.c"), "-o", str(exe),

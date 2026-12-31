@@ -414,7 +414,8 @@ persistent setting, flash partition, activation checkpoint or auto-update.
 ### Native activation and trial lifecycle
 
 - eg_ota_activate takes the exact live STAGED token and caller-owned
-  1024-byte scratch. Requires valid running native metadata, same running
+  scratch of at least 256 bytes. Buffers of 1024 bytes or more use 1 KiB reads.
+  Smaller buffers use 256-byte reads. Requires valid running native metadata, same running
   and selected boot slot, and the previously signed length/digest.
   Re-read the actual inactive partition's exact payload using native
   partition reads and compare full SHA-256 against the verified manifest.

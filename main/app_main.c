@@ -7,6 +7,9 @@
 #include "eg_system.h"
 #include "eg_lifecycle.h"
 #include "eg_resources.h"
+#ifdef EG_SDMMC_SHARED
+#include "eg_sdmmc_shared.h"
+#endif
 #include "eg_memory.h"
 #include "eg_capabilities.h"
 #include "eg_config.h"
@@ -726,6 +729,9 @@ static int32_t resources_init(void)
         if (dsi->phy_ldo==3) policy.controllers[EG_RESOURCE_LDO - 1] = 1u<<3;
     }
 #endif
+#ifdef EG_SDMMC_LDO4
+    policy.controllers[EG_RESOURCE_LDO - 1] |= 1u<<4;
+#endif
 #ifdef EG_BUILD_HAS_BATTERY_ADC
     if(eg_board_battery_adc())policy.controllers[EG_RESOURCE_ADC-1]=1;
 #endif
@@ -741,7 +747,15 @@ static int32_t resources_init(void)
 #endif
     }
 #endif
+#ifdef EG_SDMMC_SHARED
+    if (!eg_board_has_companion() || policy.controllers[EG_RESOURCE_SDMMC-1] != 1)
+        return ESP_ERR_INVALID_STATE;
+    policy.controllers[EG_RESOURCE_SDMMC-1] |= 2;
+#endif
     eg_resources_init(&resources, &policy);
+#ifdef EG_SDMMC_SHARED
+    if (!eg_sdmmc_bind(&resources, M_STORAGE, M_CONNECTIVITY)) return ESP_ERR_INVALID_STATE;
+#endif
     ESP_LOGI(TAG, "Resource policy: assignable GPIO mask 0x%" PRIx64
              "; claims %u/%u", resources.policy.gpio,
              (unsigned)resources.count, (unsigned)EG_RESOURCE_LIMIT);

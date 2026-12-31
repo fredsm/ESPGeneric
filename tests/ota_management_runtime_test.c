@@ -20,7 +20,7 @@ bool eg_ota_progress(const eg_ota_t *o,eg_ota_progress_t *p){*p=o->progress;retu
 eg_ota_trial_t eg_ota_trial_status(const eg_ota_t *o){return (eg_ota_trial_t)o->trial;}
 esp_err_t eg_ota_cancel(eg_ota_t *o,uint32_t tok){(void)o;calls++;last=tok;return ESP_OK;}
 esp_err_t eg_ota_activate(eg_ota_t *o,uint32_t tok,void *buf,size_t n)
-{assert(buf&&n==EG_OTA_ACTIVATION_BUFFER_BYTES);calls++;last=tok;o->status.boot_slot=1;o->progress.state=EG_OTA_ACTIVATED;native_boot=1;native_state[1]=ESP_OTA_IMG_NEW;return ESP_OK;}
+{assert(buf&&n==EG_OTA_ACTIVATION_MIN_BYTES);calls++;last=tok;o->status.boot_slot=1;o->progress.state=EG_OTA_ACTIVATED;native_boot=1;native_state[1]=ESP_OTA_IMG_NEW;return ESP_OK;}
 esp_err_t eg_ota_trial_accept(eg_ota_t *o,bool healthy){assert(healthy);calls++;o->trial=EG_OTA_TRIAL_VALID;return ESP_OK;}
 esp_err_t eg_ota_trial_reject(eg_ota_t *o){calls++;o->trial=EG_OTA_TRIAL_REJECTED;return ESP_OK;}
 int main(void)

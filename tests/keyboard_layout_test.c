@@ -169,6 +169,7 @@ static void expect(eg_keyboard_layout_request_t q,uint8_t kind)
 int main(void)
 {
     expect(request(800,480,EG_KEYBOARD_TOUCH),EG_KEYBOARD_LAYOUT_FULL_QWERTY);
+    expect(request(480,800,EG_KEYBOARD_TOUCH),EG_KEYBOARD_LAYOUT_FULL_QWERTY);
     expect(request(480,320,EG_KEYBOARD_TOUCH),EG_KEYBOARD_LAYOUT_FULL_QWERTY);
     expect(request(320,480,EG_KEYBOARD_TOUCH),EG_KEYBOARD_LAYOUT_STANDARD_QWERTY);
     expect(request(336,156,EG_KEYBOARD_TOUCH),EG_KEYBOARD_LAYOUT_FULL_QWERTY);

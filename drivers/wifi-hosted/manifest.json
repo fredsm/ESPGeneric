@@ -13,7 +13,6 @@
     "network"
   ],
   "conflicts": [
-    "storage-sdmmc",
     "wifi-native"
   ],
   "hardware": [

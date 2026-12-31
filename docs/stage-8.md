@@ -56,7 +56,7 @@ create another resource ownership hierarchy. No default network service.
   sleep through the existing lifecycle guard. Idle management adds no
   sleep lock, activity polling or power hold. Shutdown discards unexecuted
   work, clears readiness and does not stop unrelated services.
-- 32-bit resident context ceiling 224 bytes, immutable descriptor ceiling
+- 32-bit resident context ceiling 160 bytes after Stage 12U, immutable descriptor ceiling
   24 bytes; one bounded caller-owned result, no new heap allocation.
   Native CI adds four f4r0 cases: management-only and management plus
   existing power/connectivity/storage/tool/peripheral services on each

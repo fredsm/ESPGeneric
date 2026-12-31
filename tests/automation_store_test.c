@@ -28,6 +28,7 @@ esp_err_t nvs_commit(nvs_handle_t h)
 {assert(h==1&&opened&&writable);++commits;if(fail_commit)return ESP_FAIL;memcpy(blob,staged,staged_len);len=staged_len;return ESP_OK;}
 void nvs_close(nvs_handle_t h){assert(h==1&&opened);opened=false;}
 
+#ifndef EG_SERVICES_TEST
 static unsigned calls;
 static esp_err_t start(void *c,uint8_t o,uint64_t now,const eg_tool_argument_t *a,size_t n,eg_tool_next_t *next)
 {(void)c;(void)o;(void)now;(void)a;(void)n;(void)next;++calls;return ESP_OK;}
@@ -147,3 +148,4 @@ int main(void)
     assert(eg_automation_shutdown(&m)==ESP_OK&&eg_tools_shutdown(&t)&&calls==0&&reads>0);
     return 0;
 }
+#endif

@@ -86,7 +86,7 @@ esp_err_t esp_lcd_panel_io_del(esp_lcd_panel_io_handle_t i){
     assert(i==&io&&io_installed&&!dsi_installed);io_installed=false;return ESP_OK;}
 esp_err_t esp_lcd_new_panel_dpi(esp_lcd_dsi_bus_handle_t b,const esp_lcd_dpi_panel_config_t *c,esp_lcd_panel_handle_t *p){
     assert(b==&bus&&bus_installed&&io_installed&&!dsi_installed&&!active&&c->num_fbs==1&&!c->flags.use_dma2d);
-    assert(c->dpi_clock_freq_mhz==24&&c->video_timing.h_size==800&&c->video_timing.v_size==480&&c->pixel_format==LCD_COLOR_PIXEL_FORMAT_RGB565);
+    assert(c->dpi_clock_freq_mhz==24&&c->video_timing.h_size==db.timing.width&&c->video_timing.v_size==db.timing.height&&c->pixel_format==LCD_COLOR_PIXEL_FORMAT_RGB565);
     dsi_installed=true;panel.kind=2;*p=&panel;memset(frame,0,sizeof(frame));commands=0;return ESP_OK;}
 esp_err_t esp_lcd_dpi_panel_get_frame_buffer(esp_lcd_panel_handle_t p,uint32_t n,void **fb,...){
     assert(p==&panel&&dsi_installed&&n==1);*fb=frame;return ESP_OK;}
@@ -100,7 +100,8 @@ static void run(bool dsi){
         [EG_RESOURCE_LCD_RGB-1]=1,[EG_RESOURCE_MIPI_DSI-1]=1,[EG_RESOURCE_LDO-1]=8}};
     eg_resources_init(&res,&policy);
     const eg_display_provider_t *p=dsi?eg_lcd_dsi_provider(&res,1):eg_lcd_rgb_provider(&res,1);
-    assert(p&&p->info.width==800&&p->info.height==480&&!res.count);
+    const eg_board_scanout_t *t=dsi?&db.timing:&rb.timing;
+    assert(p&&p->info.width==t->width&&p->info.height==t->height&&!res.count);
     assert(!eg_display_init(&d,p,&caps,NULL));unsigned before=calls;
     largest--;assert(eg_display_start(&d)==ESP_ERR_NO_MEM&&!res.count&&calls==before);largest++;
     free_psram--;assert(eg_display_start(&d)==ESP_ERR_NO_MEM&&!res.count&&calls==before);free_psram++;
@@ -111,12 +112,15 @@ static void run(bool dsi){
     fail_init=true;assert(eg_display_start(&d)==ESP_FAIL&&!res.count&&!active&&!rgb_installed&&!dsi_installed);fail_init=false;
     assert(!eg_display_start(&d)&&active&&(caps.ready&EG_CAP_DISPLAY));
     uint8_t pixels[]={0,0x34,0x12,0x78,0x56,0xbc,0x9a,0xf0,0xde};
-    eg_display_region_t r={797,478,2,2};
+    eg_display_region_t r={t->width-3,t->height-2,2,2};
+    size_t stride=t->width*2u;
+    uint8_t *row=frame+r.y*stride;
+    uint8_t *first=row+r.x*2u;
     assert(!eg_display_write(&d,&r,pixels+1,8));
-    assert(flush_ptr==frame+478*1600&&flush_len==3200);
-    assert(!memcmp(frame+478*1600+797*2,pixels+1,4)&&!memcmp(frame+479*1600+797*2,pixels+5,4));
-    assert(frame[478*1600+796*2]==0&&frame[478*1600+799*2]==0);
-    memset(pixels,0,sizeof(pixels));assert(frame[478*1600+797*2]==0x34);
+    assert(flush_ptr==row&&flush_len==stride*2);
+    assert(!memcmp(first,pixels+1,4)&&!memcmp(first+stride,pixels+5,4));
+    assert(first[-2]==0&&first[4]==0);
+    memset(pixels,0,sizeof(pixels));assert(first[0]==0x34);
     fail_cache=true;assert(eg_display_write(&d,&r,pixels+1,8)==ESP_FAIL&&d.state==EG_DISPLAY_FAULT);
     fail_cache=false;fail_del=true;assert(eg_display_stop(&d)==ESP_FAIL&&res.count);
     fail_del=false;assert(!eg_display_stop(&d)&&!res.count&&!active&&!ldo_installed&&!bus_installed);
@@ -134,5 +138,8 @@ int main(void){
     rb.data[0]=rb.pclk;assert(!eg_lcd_rgb_provider(&res,1));rb.data[0]=1;
     db.lane_mbps=100;assert(!eg_lcd_dsi_provider(&res,1));db.lane_mbps=500;
     run(false);run(true);assert(cache_calls==4);
+    info.configured_psram_mb=32;
+    db.timing.width=480;db.timing.height=800;
+    run(true);assert(cache_calls==6);
     return 0;
 }

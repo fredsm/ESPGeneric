@@ -13,6 +13,9 @@ static uint32_t active_token;
 static esp_err_t echo(void *ctx,const uint8_t *bytes,size_t n,eg_management_value_t *out)
 {
     assert(ctx==&management&&n==1);
+    eg_management_result_t running;
+    assert(eg_management_query(&management,active_token,&running));
+    assert(running.state==EG_MGMT_RUNNING&&!running.value.length&&!running.value.bytes[0]);
     ++calls;
     assert(!eg_management_quiescent(&management));
     uint32_t token=123;
@@ -106,11 +109,12 @@ int main(void)
     uint8_t arg=42;
     assert(eg_management_submit(&management,EG_MGMT_LOCAL,2,&arg,1,&active_token)==EG_MGMT_OK);
     arg=1;
+    r=query(active_token);
+    assert(r.state==EG_MGMT_PENDING&&!r.value.length&&!r.value.bytes[0]);
     assert(!eg_management_query(&management,old,&r)&&!r.token);
     assert(eg_management_pump(&management)==EG_MGMT_OK&&calls==1);
     r=query(active_token);
     assert(r.value.length==1&&r.value.bytes[0]==42&&r.value.bytes[1]==0);
-    assert(management.request[0]==0);
     assert(eg_management_pump(&management)==EG_MGMT_OK&&calls==1);
     assert(eg_management_submit(&management,EG_MGMT_LOCAL,2,&arg,1,&active_token)==EG_MGMT_OK);
     assert(eg_capabilities_set_ready(&caps,EG_CAP_TOOLS,false));
@@ -131,7 +135,7 @@ int main(void)
     policy.enabled=true;assert(eg_management_set_policy(&management,policy)==EG_MGMT_OK);
     assert(eg_management_submit(&management,EG_MGMT_LOCAL,2,&arg,1,&active_token)==EG_MGMT_OK);
     assert(eg_management_cancel(&management,active_token)==EG_MGMT_OK);
-    assert(query(active_token).code==EG_MGMT_CANCELLED&&calls==1&&management.request[0]==0);
+    assert(query(active_token).code==EG_MGMT_CANCELLED&&calls==1&&management.result.value.bytes[0]==0);
     assert(eg_management_cancel(&management,active_token)==EG_MGMT_NOT_FOUND);
     for(mode=1;mode<=2;++mode){
         assert(eg_management_submit(&management,EG_MGMT_LOCAL,2,&arg,1,&active_token)==EG_MGMT_OK);
@@ -146,7 +150,7 @@ int main(void)
     assert(eg_events_unsubscribe(&events,EG_EVENT_ANY,during_dispatch,NULL));
     assert(eg_management_submit(&management,EG_MGMT_LOCAL,1,NULL,0,&old)==EG_MGMT_OK);
     assert(eg_management_shutdown(&management)==EG_MGMT_OK&&!(caps.ready&EG_CAP_MANAGEMENT));
-    assert(!eg_management_query(&management,old,&r)&&management.request[0]==0);
+    assert(!eg_management_query(&management,old,&r)&&management.result.value.bytes[0]==0);
     /* Safe boot never activates the optional management service. */
     const eg_manager_t managers[]={{.id=0,.name="core",.flags=EG_MANAGER_REQUIRED},
       {.id=1,.name="management",.flags=EG_MANAGER_BOOT,.dependencies=EG_MANAGER_BIT(0),.init=start,.stop=stop}};

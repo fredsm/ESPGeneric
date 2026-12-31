@@ -4,6 +4,7 @@
   "name": "Guition JC4880P443C-I-W-Y (bring-up only)",
   "target": "esp32p4",
   "routing_verified": false,
+  "primary_console": "usb-serial-jtag",
   "native_radio": false,
   "reserved_pins": [
     0,
@@ -81,6 +82,14 @@
       "flash_mode": "dio",
       "psram_mb": 0,
       "psram_mode": "none",
+      "p4_revision_family": "rev3"
+    },
+    {
+      "id": "f16r32-hex-rev3",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 32,
+      "psram_mode": "hex",
       "p4_revision_family": "rev3"
     }
   ],

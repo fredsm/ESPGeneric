@@ -29,19 +29,77 @@ static const ff_diskio_impl_t *disk;
 static bool host_on, slot, mounted, fail_init, fail_slot, missing, blank, fail_read, fail_stop;
 static unsigned starts, writes, resets, stops, bus_width=4;
 static BYTE media[512];
+#ifdef EG_SDMMC_SHARED
+#include "eg_sdmmc_shared.h"
+static bool peer, corrupt_count;
+void peer_setup(void);
+int peer_start(bool fail_wifi);
+int peer_stop(bool global,bool fail);
+void peer_check(void);
+void peer_fault(void);
+void peer_blocked(void);
+void traffic_start(void);
+void traffic_stop(void);
+void check_guards(void);
+int transfer(int slot_id);
+esp_err_t sdmmc_host_do_transaction(int id,sdmmc_command_t *cmd)
+{
+    assert(cmd && host_on && (id==1 ? peer : slot));
+    return ESP_OK;
+}
+#else
+enum { peer=0, corrupt_count=0 };
+#endif
+#ifdef EG_SDMMC_LDO4
+#include "esp_ldo_regulator.h"
+#include "freertos/task.h"
+static struct ldo_stub { bool on; } rail;
+static bool fail_power, fail_release, settled;
+esp_err_t esp_ldo_acquire_channel(const esp_ldo_channel_config_t *c,esp_ldo_channel_handle_t *h)
+{
+    assert(!rail.on && host_on==peer && c->chan_id==4 && c->voltage_mv==3300);
+    if(fail_power)return ESP_FAIL;
+    rail.on=true; *h=&rail; return ESP_OK;
+}
+void vTaskDelay(TickType_t ticks){assert(rail.on && ticks && host_on==peer); settled=true;}
+esp_err_t esp_ldo_release_channel(esp_ldo_channel_handle_t h)
+{
+    assert(h==&rail && rail.on && host_on==peer && !slot && !mounted);
+    if(fail_release)return ESP_FAIL;
+    rail.on=settled=false; return ESP_OK;
+}
+#endif
 
 static void drive(const char *p) { assert(p[0]=='0' && p[1]==':'); }
 esp_err_t sdmmc_host_get_state(sdmmc_host_state_t *s)
-{ s->host_initialized=host_on; s->num_of_init_slots=slot?1:0; return ESP_OK; }
+{ s->host_initialized=host_on; s->num_of_init_slots=slot+peer+corrupt_count; return ESP_OK; }
 esp_err_t sdmmc_host_init(void)
 {
-    assert(!host_on); ++starts;
+#ifdef EG_SDMMC_SHARED
+    if(host_on)return ESP_OK;
+#else
+    assert(!host_on);
+#endif
+    ++starts;
+#ifdef EG_SDMMC_LDO4
+#ifndef EG_SDMMC_SHARED
+    assert(rail.on && settled);
+#endif
+#endif
     if (fail_init) return ESP_FAIL;
     host_on=true;
     return ESP_OK;
 }
 esp_err_t sdmmc_host_init_slot(int id,const sdmmc_slot_config_t *c)
 {
+#ifdef EG_SDMMC_SHARED
+    if(id==1){
+        assert(host_on && !peer && c->width==4);
+        if(fail_slot)return ESP_FAIL;
+        peer=true; return ESP_OK;
+    }
+    assert(rail.on && settled);
+#endif
     assert(host_on && !slot && id==interface.instance && c->width==bus_width);
     assert(c->clk==interface.pins.sdmmc.clk && c->cmd==interface.pins.sdmmc.cmd && c->d0==interface.pins.sdmmc.d0);
     if (bus_width==4) {
@@ -55,18 +113,25 @@ esp_err_t sdmmc_host_init_slot(int id,const sdmmc_slot_config_t *c)
 }
 esp_err_t sdmmc_host_deinit_slot(int id)
 {
+#ifdef EG_SDMMC_SHARED
+    if(id==1){assert(peer); peer=false; host_on=slot; return ESP_OK;}
+    assert(slot);
+#endif
     assert(id==interface.instance && host_on && !disk && !mounted);
     ++stops;
     if (fail_stop) return ESP_FAIL;
-    slot=host_on=false;
+    slot=false; host_on=peer;
     return ESP_OK;
 }
 esp_err_t gpio_reset_pin(gpio_num_t pin)
-{ assert(!host_on && eg_board_gpio_assignable(pin)); ++resets; return ESP_OK; }
+{ assert(host_on==peer && eg_board_gpio_assignable(pin)); ++resets; return ESP_OK; }
 esp_err_t sdmmc_host_get_real_freq(int id,int *khz)
 { assert(host_on && slot && id==interface.instance); *khz=20000; return ESP_OK; }
 esp_err_t sdmmc_card_init(const sdmmc_host_t *h,sdmmc_card_t *c)
 {
+#ifdef EG_SDMMC_SHARED
+    assert(!transfer(0)); /* nested command under the negotiation lock */
+#endif
     assert(host_on && slot && h->slot==interface.instance && h->max_freq_khz==20000);
     assert(h->flags==(SDMMC_HOST_FLAG_1BIT|SDMMC_HOST_FLAG_DEINIT_ARG|
                      (bus_width==4?SDMMC_HOST_FLAG_4BIT:0)));
@@ -77,11 +142,20 @@ esp_err_t sdmmc_get_status(sdmmc_card_t *c) { assert(slot && c->is_mem); return 
 esp_err_t sdmmc_read_sectors(sdmmc_card_t *c,void *b,size_t start,size_t count)
 {
     assert(c->is_mem && slot && start==0 && count==1);
+#ifdef EG_SDMMC_SHARED
+    assert(!transfer(0));
+#endif
     if (fail_read) return ESP_FAIL;
     memcpy(b,media,512); return ESP_OK;
 }
 esp_err_t sdmmc_write_sectors(sdmmc_card_t *c,const void *b,size_t start,size_t count)
-{ assert(c->is_mem && slot && start==0 && count==1); ++writes; memcpy(media,b,512); return ESP_OK; }
+{
+    assert(c->is_mem && slot && start==0 && count==1);
+#ifdef EG_SDMMC_SHARED
+    assert(!transfer(0));
+#endif
+    ++writes; memcpy(media,b,512); return ESP_OK;
+}
 esp_err_t ff_diskio_get_drive(BYTE *d) { assert(!disk); *d=0; return ESP_OK; }
 void ff_diskio_register(BYTE d,const ff_diskio_impl_t *ops)
 { assert(d==0 && slot && !disk && ops); disk=ops; }
@@ -113,10 +187,17 @@ FRESULT f_mkdir(const char *p) { drive(p); return FR_OK; }
 FRESULT f_unlink(const char *p) { drive(p); return FR_OK; }
 FRESULT f_rename(const char *a,const char *b) { drive(a); drive(b); return FR_OK; }
 
+#ifdef EG_SDMMC_SHARED
+#include "sdmmc_coexist.inc"
+#endif
+
 int main(int argc,char **argv)
 {
     assert(argc==2);
     bool p4=!strcmp(argv[1],"p4");
+#ifdef EG_SDMMC_LDO4
+    p4=true;
+#endif
     bool fail_host=!strcmp(argv[1],"init-fail");
     if (p4) {
         board.target="esp32p4"; interface.instance=0; bus_width=1;
@@ -128,7 +209,18 @@ int main(int argc,char **argv)
         .gpio=(UINT64_C(1)<<49)-2,
         .controllers={[EG_RESOURCE_SDMMC-1]=(uint16_t)(1u<<interface.instance)}
     };
+#ifdef EG_SDMMC_LDO4
+    policy.controllers[EG_RESOURCE_LDO-1]=1u<<4;
+#endif
     eg_resources_init(&resources,&policy);
+#ifdef EG_SDMMC_SHARED
+    bus_width=4;
+    interface.pins.sdmmc.d1=40; interface.pins.sdmmc.d2=41; interface.pins.sdmmc.d3=42;
+    assert(!eg_sdmmc_bind(&resources,7,8));
+    resources.policy.controllers[EG_RESOURCE_SDMMC-1]=3;
+    assert(eg_sdmmc_bind(&resources,7,8));
+    assert(!eg_storage_sdmmc_provider(&resources,8));
+#endif
     board.routing_verified=false;
     assert(!eg_storage_sdmmc_provider(&resources,7));
     board.routing_verified=true;
@@ -151,7 +243,27 @@ int main(int argc,char **argv)
     assert(eg_capabilities_init(&caps,0,0,EG_CAP_STORAGE));
     assert(eg_storage_init(&s,p,1,&caps, NULL)==ESP_OK && !resources.count && !starts);
     uint8_t id=p->id;
+#ifdef EG_SDMMC_SHARED
+    return coexist(argv[1],&resources,&s,id);
+#endif
     unsigned claims=bus_width+3;
+#ifdef EG_SDMMC_LDO4
+    ++claims;
+    const eg_resource_key_t ldo={EG_RESOURCE_LDO,4};
+    assert(eg_resources_claim(&resources,3,&ldo,1));
+    assert(eg_storage_mount(&s,id,true)==ESP_ERR_INVALID_STATE && !rail.on && !starts);
+    assert(eg_resources_release(&resources,3,&ldo,1));
+    fail_power=true;
+    assert(eg_storage_mount(&s,id,true)==ESP_FAIL && !resources.count && !rail.on && !starts);
+    fail_power=false;
+    if(!strcmp(argv[1],"ldo-stop")){
+        assert(!eg_storage_mount(&s,id,false) && rail.on);
+        fail_release=true;
+        assert(eg_storage_unmount(&s,id)==ESP_FAIL && rail.on && resources.count==claims);
+        assert(eg_storage_status(&s,id)->state==EG_VOLUME_QUARANTINED);
+        return 0;
+    }
+#endif
     const eg_resource_key_t controller={EG_RESOURCE_SDMMC,interface.instance};
     const eg_resource_key_t gpio={EG_RESOURCE_GPIO,saved};
     assert(eg_storage_format(&s,id,true)==ESP_ERR_NOT_SUPPORTED);

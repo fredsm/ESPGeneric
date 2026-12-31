@@ -159,13 +159,20 @@ def main():
         require(("esp_psram" in built) == bool(board["memory"]["psram_mb"]),
                 "unexpected PSRAM component inclusion")
         compiler = Path(project["c_compiler"])
-        require(compiler.name.endswith("gcc"), "unexpected compiler name")
-        nm = compiler.with_name(compiler.name[:-3] + "nm")
+        suffix = ".exe" if compiler.suffix == ".exe" else ""
+        name = compiler.stem if suffix else compiler.name
+        require(name.endswith("gcc"), "unexpected compiler name")
+        nm = compiler.with_name(name[:-3] + "nm" + suffix)
         output = subprocess.run([str(nm), "-g", "--defined-only",
                                  str(args.build / "espgeneric.elf")],
                                 check=True, capture_output=True, text=True)
         symbols = {line.split()[-1] for line in output.stdout.splitlines() if line.split()}
         verify_server_isolation(built, symbols, expected)
+        shared = {"eg_sdmmc_bind", "eg_sdmmc_transition", "eg_sdmmc_complete",
+                  "__wrap_sdmmc_host_init_slot", "__wrap_sdmmc_host_deinit_slot",
+                  "__wrap_sdmmc_card_init", "__wrap_sdmmc_host_do_transaction"}
+        require(shared <= symbols if hosted and sdmmc else not (shared & symbols),
+                "unexpected or incomplete shared SDMMC lifecycle")
         if "ota-single" in expected:
             require({"esp_ota_set_boot_partition", "esp_ota_mark_app_valid_cancel_rollback"} <= symbols,
                     "missing single-slot boot selection")

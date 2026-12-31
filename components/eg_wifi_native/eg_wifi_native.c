@@ -6,6 +6,9 @@
 
 #ifdef EG_WIFI_HOSTED
 #include "esp_hosted.h"
+#ifdef EG_SDMMC_SHARED
+#include "eg_sdmmc_shared.h"
+#endif
 #include "eg_board.h"
 #if !CONFIG_IDF_TARGET_ESP32P4 || CONFIG_ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN || CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE
 #error "Hosted Wi-Fi requires explicit P4 transport activation without automatic restart"
@@ -41,6 +44,9 @@ static bool mutable(eg_wifi_t *w)
 {
 #ifdef EG_WIFI_HOSTED
     if(!owner(w))return false;
+#ifdef EG_SDMMC_SHARED
+    if(w->hosted_attempted && !eg_sdmmc_live(1))return false;
+#endif
     taskENTER_CRITICAL(&w->lock);
     bool transport_fault=w->hosted_fault;
     taskEXIT_CRITICAL(&w->lock);
@@ -252,8 +258,16 @@ static esp_err_t radio_prepare(eg_wifi_t *w)
     if(w->hosted_attempted || w->hosted_fault)return ESP_ERR_INVALID_STATE;
     err=esp_event_handler_instance_register(ESP_HOSTED_EVENT,ESP_EVENT_ANY_ID,handler,w,&w->hosted_handler);
     if(err)return err;
+#ifdef EG_SDMMC_SHARED
+    if ((err=eg_sdmmc_transition(1,false))) return err;
+#endif
     w->hosted_attempted=true;
-    if((err=esp_hosted_init()) || (err=esp_hosted_connect_to_slave())){
+    err=esp_hosted_init();
+    if(!err)err=esp_hosted_connect_to_slave();
+#ifdef EG_SDMMC_SHARED
+    err=eg_sdmmc_complete(1,err);
+#endif
+    if(err){
         taskENTER_CRITICAL(&w->lock);w->hosted_fault=true;taskEXIT_CRITICAL(&w->lock);
         return err;
     }
@@ -352,6 +366,11 @@ static esp_err_t stop(void *ctx)
 {
     eg_wifi_t *w=ctx;
     if(!owner(w))return ESP_ERR_INVALID_STATE;
+#ifdef EG_SDMMC_SHARED
+    if(w->hosted_attempted && !eg_sdmmc_live(1)){
+        taskENTER_CRITICAL(&w->lock);w->hosted_fault=true;taskEXIT_CRITICAL(&w->lock);
+    }
+#endif
     w->deadline=0;
     wifi_ready(w,false);
     revoke_scan(w);
@@ -382,7 +401,12 @@ static esp_err_t stop(void *ctx)
     if(w->netif){esp_netif_destroy(w->netif);w->netif=NULL;}
 #ifdef EG_WIFI_HOSTED
     if(w->hosted_attempted){
+#ifdef EG_SDMMC_SHARED
+        if((err=eg_sdmmc_transition(1,true)))goto fail;
+        if((err=eg_sdmmc_complete(1,esp_hosted_deinit())))goto fail;
+#else
         if((err=esp_hosted_deinit()))goto fail;
+#endif
         w->hosted_attempted=false;
     }
     if(w->hosted_handler){
@@ -672,6 +696,10 @@ static esp_err_t hotspot_pump(eg_wifi_t *w)
 esp_err_t eg_wifi_pump(eg_wifi_t *w,TickType_t wait)
 {
     if(!owner(w)||w->busy||w->connections->busy||(w->connections->events&&w->connections->events->dispatching))return ESP_ERR_INVALID_STATE;
+#ifdef EG_SDMMC_SHARED
+    if(w->hosted_attempted && w->status.state!=EG_WIFI_QUARANTINED && !eg_sdmmc_live(1))
+        return failure(w,ESP_ERR_INVALID_STATE);
+#endif
     TickType_t ticks=remaining(w->deadline,wait);
     ticks=remaining(w->scan_deadline,ticks);
 #if EG_WIFI_HOTSPOT

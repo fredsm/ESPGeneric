@@ -6562,6 +6562,99 @@
         "bin": 209040,
         "diram": 74622
       }
+    },
+    "esp32p4/guition-psram-rev3": {
+      "board": "guition-jc4880p443c-i-w-y",
+      "variant": "f16r32-hex-rev3",
+      "mode": "board-specific",
+      "selected": ["serial-console"],
+      "baseline": {"image": 201936, "bin": 202288, "diram": 80204},
+      "limit": {"image": 210128, "bin": 210480, "diram": 82252}
+    },
+    "esp32p4/portrait-sd-fixture": {
+      "board": "portrait-p4-fixture",
+      "variant": "f16r32-hex-rev3",
+      "mode": "board-specific",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "automation-reference",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-dsi",
+        "management",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "storage",
+        "storage-sdmmc",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-keyboard",
+        "ui-manager",
+        "ui-render"
+      ],
+      "baseline": {
+        "image": 427940,
+        "bin": 428336,
+        "diram": 90948
+      },
+      "limit": {
+        "image": 436132,
+        "bin": 436528,
+        "diram": 92996
+      }
+    },
+    "esp32p4/guition-services-rev3": {
+      "board": "guition-jc4880p443c-i-w-y",
+      "variant": "f16r32-hex-rev3",
+      "mode": "board-specific",
+      "selected": [
+        "addon-manager",
+        "automation",
+        "automation-dispatch",
+        "automation-management",
+        "automation-persistence",
+        "automation-reference",
+        "connectivity",
+        "management",
+        "management-api",
+        "management-auth",
+        "management-http",
+        "management-https",
+        "network",
+        "ota",
+        "ota-activation",
+        "ota-console",
+        "ota-https",
+        "ota-management",
+        "power",
+        "reference-tools",
+        "serial-console",
+        "system-diagnostics",
+        "system-info",
+        "tool-runtime",
+        "web-panel"
+      ],
+      "baseline": {
+        "image": 637104,
+        "bin": 637488,
+        "diram": 93806
+      },
+      "limit": {
+        "image": 645296,
+        "bin": 645680,
+        "diram": 95854
+      }
     }
   },
   "stage2_storage_reference": {

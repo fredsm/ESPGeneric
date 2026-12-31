@@ -68,8 +68,8 @@ typedef struct {
     const eg_management_operation_t *catalog;
     eg_capabilities_t *caps;
     const eg_event_bus_t *events;
+    /* Private payload holds input until completion. Read via eg_management_query. */
     eg_management_result_t result;
-    uint8_t request[EG_MANAGEMENT_BYTES];
     eg_management_policy_t policy;
     uint32_t sequence;
     uint8_t count;

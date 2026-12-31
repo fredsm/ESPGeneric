@@ -101,6 +101,16 @@ int main(void){
     const eg_board_touch_t *t=eg_board_touch();
     assert(t && t->width==800 && t->height==480 && t->swap_xy && t->invert_x);
     eg_touch_sample_t v;
+#if TEST_GT
+    eg_board_touch_t portrait=*t;
+    portrait.width=480;portrait.height=800;
+    portrait.swap_xy=portrait.invert_x=portrait.invert_y=false;
+    portrait.x_min=portrait.y_min=0;portrait.x_max=479;portrait.y_max=799;
+    assert(!eg_touch_transform(&portrait,479,799,false,&v) && v.x==479 && v.y==799);
+    assert(!eg_touch_transform(&portrait,0,0,false,&v) && !v.x && !v.y);
+    assert(eg_touch_transform(&portrait,480,799,false,&v)==ESP_ERR_INVALID_RESPONSE);
+    assert(eg_touch_transform(&portrait,479,800,false,&v)==ESP_ERR_INVALID_RESPONSE);
+#endif
     assert(!eg_touch_transform(t,100,200,false,&v) && v.x==799 && !v.y && v.pressed);
     assert(!eg_touch_transform(t,3900,3800,false,&v) && !v.x && v.y==479);
     assert(eg_touch_transform(t,99,200,false,&v)==ESP_ERR_INVALID_RESPONSE&&!v.pressed);

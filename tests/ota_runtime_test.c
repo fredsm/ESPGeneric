@@ -58,9 +58,16 @@ static esp_ota_img_states_t native_states[2]={ESP_OTA_IMG_VALID,ESP_OTA_IMG_VALI
 static esp_err_t state_error,mutation_error,readback_error,hold_error,release_error;
 static unsigned selections,accepts,rejects,acquires,releases;
 static bool rollback_possible=true,hold_live,ignore_selection;
+#ifdef EG_SERVICES_TEST
+static size_t verified_bytes;
+#endif
 esp_err_t esp_partition_read(const esp_partition_t *p,size_t offset,void *data,size_t n)
 {
     assert(p==&parts[1-running]&&offset+n<=stream_bytes);
+#ifdef EG_SERVICES_TEST
+    assert(n && n<=256 && offset==verified_bytes);
+    verified_bytes+=n;
+#endif
     if(readback_error)return readback_error;
     memcpy(data,flash_image+offset,n);return ESP_OK;
 }
@@ -419,7 +426,7 @@ static void activation(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t 
     hold_error=0;
     t=stage(ota,c);assert(hold_live&&!eg_ota_sleep_quiescent(ota));
     assert(eg_ota_activate(ota,t+1,scratch,sizeof(scratch))==ESP_ERR_INVALID_STATE&&!selections);
-    assert(eg_ota_activate(ota,t,scratch,10)==ESP_ERR_INVALID_ARG&&!selections);
+    assert(eg_ota_activate(ota,t,scratch,EG_OTA_ACTIVATION_MIN_BYTES-1)==ESP_ERR_INVALID_ARG&&!selections);
     flash_image[63]^=1;
     assert(eg_ota_activate(ota,t,scratch,sizeof(scratch))==ESP_ERR_INVALID_CRC&&!selections&&!hold_live);
     assert(eg_ota_sleep_quiescent(ota));
@@ -484,7 +491,34 @@ static void activation(eg_ota_t *ota,eg_capabilities_t *caps,eg_ota_candidate_t 
     assert(!eg_ota_shutdown(ota)); /* activation without optional power */
 }
 #endif
+#ifdef EG_SERVICES_TEST
+void service_image(uint8_t *wire,uint8_t *image,uint32_t bytes)
+{
+    board.id="guition-jc4880p443c-i-w-y";
+    board.variant="f16r32-hex-rev3";
+    board.configured_flash_mb=16;
+    flash_bytes=16*1048576;
+    key=EVP_PKEY_Q_keygen(NULL,NULL,"EC","prime256v1");assert(key);
+    eg_ota_candidate_t c={.compatibility=EG_OTA_COMPATIBILITY_ID,.layout_version=1,.image_bytes=bytes};
+    manifest(&c,wire);
+    for(uint32_t i=0;i<bytes;++i)image[i]=chunk[i%sizeof(chunk)];
+}
+void service_trial(void)
+{
+    assert(verified_bytes==stream_bytes && verified_bytes>256);
+    assert(!live && selections==1 && running==0 && boot==1 && native_states[1]==ESP_OTA_IMG_NEW);
+    running=boot;native_states[1]=ESP_OTA_IMG_PENDING_VERIFY;
+    EVP_PKEY_free(key);key=NULL;
+}
+void service_trial_check(bool accept)
+{
+    assert(!live && (accept ? (accepts==1 && !rejects && boot==1 && native_states[1]==ESP_OTA_IMG_VALID)
+                            : (rejects==1 && !accepts && boot==0 && native_states[1]==ESP_OTA_IMG_INVALID)));
+}
+int standalone_ota(void)
+#else
 int main(void)
+#endif
 {
 #ifdef EG_BUILD_HAS_STORAGE_FLASH
  mask|=1u<<6;

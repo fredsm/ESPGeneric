@@ -1,7 +1,7 @@
 idf_component_register(SRCS "../../components/eg_wifi_native/eg_wifi_native.c"
     INCLUDE_DIRS "../../components/eg_wifi_native/include"
     REQUIRES eg_network esp_wifi_remote esp_hosted esp_event eg_board
-    PRIV_REQUIRES esp_timer)
+    PRIV_REQUIRES esp_timer eg_resources)
 target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u eg_hosted_wifi_provider"
     "-u eg_wifi_connect"

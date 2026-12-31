@@ -1,6 +1,10 @@
 #pragma once
 #include <stddef.h>
 #include <openssl/evp.h>
+#ifdef EG_SERVICES_TEST
+static inline int mbedtls_sha256(const unsigned char *in,size_t n,unsigned char *out,int mode)
+{return mode || EVP_Digest(in,n,out,NULL,EVP_sha256(),NULL)!=1;}
+#endif
 typedef struct {EVP_MD_CTX *ctx;} mbedtls_sha256_context;
 static inline void mbedtls_sha256_init(mbedtls_sha256_context *c){c->ctx=NULL;}
 static inline void mbedtls_sha256_free(mbedtls_sha256_context *c){EVP_MD_CTX_free(c->ctx);c->ctx=NULL;}

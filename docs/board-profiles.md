@@ -6,6 +6,12 @@ Processor capability flags and GPIO mask come from the selected ESP-IDF SoC head
 
 Board configuration declares a profile identity, target, native radio presence, routing confidence, explicitly reserved and assignable GPIOs, required driver IDs, initialization policy and supported memory variants. Generic profiles have empty GPIO allowlists, no required device drivers and a no-op initialization hook. Required drivers are validated and automatically included by the composition resolver; unknown driver IDs and incompatible requirements are rejected. Specialized init remains unsupported. An unverified routing profile may not allow GPIO assignment. A verified profile must explicitly list safe assignable pins; reserved pins cannot appear there.
 
+The Guition bring-up profile selects `"primary_console": "usb-serial-jtag"` for all its variants. This opt-in setting is limited to unverified v2 P4 profiles. Verified v2 boards retain the UART requirement.
+
+For verified P4 SDMMC slot 0 only, the optional interface field `"io_ldo": 4` requests a fixed 3300 mV rail. The storage driver claims LDO4 alongside the slot and pins, powers it before host initialization, and releases it after slot and GPIO cleanup. Omitting the field retains the fixed external supply behavior. DSI may independently claim LDO3. The physical Guition profile declares neither supply.
+
+For paired `storage-sdmmc` and `wifi-hosted`, the verified board must bind one SD memory device to slot 0 and declare `"companion": "esp32c6-sdio-slot1"`. Reserve GPIOs 14–19 and 54 for the C6. Slot 1 is never a second storage interface on this board. The [shared lifecycle](stage-12.md#12m12o--shared-sdmmc-controller) is compiled only when both drivers are selected.
+
 ## Reference profiles
 
 | Board | Memory variants |

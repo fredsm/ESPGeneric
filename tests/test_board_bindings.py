@@ -62,6 +62,22 @@ def select(board):
 
 
 class BoardBindingsTests(unittest.TestCase):
+    def test_sd_supply_is_opt_in_for_p4_slot_zero(self):
+        board = sdmmc_fixture("esp32p4", slot=0)
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            generate(select(board), out / "fixed")
+            self.assertNotIn("EG_SDMMC_LDO4", (out / "fixed/selection.cmake").read_text())
+            board["interfaces"][0]["io_ldo"] = 4
+            generate(select(board), out / "powered")
+            self.assertIn("set(EG_SDMMC_LDO4 ON)", (out / "powered/selection.cmake").read_text())
+        for target, slot, channel in (("esp32s3", 0, 4), ("esp32p4", 1, 4),
+                                      ("esp32p4", 0, 3), ("esp32p4", 0, True)):
+            b = sdmmc_fixture(target, slot)
+            b["interfaces"][0]["io_ldo"] = channel
+            with self.assertRaises(ProfileError):
+                validate_board(b)
+
     def test_both_targets_and_deterministic_tables(self):
         for target in ("esp32s3", "esp32p4"):
             board = fixture(target)

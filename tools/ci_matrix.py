@@ -241,6 +241,10 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
                 if not any(key(r) in selected and len(ids(r["expect"])) > len(ids(isolated["expect"])) for r in candidates):
                     coexist = max(candidates, key=lambda r: (len(ids(r["expect"])), key(r)))
                     selected.add(key(coexist))
+        # Keep landscape and portrait keyboard coverage independent of
+        # which composition currently has the most enabled modules.
+        if "ui-keyboard" in affected:
+            selected.update(key(r) for r in cases if r["case"] in {"ui-keyboard-fixture", "portrait-sd-fixture"})
         reason = "fast baseline + representative affected modules: " + (", ".join(sorted(affected)) or "none")
     return [r for r in cases if key(r) in selected], mode, reason
 

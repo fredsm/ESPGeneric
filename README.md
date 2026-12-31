@@ -121,7 +121,7 @@ These are the current public build profiles. Memory labels describe selected fla
 | `generic-esp32p4` | ESP32-P4 | `f4r0` (default), `f16r0`, `f16r16-hex`, `f16r32-hex` |
 | `esp32-s3-devkitc-1-v1-1-n16r8` | ESP32-S3-DevKitC-1 v1.1 N16R8 | `f16r0` (default), `f16r8-octal` |
 | `esp32-p4-function-ev-board-v1-5-2` | ESP32-P4-Function-EV-Board v1.5.2 | `f16r0` |
-| `guition-jc4880p443c-i-w-y` | Guition JC4880P443C-I-W-Y (bring-up only; unverified routing) | `f16r0-rev0-1`, `f16r0-rev3` |
+| `guition-jc4880p443c-i-w-y` | Guition JC4880P443C-I-W-Y (unverified routing, PSRAM variant for offline checks) | `f16r0-rev0-1`, `f16r0-rev3`, `f16r32-hex-rev3` |
 
 Generic and provisional Guition profiles use DIO flash and unverified GPIO routing; real physical pin access is denied without verified bindings. The two Espressif reference profiles have schematic-reviewed routing, not comprehensive board support or hardware-tested peripheral configurations. Guition revision-family variants must be matched to the physical P4 before any flash operation. PSRAM is disabled in an R0 build even if physically present. Select quad/octal/HEX modes only for matching hardware.
 

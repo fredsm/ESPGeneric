@@ -12,17 +12,27 @@ enum { GOOD, BAD_TLS, REDIRECT, SHORT_MANIFEST, BAD_SIG, BAD_IMAGE_SIZE,
        CHUNKED, COMPRESSED, DUPLICATE, NO_LENGTH, READ_FAIL, INCOMPLETE,
        LINK_LOST, ROUTE_LOST, IP_CHANGED, TIMEOUT, WRITE_FAIL, FINISH_FAIL,
        CLEANUP_FAIL, RELEASE_FAIL, QUARANTINED, INIT_FAIL, BEGIN_QUARANTINE };
-static unsigned fault,kind,opened,closed,leases,releases,writes,begins,finishes,cancels;
-static bool image_only,sink_failure;
+static unsigned fault,kind,opened,closed,leases,releases;
+static bool image_only;
+#ifdef EG_SERVICES_TEST
+#include "eg_ota_activation.h"
+static uint8_t manifest_data[EG_OTA_MANIFEST_BYTES], image_data[IMAGE];
+void service_image(uint8_t *,uint8_t *,uint32_t);
+#else
+static unsigned writes,begins,finishes,cancels;
+static bool sink_failure;
 static unsigned streamed;
+#endif
 static int64_t clock_us;
 static eg_connectivity_t conn;
 static eg_network_t net;
 static esp_netif_t iface;
 static eg_conn_status_t cs;
 static eg_net_status_t ns;
+#ifndef EG_SERVICES_TEST
 static eg_ota_progress_t progress;
 static eg_ota_t ota;
+#endif
 static uint8_t scratch[EG_OTA_HTTPS_BUFFER_BYTES];
 static struct http {
     esp_http_client_config_t cfg;
@@ -45,9 +55,20 @@ esp_err_t eg_net_route(const eg_network_t *n,uint8_t *p,uint8_t *a)
 esp_err_t eg_net_pump(eg_network_t *n,TickType_t ticks)
 {assert(n==&net&&!ticks);if(fault==LINK_LOST&&(opened==2||image_only)&&http.pos)cs.state=EG_CONN_FAILED;return ESP_OK;}
 esp_err_t eg_conn_request(eg_connectivity_t *c,unsigned k,unsigned id)
-{assert(c==&conn&&k==kind&&id==OWNER&&!(cs.owners&(1u<<id)));++leases;cs.owners|=1u<<id;return ESP_OK;}
+{
+#ifdef EG_SERVICES_TEST
+    if(id==20){assert(c==&conn&&k==kind&&!(cs.owners&(1u<<id)));cs.owners|=1u<<id;return ESP_OK;}
+#endif
+    assert(c==&conn&&k==kind&&id==OWNER&&!(cs.owners&(1u<<id)));++leases;cs.owners|=1u<<id;return ESP_OK;
+}
 esp_err_t eg_conn_release(eg_connectivity_t *c,unsigned k,unsigned id)
-{assert(c==&conn&&k==kind&&id==OWNER&&(cs.owners&(1u<<id)));++releases;cs.owners&=~(1u<<id);return fault==RELEASE_FAIL?ESP_FAIL:ESP_OK;}
+{
+#ifdef EG_SERVICES_TEST
+    if(id==20){assert(c==&conn&&k==kind&&(cs.owners&(1u<<id)));cs.owners&=~(1u<<id);return ESP_OK;}
+#endif
+    assert(c==&conn&&k==kind&&id==OWNER&&(cs.owners&(1u<<id)));++releases;cs.owners&=~(1u<<id);return fault==RELEASE_FAIL?ESP_FAIL:ESP_OK;
+}
+#ifndef EG_SERVICES_TEST
 bool eg_ota_status(const eg_ota_t *o,eg_ota_status_t *s)
 {assert(o==&ota);*s=(eg_ota_status_t){.slot_bytes=EG_OTA_SLOT_BYTES};return true;}
 bool eg_ota_progress(const eg_ota_t *o,eg_ota_progress_t *p)
@@ -69,6 +90,7 @@ esp_err_t eg_ota_finish(eg_ota_t *o,uint32_t token)
 esp_err_t eg_ota_cancel(eg_ota_t *o,uint32_t token)
 {assert(o==&ota&&token==8&&(progress.state==EG_OTA_WRITING||progress.state==EG_OTA_STAGED));++cancels;progress.state=EG_OTA_CANCELLED;return ESP_OK;}
 
+#endif
 esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t *c)
 {
     assert(opened==closed&&c->transport_type==HTTP_TRANSPORT_OVER_SSL&&c->disable_auto_redirect&&
@@ -103,7 +125,14 @@ int esp_http_client_read(esp_http_client_handle_t c,char *buf,int n)
     assert(c==&http&&n>0&&http.pos+(unsigned)n<=http.length);
     if(fault==READ_FAIL&&(opened==2||image_only)&&http.pos)return 0;
     if(n>73)n=73;
-    memset(buf,7,(size_t)n);http.pos+=(unsigned)n;
+#ifdef EG_SERVICES_TEST
+    memcpy(buf,(opened==1?manifest_data:image_data)+http.pos,(size_t)n);
+    if(opened==1 && fault==BAD_SIG && http.pos+(unsigned)n==http.length)buf[n-1]^=1;
+    if(opened==2 && fault==WRITE_FAIL && !http.pos)buf[n-1]^=1;
+#else
+    memset(buf,7,(size_t)n);
+#endif
+    http.pos+=(unsigned)n;
     if(fault==TIMEOUT&&(opened==2||image_only))clock_us=INT64_C(120000000);
     return n;
 }
@@ -111,6 +140,36 @@ bool esp_http_client_is_complete_data_received(esp_http_client_handle_t c)
 {assert(c==&http);return c->pos==c->length&&!(fault==INCOMPLETE&&(opened==2||image_only));}
 esp_err_t esp_http_client_cleanup(esp_http_client_handle_t c)
 {assert(c==&http&&opened==closed+1);++closed;return fault==CLEANUP_FAIL?ESP_FAIL:ESP_OK;}
+#ifdef EG_SERVICES_TEST
+eg_network_t *service_network(void)
+{
+    service_image(manifest_data,image_data,IMAGE);
+    kind=EG_CONN_STA;conn.initialized=true;
+    net=(eg_network_t){.connections=&conn,.owner=&net,.initialized=true,.running=true};
+    cs=(eg_conn_status_t){.generation=1,.state=EG_CONN_READY,.mode=EG_CONN_AUTO,.owners=1u<<OTHER};
+    ns=(eg_net_status_t){.kind=EG_CONN_STA,.generation=1,.state=EG_NET_IP,.ip={.ip={1}}};
+    net.slots[0]=(eg_net_slot_t){.netif=&iface,.status=ns};
+    return &net;
+}
+void service_disconnect(void){ns.generation++;}
+void service_released(void){assert(cs.owners==(1u<<OTHER) && leases==releases);}
+uint32_t service_download(eg_ota_t *o)
+{
+    const unsigned scenarios[]={BAD_TLS,BAD_SIG,WRITE_FAIL,GOOD};
+    eg_ota_https_result_t result;
+    for(unsigned i=0;i<sizeof(scenarios)/sizeof(*scenarios);++i){
+        fault=scenarios[i];opened=closed=0;
+        esp_err_t err=eg_ota_https_download(o,&net,kind,OWNER,&cfg,scratch,&result);
+        assert(opened==closed && leases==releases && cs.owners==((1u<<OTHER)|(1u<<20)));
+        assert(!result.cleanup_error && (fault==GOOD ? err==ESP_OK : err!=ESP_OK));
+        if(fault==BAD_TLS||fault==BAD_SIG)assert(opened==1 && !result.written_bytes);
+        if(fault==WRITE_FAIL)assert(opened==2 && result.written_bytes==IMAGE && err==ESP_ERR_INVALID_CRC);
+        if(fault!=GOOD)assert(eg_ota_sleep_quiescent(o));
+    }
+    assert(result.token && result.written_bytes==IMAGE);
+    return result.token;
+}
+#else
 static void reset(unsigned f)
 {
     image_only=sink_failure=false;streamed=0;
@@ -203,3 +262,4 @@ int main(void)
     }
     puts("HTTPS OTA coordination passed");return 0;
 }
+#endif

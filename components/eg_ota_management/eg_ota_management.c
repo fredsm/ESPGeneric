@@ -56,7 +56,7 @@ esp_err_t eg_ota_manage_command(void *ctx,const uint8_t *p,size_t n,eg_managemen
     case EG_OTA_CMD_CANCEL:return val?eg_ota_cancel(m->ota,val):ESP_ERR_INVALID_ARG;
     case EG_OTA_CMD_ACTIVATE:{
         if(!val)return ESP_ERR_INVALID_ARG;
-        uint8_t scratch[EG_OTA_ACTIVATION_BUFFER_BYTES];
+        uint8_t scratch[EG_OTA_ACTIVATION_MIN_BYTES];
         return eg_firmware_activate(&fw,m->lifecycle,val,scratch,sizeof(scratch));
     }
     case EG_OTA_CMD_ACCEPT:{

@@ -68,5 +68,37 @@
     ],
     "drivers": [],
     "exclude": []
+  },
+  {
+    "schema_version": 1,
+    "id": "guition-p4-psram-rev3",
+    "board": "guition-jc4880p443c-i-w-y",
+    "variant": "f16r32-hex-rev3",
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": ["serial-console"],
+    "drivers": [],
+    "exclude": []
+  },
+  {
+    "schema_version": 1,
+    "id": "guition-p4-services-rev3",
+    "board": "guition-jc4880p443c-i-w-y",
+    "variant": "f16r32-hex-rev3",
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [
+      "automation-persistence",
+      "automation-reference",
+      "ota-console",
+      "ota-https",
+      "power",
+      "serial-console",
+      "system-diagnostics",
+      "system-info",
+      "web-panel"
+    ],
+    "drivers": [],
+    "exclude": []
   }
 ]

@@ -25,9 +25,69 @@ static struct {esp_event_base_t base;esp_event_handler_t cb;void *ctx;} handlers
 const char *const ESP_HOSTED_EVENT="hosted";
 static bool hosted_up,fail_hosted;
 bool eg_board_has_companion(void){return true;}
+#ifdef EG_SDMMC_SHARED
+#include "driver/sdmmc_host.h"
+#include <pthread.h>
+#include <stdatomic.h>
+static pthread_t worker;
+static atomic_bool running;
+static atomic_uint transfers;
+int transfer(int slot)
+{
+    sdmmc_command_t cmd={0};
+    return sdmmc_host_do_transaction(slot,&cmd);
+}
+static void *traffic(void *unused)
+{
+    (void)unused;
+    while(atomic_load(&running)){
+        assert(!transfer(1));
+        atomic_fetch_add(&transfers,1);
+    }
+    return NULL;
+}
+void traffic_start(void)
+{
+    atomic_store(&running,true);
+    assert(!pthread_create(&worker,NULL,traffic,NULL));
+    while(atomic_load(&transfers)<10) {}
+}
+void traffic_stop(void)
+{
+    unsigned previous=atomic_load(&transfers);
+    while(atomic_load(&transfers)==previous) {}
+    atomic_store(&running,false);
+    assert(!pthread_join(worker,NULL));
+    assert(atomic_load(&transfers)>10);
+}
+void check_guards(void)
+{
+    sdmmc_slot_config_t cfg={.width=4};
+    assert(sdmmc_host_deinit_slot(0)==ESP_ERR_INVALID_STATE);
+    assert(sdmmc_host_init_slot(1,&cfg)==ESP_ERR_INVALID_STATE);
+}
+extern esp_err_t sdmmc_host_deinit(void);
+static bool global_stop, fail_deinit;
+int esp_hosted_init(void){
+    assert(!hosted_up);
+    sdmmc_slot_config_t cfg={.width=4};
+    assert(!sdmmc_host_init());
+    int err=sdmmc_host_init_slot(1,&cfg);
+    hosted_up=!err;
+    return err;
+}
+int esp_hosted_deinit(void){
+    assert(hosted_up && !started && !attached && !inited);
+    if(fail_deinit)return ESP_FAIL;
+    int err=global_stop?sdmmc_host_deinit():sdmmc_host_deinit_slot(1);
+    hosted_up=!!err;
+    return err;
+}
+#else
 int esp_hosted_init(void){assert(!hosted_up);hosted_up=true;return ESP_OK;}
-int esp_hosted_connect_to_slave(void){assert(hosted_up);return fail_hosted?ESP_FAIL:ESP_OK;}
 int esp_hosted_deinit(void){assert(hosted_up);hosted_up=false;return ESP_OK;}
+#endif
+int esp_hosted_connect_to_slave(void){assert(hosted_up);return fail_hosted?ESP_FAIL:ESP_OK;}
 #endif
 static bool hint_dirty;
 static void fire(esp_event_base_t b,int32_t id,void *data)
@@ -337,7 +397,56 @@ static void hosted_failures(void)
     assert(w.status.state==EG_WIFI_QUARANTINED&&init_calls==0);
 }
 #endif
-int main(void){normal();failures();profiles();
+#ifdef EG_SDMMC_SHARED
+static eg_wifi_t radio;
+static eg_connectivity_t conn;
+static eg_network_t network;
+static eg_capabilities_t capabilities;
+void peer_setup(void)
+{
+    setup(&radio,&conn,&network,&capabilities);
+    assert(!eg_conn_set_mode(&conn,EG_CONN_STA,EG_CONN_AUTO));
+}
+int peer_start(bool fail_wifi)
+{
+    fail_init=fail_wifi;
+    int err=eg_conn_request(&conn,EG_CONN_STA,1);
+    if(!err){
+        assert(!eg_wifi_pump(&radio,0));
+        connect(&radio);
+    }
+    return err;
+}
+void peer_check(void)
+{
+    eg_wifi_ap_t info;
+    assert(!transfer(1));
+    assert(hosted_up && started && attached && radio.status.state==EG_WIFI_ONLINE);
+    assert(!eg_wifi_ap_info(&radio,&info) && info.rssi==-51);
+}
+void peer_fault(void)
+{
+    fire(ESP_HOSTED_EVENT,ESP_HOSTED_EVENT_TRANSPORT_FAILURE,NULL);
+    assert(eg_wifi_pump(&radio,0)!=ESP_OK && radio.status.state==EG_WIFI_QUARANTINED);
+    assert(!conn.ready && hosted_up);
+}
+void peer_blocked(void)
+{
+    eg_wifi_ap_t info;
+    assert(eg_wifi_ap_info(&radio,&info)==ESP_ERR_INVALID_STATE);
+    assert(eg_wifi_pump(&radio,0)!=ESP_OK && radio.status.state==EG_WIFI_QUARANTINED);
+    assert(!conn.ready);
+}
+int peer_stop(bool global,bool fail)
+{
+    global_stop=global; fail_deinit=fail;
+    return eg_conn_release(&conn,EG_CONN_STA,1);
+}
+int standalone_wifi_test(void)
+#else
+int main(void)
+#endif
+{normal();failures();profiles();
 #ifdef EG_WIFI_HOSTED
 hosted_failures();
 #endif

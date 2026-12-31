@@ -2,7 +2,7 @@
 #include <string.h>
 
 #if UINTPTR_MAX == UINT32_MAX
-_Static_assert(sizeof(eg_management_t)<=224,"management resident state budget");
+_Static_assert(sizeof(eg_management_t)<=160,"management resident state budget");
 _Static_assert(sizeof(eg_management_operation_t)<=24,"immutable operation budget");
 #endif
 _Static_assert(EG_MGMT_GROUP_COUNT<=16,"management group mask capacity");
@@ -101,16 +101,14 @@ eg_management_code_t eg_management_submit(eg_management_t *m,eg_management_sourc
     const eg_management_operation_t *op=eg_management_find(m,operation);
     if(length!=op->request_size)return EG_MGMT_INVALID;
     if(m->sequence==UINT32_MAX)return EG_MGMT_EXHAUSTED;
-    if(length)memmove(m->request,data,length);
-    memset(m->request+length,0,sizeof(m->request)-length);
     m->result=(eg_management_result_t){.token=++m->sequence,.operation=operation,.state=EG_MGMT_PENDING};
+    if(length)memcpy(m->result.value.bytes,data,length);
     *token=m->result.token;
     return EG_MGMT_OK;
 }
 
 static void terminal(eg_management_t *m,eg_management_code_t code,esp_err_t error)
 {
-    memset(m->request,0,sizeof(m->request));
     if(code) m->result.value=(eg_management_value_t){0};
     m->result.handler_error=error;
     m->result.code=(uint8_t)code;
@@ -127,10 +125,10 @@ eg_management_code_t eg_management_pump(eg_management_t *m)
     const eg_management_operation_t *op=eg_management_find(m,m->result.operation);
     m->busy=true;m->result.state=EG_MGMT_RUNNING;
     eg_management_value_t value={0};
-    esp_err_t error=op->handle(op->context,m->request,op->request_size,&value);
+    esp_err_t error=op->handle(op->context,m->result.value.bytes,op->request_size,&value);
     if(!error&&value.length>op->response_max)error=ESP_ERR_INVALID_SIZE;
     if(!error){
-        m->result.value.length=value.length;
+        m->result.value=(eg_management_value_t){.length=value.length};
         memcpy(m->result.value.bytes,value.bytes,value.length);
     }
     code=error?EG_MGMT_HANDLER_ERROR:EG_MGMT_OK;
@@ -144,7 +142,12 @@ bool eg_management_query(const eg_management_t *m,uint32_t token,eg_management_r
     if(!out)return false;
     *out=(eg_management_result_t){0};
     if(!m||!m->initialized||!token||m->result.token!=token)return false;
-    *out=m->result;
+    if(m->result.state==EG_MGMT_COMPLETE)*out=m->result;
+    else {
+        out->token=token;
+        out->operation=m->result.operation;
+        out->state=m->result.state;
+    }
     return true;
 }
 

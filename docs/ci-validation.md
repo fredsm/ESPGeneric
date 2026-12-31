@@ -13,7 +13,7 @@ default or budget was changed by this migration. Synthetic board fixtures
 | --- | --- | --- |
 | Fast | Push, pull request, or manual fast | 10 representative cases; automatic changes may add affected cases |
 | Targeted | Manual targeted with comma-separated groups | Fast baseline plus every case in the requested groups |
-| Full | Manual full, or automatic structural/unknown change fallback | All 259 current cases, clean uncached compilation |
+| Full | Manual full, or automatic structural/unknown change fallback | All 270 current cases, clean uncached compilation |
 
 In GitHub Actions, select **Native ESP-IDF CI → Run workflow** and choose
 `fast`, `targeted` or `full`. For targeted, enter groups such as
@@ -35,6 +35,8 @@ against the actual checked-out commit, recognizing both sides of a rename.
 Changed optional providers select their smallest and, when not already
 covered, a coexistence case per applicable target. The `expect` list is
 the resolved dependency set, so shared/transitive components count.
+Keyboard changes also exercise both landscape fixtures and the P4
+portrait fixture, even if the largest composition changes.
 Changed board/fixture files select matching configurations; added or
 edited catalog rows and changed size limits or measured fences are also selected on automatic runs. Shared storage
 and Ethernet implementation helpers map to all relevant providers.
@@ -73,8 +75,12 @@ only when consciously changing the baseline budget of CI time.
 The planner now splits the selected catalog into two consecutive shards of
 at most 256 rows, with a shared reusable native-build workflow. Fast and
 targeted selections below the limit use only the first shard; a complete
-259-case run uses 256 + 3 builds. The host validation job runs once.
+270-case run uses 256 + 14 builds. The host validation job runs once.
 The planner rejects catalogs above 512 rather than dropping coverage.
+
+Each Guition CI job also runs `python -m tools.verify_guition --case "$CASE"`.
+The [Stage 12 offline procedure](stage-12.md#offline-release-checks) runs
+the same checks across the four named builds from a local IDF environment.
 
 Local inspection (does not compile firmware):
 

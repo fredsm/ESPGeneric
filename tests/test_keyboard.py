@@ -39,7 +39,8 @@ class KeyboardTests(unittest.TestCase):
                 entry = budgets["cases"][ident]
                 self.assertIn("ui-keyboard", entry["selected"])
                 self.assertLessEqual(entry["limit"]["diram"] - entry["baseline"]["diram"], 2048)
-        self.assertEqual(len(selected), 14)
+        self.assertIn("esp32p4/portrait-sd-fixture", set(map(key, selected)))
+        self.assertEqual(len(selected), 15)
 
     def test_runtime(self):
         cc = shutil.which(os.environ.get("CC", "cc"))

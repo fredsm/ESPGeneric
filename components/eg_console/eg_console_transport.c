@@ -12,7 +12,9 @@
 #include "driver/uart.h"
 #elif defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG)
 #include "driver/usb_serial_jtag.h"
+#if CONFIG_VFS_SUPPORT_IO
 #include "driver/usb_serial_jtag_vfs.h"
+#endif
 #include <stdio.h>
 #endif
 
@@ -34,7 +36,9 @@ static int32_t run(eg_console_handler_t handler, void *context
 #else
     usb_serial_jtag_driver_config_t cfg = {.rx_buffer_size = 256, .tx_buffer_size = 256};
     esp_err_t error = usb_serial_jtag_driver_install(&cfg);
+#if CONFIG_VFS_SUPPORT_IO
     if (error == ESP_OK) usb_serial_jtag_vfs_use_driver();
+#endif
 #endif
     if (error != ESP_OK) return error;
     eg_console_parser_t parser = {0};
@@ -94,7 +98,9 @@ static int32_t run(eg_console_handler_t handler, void *context
     const esp_err_t cleanup = uart_driver_delete(CONFIG_ESP_CONSOLE_UART_NUM);
 #else
     fflush(stdout);
+#if CONFIG_VFS_SUPPORT_IO
     usb_serial_jtag_vfs_use_nonblocking();
+#endif
     const esp_err_t cleanup = usb_serial_jtag_driver_uninstall();
 #endif
     handler(EG_CONSOLE_STOPPED, context);

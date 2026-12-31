@@ -216,6 +216,13 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
         from tools.ota_profile import firmware_sd_device
         firmware_sd_device(board, done)
     # The runtime registry is deliberately fixed at two volumes.
+    if {"storage-sdmmc", "wifi-hosted"} <= done:
+        slots = [i["id"] for i in board.get("interfaces", [])
+                 if i["kind"] == "sdmmc" and i["instance"] == 0]
+        require(board.get("companion") == "esp32c6-sdio-slot1" and board["routing_verified"]
+                and len(slots) == 1 and any(d["driver"] == "storage-sdmmc" and
+                d["interface"] == slots[0] for d in board.get("devices", [])),
+                "shared SDMMC requires verified P4 slot 0 storage and slot 1 C6")
     require(len(done & {"storage-flash", "storage-sdspi", "storage-sdmmc"}) <= 2,
             "at most two concrete storage providers may be selected")
     eth = board.get("ethernet")

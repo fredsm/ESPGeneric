@@ -4005,6 +4005,51 @@
       "fast": false,
       "fixture": "",
       "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "board": "guition-jc4880p443c-i-w-y",
+      "variant": "f16r32-hex-rev3",
+      "case": "guition-psram-rev3",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "serial-console",
+      "expect": "serial-console",
+      "group": "foundation",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "board": "portrait-p4-fixture",
+      "variant": "f16r32-hex-rev3",
+      "case": "portrait-sd-fixture",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "backlight-pwm,lcd-dsi,storage-sdmmc,touch-capacitive",
+      "features": "automation-reference,input-gestures,reference-tools,ui-input,ui-keyboard,ui-render",
+      "expect": "addon-manager,automation,automation-dispatch,automation-management,automation-reference,backlight-pwm,display,display-scanout,i2c,input,input-gestures,lcd-dsi,management,power,presentation-power,reference-tools,render-basic,storage,storage-sdmmc,tool-runtime,touch,touch-capacitive,ui-input,ui-keyboard,ui-manager,ui-render",
+      "group": "presentation",
+      "fast": false,
+      "fixture": "tests/fixtures/portrait-p4-fixture.json",
+      "publish": false
+    },
+    {
+      "target": "esp32p4",
+      "board": "guition-jc4880p443c-i-w-y",
+      "variant": "f16r32-hex-rev3",
+      "case": "guition-services-rev3",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "",
+      "features": "automation-persistence,automation-reference,ota-console,ota-https,power,serial-console,system-diagnostics,system-info,web-panel",
+      "expect": "addon-manager,automation,automation-dispatch,automation-management,automation-persistence,automation-reference,connectivity,management,management-api,management-auth,management-http,management-https,network,ota,ota-activation,ota-console,ota-https,ota-management,power,reference-tools,serial-console,system-diagnostics,system-info,tool-runtime,web-panel",
+      "group": "management",
+      "fast": false,
+      "fixture": "",
+      "publish": true
     }
   ]
 }

@@ -26,11 +26,34 @@ if (-not $env:IDF_TOOLS_PATH -and (Test-Path -LiteralPath 'C:\Espressif\tools\py
 }
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
-Push-Location -LiteralPath $SdkPath
-try {
-    . (Join-Path $SdkPath 'export.ps1')
-} finally {
-    Pop-Location
+# EIM's versioned venv layout differs from the legacy export.ps1 layout.
+# Read only the selected SDK's environment, without changing the global EIM selection.
+$eimProfile = 'C:\Espressif\tools\Microsoft.v5.5.2.PowerShell_profile.ps1'
+$useEim = $false
+if (Test-Path -LiteralPath $eimProfile -PathType Leaf) {
+    $vars = @{}
+    foreach ($line in (& powershell.exe -NoProfile -File $eimProfile -e)) {
+        if ($line -match '^([A-Z_0-9]+)=(.*)$') { $vars[$Matches[1]] = $Matches[2] }
+    }
+    if ($LASTEXITCODE -eq 0 -and $vars.IDF_PATH -eq (Resolve-Path -LiteralPath $SdkPath).Path -and
+        $vars.PATH -and $vars.IDF_PYTHON_ENV_PATH -and
+        (Test-Path -LiteralPath "$($vars.IDF_PYTHON_ENV_PATH)\Scripts\python.exe")) {
+        foreach ($key in $vars.Keys) {
+            if ($key -ne 'SYSTEM_PATH' -and $key -ne 'PATH') {
+                [Environment]::SetEnvironmentVariable($key, $vars[$key], 'Process')
+            }
+        }
+        $env:PATH = "$($vars.IDF_PYTHON_ENV_PATH)\Scripts;$($vars.PATH);$env:PATH"
+        $useEim = $true
+    }
+}
+if (-not $useEim) {
+    Push-Location -LiteralPath $SdkPath
+    try {
+        . (Join-Path $SdkPath 'export.ps1')
+    } finally {
+        Pop-Location
+    }
 }
 
 # The existing build frontend verifies the actual SDK version and resolves

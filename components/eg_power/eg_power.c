@@ -1,4 +1,7 @@
 #include "eg_power.h"
+#ifdef EG_WORK_MONITOR
+#include "eg_pressure.h"
+#endif
 #include <stddef.h>
 #include "eg_system.h"
 #include "esp_pm.h"
@@ -101,6 +104,9 @@ static void mark(eg_power_t *m)
 
 static void publish(eg_power_t *m, uint8_t reason)
 {
+#ifdef EG_WORK_MONITOR
+    eg_work_power(m->running && m->power_saving,m->performance_owners,m->no_sleep_owners);
+#endif
     if (m->events)
         (void)eg_events_post(m->events, (eg_event_t){EG_EVENT_POWER_POLICY,reason,
                                                    profile(m),m->power_saving});
@@ -153,6 +159,9 @@ static esp_err_t requirements(eg_power_t *m, unsigned id, unsigned flags, bool a
         no_sleep=acquire ? no_sleep|bit : no_sleep&~bit;
     esp_err_t err=sync_locks(m,desired(performance,no_sleep));
     if (err!=ESP_OK) {
+#ifdef EG_WORK_MONITOR
+        eg_work_refused(EG_REFUSE_POWER);
+#endif
         /* Keep logical ownership unchanged. If rollback fails status exposes
          * the mismatch, and the next request/release can reconcile it. */
         (void)sync_locks(m,desired(m->performance_owners,m->no_sleep_owners));
@@ -176,6 +185,17 @@ esp_err_t eg_power_release(eg_power_t *m, unsigned id, unsigned flags)
 {
     return requirements(m,id,flags,false);
 }
+
+#ifdef EG_WORK_MONITOR
+esp_err_t eg_power_paint(eg_power_t *m,unsigned owner,bool begin)
+{
+    if(!mutable(m)||owner>=EG_POWER_OWNER_LIMIT)return ESP_ERR_INVALID_STATE;
+    if(!begin)return eg_power_release(m,owner,EG_POWER_REQUIRE_PERFORMANCE);
+    if(m->power_saving || (m->performance_owners&(UINT32_C(1)<<owner)) || eg_work_pressure())
+        return ESP_ERR_INVALID_STATE;
+    return eg_power_request(m,owner,EG_POWER_REQUIRE_PERFORMANCE);
+}
+#endif
 
 esp_err_t eg_power_activity(eg_power_t *m)
 {

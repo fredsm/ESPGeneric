@@ -1,4 +1,8 @@
 #include "eg_scanout.h"
+#ifdef EG_LIMIT_SCANOUT_MAX
+#include "eg_resource_budget.h"
+#include "eg_pressure.h"
+#endif
 #include "esp_heap_caps.h"
 #include "esp_cache.h"
 #include <string.h>
@@ -30,6 +34,23 @@ esp_err_t eg_scanout_admit(size_t bytes)
     if(!bytes || bytes>4u*1024u*1024u) return ESP_ERR_INVALID_SIZE;
     multi_heap_info_t heap={0};
     heap_caps_get_info(&heap,MALLOC_CAP_SPIRAM|MALLOC_CAP_DMA|MALLOC_CAP_8BIT);
+#ifdef EG_LIMIT_SCANOUT_MAX
+    /* The LCD driver owns one indivisible DMA frame. Optional rendering
+     * scratch may shrink independently, never the active pixel geometry. */
+    const uint64_t reserve=EG_SCANOUT_PROTECTED>EG_SCANOUT_PSRAM_RESERVE ?
+                           EG_SCANOUT_PROTECTED:EG_SCANOUT_PSRAM_RESERVE;
+
+    const eg_budget_rule_t rule={.minimum=EG_LIMIT_SCANOUT_MIN,.maximum=EG_LIMIT_SCANOUT_MAX,
+                                 .preferred_percent=EG_LIMIT_SCANOUT_PCT};
+    eg_resource_bounds_t bounds;
+    if(heap.total_free_bytes<reserve ||
+       eg_budget_bounds(&rule,EG_RESOURCE_BYTES,heap.total_free_bytes-reserve,bytes,1,&bounds)
+       !=EG_GRANT_OK || bounds.minimum>heap.total_free_bytes-reserve ||
+       bounds.minimum>heap.largest_free_block){
+        eg_work_refused(EG_REFUSE_SCANOUT);
+        return ESP_ERR_NO_MEM;
+    }
+#endif
     return heap.largest_free_block>=bytes && heap.total_free_bytes>=bytes+EG_SCANOUT_PSRAM_RESERVE
         ? ESP_OK:ESP_ERR_NO_MEM;
 }

@@ -1,12 +1,12 @@
 # Board profile design (Stage 0D–0F, 1A–1C)
 
-Every registered board is described by a `boards/**/board.json` file conforming to `schemas/board-v1.schema.json` or `schemas/board-v2.schema.json`. The standard-library Python validator enforces the structural schema plus semantic constraints (unique IDs, target GPIO numbering, memory mode/capacity, default variant, no GPIO conflict, no target mismatch). No external JSON parser is needed on the device.
+[Physical boards](stage-13c-f.md) use `schemas/board-v3.schema.json` with one installed memory description. Generic templates use v1 and synthetic fixtures use v2. The standard-library Python validator enforces the structural schema plus semantic constraints (unique IDs, target GPIO numbering, memory mode/capacity, default variant, no GPIO conflict, no target mismatch). No external JSON parser is needed on the device.
 
 Processor capability flags and GPIO mask come from the selected ESP-IDF SoC headers. The host validator mirrors only the necessary target constraints; these are silicon constraints, never a board pinout. Native radio support is distinct from compiled services and wireless readiness.
 
-Board configuration declares a profile identity, target, native radio presence, routing confidence, explicitly reserved and assignable GPIOs, required driver IDs, initialization policy and supported memory variants. Generic profiles have empty GPIO allowlists, no required device drivers and a no-op initialization hook. Required drivers are validated and automatically included by the composition resolver; unknown driver IDs and incompatible requirements are rejected. Specialized init remains unsupported. An unverified routing profile may not allow GPIO assignment. A verified profile must explicitly list safe assignable pins; reserved pins cannot appear there.
+Board configuration declares a profile identity, target, native radio presence, routing confidence, explicitly reserved and assignable GPIOs, required driver IDs, initialization policy and installed hardware. Firmware configurations select PSRAM enablement and optional drivers. Generic profiles have empty GPIO allowlists, no required device drivers and a no-op initialization hook. Required drivers are validated and automatically included by the composition resolver; unknown driver IDs and incompatible requirements are rejected. Specialized init remains unsupported. An unverified routing profile may not allow GPIO assignment. A verified profile must explicitly list safe assignable pins; reserved pins cannot appear there.
 
-The Guition bring-up profile selects `"primary_console": "usb-serial-jtag"` for all its variants. This opt-in setting is limited to unverified v2 P4 profiles. Verified v2 boards retain the UART requirement.
+Both Guition revision profiles inherit `"primary_console": "usb-serial-jtag"`. Only unverified P4 profiles may select this transport.
 
 For verified P4 SDMMC slot 0 only, the optional interface field `"io_ldo": 4` requests a fixed 3300 mV rail. The storage driver claims LDO4 alongside the slot and pins, powers it before host initialization, and releases it after slot and GPIO cleanup. Omitting the field retains the fixed external supply behavior. DSI may independently claim LDO3. The physical Guition profile declares neither supply.
 
@@ -25,13 +25,13 @@ The F/R convention denotes configured flash/PSRAM MiB; R0 means PSRAM is disable
 
 CMake invokes the resolver before the ESP-IDF project, selects target-specific SDK defaults, generates a board-specific defaults file, and selects the PSRAM SDK component only when requested. The immutable generated C header is compiled into the board component with compile-time configuration checks. The JSON selection manifest is a host artifact, not bundled in firmware. A fingerprint protects each build directory from profile or variant changes; use a fresh build directory when changing either. The SDKCONFIG is isolated within its build directory.
 
-The board component exposes immutable metadata, safe pin eligibility checks and a metadata-only initialization contract. The platform component exposes target, CPU architecture and silicon capability flags. Neither initializes hardware. Physical board profiles, real peripheral drivers, actual PSRAM detection and configurable GPIO remain later work. Optional component linkage is now handled by the build composition resolver.
+The board component exposes immutable metadata, safe pin eligibility checks and a metadata-only initialization contract. The platform component exposes target, CPU architecture and silicon capability flags. Neither initializes hardware. Installed capacity is a declaration. Runtime qualification remains separate. Optional component linkage is now handled by the build composition resolver.
 
 Host validation: `python -m unittest discover -s tests -v`.
 
 ### Optional P4 silicon revision family (Stage 12)
 
-A P4 v2 memory variant can declare `p4_revision_family`: `rev0-1` (SDK range v0.1–v1.99) or `rev3` (v3.0–v3.99). ESP-IDF v5.5.2 cannot produce one image for both families. The resolver emits the selected SDK revision switches and a compile-time range check. The choice is part of the existing board fingerprint and isolated build directory. Variants without this optional field keep exactly their previous settings; S3 and v1 profiles reject it. The actual silicon must be identified before selecting a family. No runtime auto-detection or additional allocation is introduced.
+A physical P4 v3 board or a v2 fixture memory variant can declare `p4_revision_family`: `rev0-1` (SDK range v0.1–v1.99) or `rev3` (v3.0–v3.99). ESP-IDF v5.5.2 cannot produce one image for both families. The resolver emits the selected SDK revision switches and a compile-time range check. The choice is part of the existing board fingerprint and isolated build directory. Variants without this optional field keep exactly their previous settings; S3 and v1 profiles reject it. The actual silicon must be identified before selecting a family. No runtime auto-detection or additional allocation is introduced.
 
 ## Version 2 logical hardware bindings
 

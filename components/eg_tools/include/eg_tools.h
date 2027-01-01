@@ -1,4 +1,7 @@
 #pragma once
+#ifdef EG_TOOL_MEMBERS
+#include "eg_resource_contract.h"
+#endif
 #include <stddef.h>
 #include "esp_err.h"
 #include "eg_capabilities.h"
@@ -124,6 +127,13 @@ typedef struct {
     uint32_t sequence;
     uint8_t count;
     bool initialized, busy, closing;
+#ifdef EG_TOOL_MEMBERS
+    eg_resource_pool_t lanes;
+    eg_resource_grant_t lane[2];
+#endif
+#ifdef EG_CPU_SLICE_US
+    bool background_first;
+#endif
 } eg_tools_t;
 
 /* Zero-initialize once. Single owner task; never call mutating APIs from a

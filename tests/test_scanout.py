@@ -46,3 +46,13 @@ class ScanoutTests(unittest.TestCase):
             exe=Path(tmp)/("scanout.exe" if os.name=="nt" else "scanout")
             subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic",*inc,*map(str,src),"-o",str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
+            from tools.resource_config import adaptive_defines
+            config = {"buffers": {"scanout": {"min_bytes": 0, "preferred_percent": 5,
+                                               "max_bytes": 768000}}}
+            header = Path(tmp) / "limits.h"
+            header.write_text("\n".join(adaptive_defines(config))+"\n")
+            src += [ROOT / "components/eg_resources" / name
+                    for name in ("eg_resource_budget.c", "eg_resource_contract.c")]
+            subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-pedantic",
+                            "-include",str(header),*inc,*map(str,src),"-o",str(exe)],check=True)
+            subprocess.run([str(exe)],check=True)

@@ -1,4 +1,9 @@
 #include "eg_ota_local.h"
+#ifdef EG_LIMIT_OTA_MAX
+#define EXPECTED_CHUNK 512u
+#else
+#define EXPECTED_CHUNK EG_OTA_STREAM_BUFFER_BYTES
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -35,7 +40,7 @@ esp_err_t eg_ota_begin(eg_ota_t *o,const uint8_t *manifest,size_t n,uint32_t *to
 }
 esp_err_t eg_ota_write(eg_ota_t *o,uint32_t token,uint32_t offset,const void *p,size_t len)
 {
-    assert(o==&ota&&token==42&&offset==progress.written_bytes&&p==scratch&&len%16==0&&len<=1024);
+    assert(o==&ota&&token==42&&offset==progress.written_bytes&&p==scratch&&len%16==0&&len<=EXPECTED_CHUNK);
     ++writes;if(fault==WRITE_FAIL)return ESP_FAIL;
     if(fault==OTA_QUARANTINE){progress.state=EG_OTA_QUARANTINED;progress.cleanup_error=ESP_FAIL;return ESP_FAIL;}
     progress.written_bytes+=(uint32_t)len;return ESP_OK;
@@ -140,7 +145,7 @@ int main(void)
             assert(!eg_fs_open(&storage,OTHER,VOL,"other",EG_FS_OPEN_READ,&other));
             esp_err_t e=install(&r);assert(e==r.error&&(held&8u)&&eg_fs_owner_has_handles(&storage,OTHER));
             if(!f){
-                assert(!e&&progress.state==EG_OTA_STAGED&&r.written_bytes==IMAGE&&writes==3&&finishes==1&&
+                assert(!e&&progress.state==EG_OTA_STAGED&&r.written_bytes==IMAGE&&writes==(IMAGE+EXPECTED_CHUNK-1)/EXPECTED_CHUNK&&finishes==1&&
                     manifest_opens==1&&image_opens==1&&!cancels&&!eg_fs_owner_has_handles(&storage,OWNER));
             }else{
                 assert(e&&progress.state!=EG_OTA_STAGED);

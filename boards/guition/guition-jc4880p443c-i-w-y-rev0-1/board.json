@@ -1,0 +1,14 @@
+{
+  "schema_version": 3,
+  "id": "guition-jc4880p443c-i-w-y-rev0-1",
+  "name": "Guition JC4880P443C-I-W-Y (provisional early P4)",
+  "extends": "guition-jc4880p443c",
+  "p4_revision_family": "rev0-1",
+  "installed_memory": {
+    "flash_mb": 16,
+    "flash_mode": "dio",
+    "psram_mb": null,
+    "psram_mode": null,
+    "psram_status": "unknown"
+  }
+}

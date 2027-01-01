@@ -7,6 +7,17 @@
 #include <string.h>
 #include "lwip/sockets.h"
 
+#ifdef EG_LIMIT_OTA_MAX
+#include "eg_workload.h"
+static size_t ota_chunk(void)
+{
+    size_t n=EG_WORK_ALLOWANCE(OTA,EG_OTA_HTTPS_BUFFER_BYTES,EG_RESOURCE_BYTES,eg_work_pressure());
+    return n - n%16u;
+}
+#else
+#define ota_chunk() EG_OTA_HTTPS_BUFFER_BYTES
+#endif
+
 #define IO_MS 3000
 #define TOTAL_US INT64_C(120000000)
 typedef struct {
@@ -103,7 +114,7 @@ static esp_err_t open_response(transfer_t *t,const eg_ota_https_config_t *cfg,
     t->bad_header=t->length_seen=t->encoding_seen=false;
     const esp_http_client_config_t conf={.url=url,.cert_pem=cfg->ca,.cert_len=cfg->ca_bytes,
         .transport_type=HTTP_TRANSPORT_OVER_SSL,.method=HTTP_METHOD_GET,
-        .timeout_ms=IO_MS,.disable_auto_redirect=true,.buffer_size=1024,.buffer_size_tx=512,
+        .timeout_ms=IO_MS,.disable_auto_redirect=true,.buffer_size=(int)ota_chunk(),.buffer_size_tx=512,
         .if_name=&t->ifname,.event_handler=header,.user_data=t};
     *client=esp_http_client_init(&conf);
     if(!*client)return ESP_ERR_NO_MEM;
@@ -192,7 +203,8 @@ esp_err_t eg_ota_https_stream_image(eg_network_t *net,unsigned kind,unsigned own
     esp_http_client_handle_t client=NULL;
     e=open_response(&t,cfg,cfg->image_url,bytes,&client);
     for(uint32_t off=0;!e&&off<bytes;){
-        size_t n=bytes-off;if(n>EG_OTA_HTTPS_BUFFER_BYTES)n=EG_OTA_HTTPS_BUFFER_BYTES;
+        size_t n=bytes-off,limit=ota_chunk();
+        if(n>limit)n=limit;
         e=read_exact(&t,client,scratch,n);
         if(!e)e=sink(ctx,scratch,n);
         if(!e)off+=(uint32_t)n;
@@ -248,7 +260,8 @@ esp_err_t eg_ota_https_download(eg_ota_t *ota,eg_network_t *net,unsigned kind,un
     if(!e)e=open_response(&t,cfg,cfg->image_url,r->image_bytes,&client);
     while(!e&&r->written_bytes<r->image_bytes){
         size_t count=r->image_bytes-r->written_bytes;
-        if(count>EG_OTA_HTTPS_BUFFER_BYTES)count=EG_OTA_HTTPS_BUFFER_BYTES;
+        size_t limit=ota_chunk();
+        if(count>limit)count=limit;
         e=read_exact(&t,client,scratch,count);
         if(!e)e=eg_ota_write(ota,r->token,r->written_bytes,scratch,count);
         if(!e)r->written_bytes+=(uint32_t)count;

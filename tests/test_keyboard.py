@@ -24,8 +24,9 @@ class KeyboardTests(unittest.TestCase):
                 self.assertEqual(sorted(select(modules, presets, board, mode, features=["ui-keyboard"])["selected"]), expected)
                 with self.assertRaises(ProfileError):
                     select(modules, presets, board, mode, features=["ui-keyboard"], excludes=["ui-render"])
-        for config in read_json(ROOT / "profiles/firmware-configurations.json"):
-            self.assertNotIn("ui-keyboard", config["features"])
+        configs = read_json(ROOT / "profiles/firmware-configurations.json")
+        self.assertEqual({c["id"] for c in configs if "ui-keyboard" in c["features"]},
+                         {"devkitc-s3-workload-demo", "guition-p4-workload-demo"})
 
     def test_native_gates(self):
         cases, modules = load_cases()

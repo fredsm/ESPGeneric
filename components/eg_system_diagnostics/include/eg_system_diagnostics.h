@@ -8,6 +8,10 @@ extern "C" {
 #endif
 #define EG_MGMT_OP_DIAGNOSTICS UINT16_C(4)
 #define EG_MGMT_OP_MANAGER UINT16_C(5)
+#ifdef EG_WORK_MONITOR
+#define EG_MGMT_OP_RESOURCES UINT16_C(23)
+esp_err_t eg_system_resource_diagnostic(void *,const uint8_t *,size_t,eg_management_value_t *);
+#endif
 typedef struct {
     const eg_lifecycle_t *lifecycle;
     const eg_resources_t *resources;

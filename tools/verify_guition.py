@@ -8,7 +8,7 @@ import struct
 import subprocess
 import sys
 
-from tools.board_profiles import ROOT, load_registry, read_json, require
+from tools.board_profiles import ROOT, EARLY_GUITION, load_registry, read_json, require
 from tools.build import (SDK_VERSION, build_relative, check_completed_identity, load_configurations,
                          resolve_request, safe_build_path, sha256_file)
 from tools.build_selection import load_presets
@@ -64,7 +64,8 @@ def check_sdk(text, case):
 
 
 def check_product(build, case, request, board, composition):
-    require(board["id"] == BOARD and board["memory"]["id"] == CASES[case] and
+    expected = EARLY_GUITION if case == "guition-bringup-rev0-1" else BOARD
+    require(board["id"] == expected and board["memory"]["id"] == CASES[case] and
             not board["routing_verified"] and not any(m["kind"] == "driver" for m in composition["modules"]),
             "unexpected board, routing or physical provider")
     check_completed_identity(build, board, composition)
@@ -81,7 +82,7 @@ def check_product(build, case, request, board, composition):
 
 def verify_all(single=None):
     rows, modules = load_cases()
-    cases = {r["case"]: r for r in rows if r["board"] == BOARD}
+    cases = {r["case"]: r for r in rows if r["board"] in (EARLY_GUITION, BOARD)}
     require(cases.keys() == CASES.keys(), "unexpected Guition case catalog")
     boards, presets = load_registry(), load_presets(modules)
     configs = load_configurations(boards, modules, presets)

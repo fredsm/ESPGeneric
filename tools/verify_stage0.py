@@ -50,7 +50,7 @@ def verify_artifacts(build, board, selection):
     require(seen == set(required), "missing required artifact")
 
 
-def verify_flash_args(build, board, ota=False, single=False, net_recovery=False):
+def verify_flash_args(build, board, ota=False, single=False, net_recovery=False, layout=None):
     args = read_json(build / "flasher_args.json")
     expected = {
         0 if board["target"] == "esp32s3" else 0x2000: "bootloader/bootloader.bin",
@@ -62,7 +62,7 @@ def verify_flash_args(build, board, ota=False, single=False, net_recovery=False)
                 "single-slot image exceeds application capacity")
     if ota or single:
         from tools.ota_profile import NET_DATA_OFFSET
-        expected[(NET_DATA_OFFSET if net_recovery else SINGLE_DATA_OFFSET) if single else OTA_DATA_OFFSET] = OTA_INITIAL_ARTIFACT
+        expected[(NET_DATA_OFFSET if net_recovery else SINGLE_DATA_OFFSET) if single else (layout["otadata"] if layout else OTA_DATA_OFFSET)] = OTA_INITIAL_ARTIFACT
         initial = build / OTA_INITIAL_ARTIFACT
         require(initial.is_file() and initial.stat().st_size == OTA_DATA_BYTES and
                 initial.read_bytes() == b"\xff" * OTA_DATA_BYTES, "invalid initial OTA data")
@@ -130,7 +130,7 @@ def main():
         board = read_json(build / "generated/board/selection.json")
         selection = read_json(build / "generated/composition/selection.json")
         verify_artifacts(build, board, selection)
-        verify_flash_args(build, board, 'ota' in selection['selected'], 'ota-single' in selection['selected'], 'firmware-recovery-https' in selection['selected'])
+        verify_flash_args(build, board, 'ota' in selection['selected'], 'ota-single' in selection['selected'], 'firmware-recovery-https' in selection['selected'], selection.get('layout'))
         actual = parse_size_report((build / "size.txt").read_text(encoding="utf-8"))
         actual["bin"] = (build / "espgeneric.bin").stat().st_size
         report = evaluate_budget(read_json(ROOT / "profiles/stage-0-budgets.json"),

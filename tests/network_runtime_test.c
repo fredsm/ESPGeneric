@@ -111,6 +111,14 @@ static void routing_and_bridge(void)
     adapter_t a[4];eg_conn_provider_t p[4];setup(&m,&c,&caps,&ev,a,p);
     loop_error=ESP_ERR_INVALID_STATE;
     assert(!eg_conn_set_mode(&c,EG_CONN_STA,EG_CONN_ON));
+#ifdef EG_LIMIT_INTERFACES_MAX
+    extern bool test_pressure;
+    test_pressure=true;
+    assert(eg_conn_set_mode(&c,EG_CONN_ETHERNET,EG_CONN_ON)==ESP_ERR_NO_MEM);
+    extern void test_recover(void);
+    test_recover();
+    assert(!eg_conn_set_mode(&c,EG_CONN_ETHERNET,EG_CONN_OFF));
+#endif
     assert(!eg_conn_set_mode(&c,EG_CONN_ETHERNET,EG_CONN_ON));
     assert(!eg_conn_set_mode(&c,EG_CONN_AP,EG_CONN_ON));
     assert(!eg_net_sleep_quiescent(&m));

@@ -65,6 +65,7 @@ jobs:
           python3 tools/build.py --list-drivers
           python3 tools/build.py --list-presets
           python3 tools/build.py --list-configurations
+          python3 -m tools.verify_phase13
 
 
   firmware:

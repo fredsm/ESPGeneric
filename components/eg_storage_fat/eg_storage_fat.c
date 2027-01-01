@@ -1,6 +1,9 @@
 #include "eg_storage_fat.h"
 #include <stdlib.h>
 #include <string.h>
+#if defined(EG_STORAGE_RESERVE) || defined(EG_LIMIT_CACHE_MAX) || defined(EG_LIMIT_TRANSFER_MAX)
+#include "eg_workload.h"
+#endif
 
 #if FF_MAX_SS != 512 || FF_MIN_SS != 512 || !FF_FS_TINY || FF_FS_LOCK != EG_STORAGE_HANDLE_LIMIT
 #error "storage requires bounded FatFs configuration"
@@ -39,6 +42,58 @@ static void drive_name(const eg_fat_volume_t *c, char out[3])
     out[2] = '\0';
 }
 
+#ifdef EG_STORAGE_RESERVE
+/* Account for every file on this volume, including data predating the mount.
+ * Directory expansion can consume two clusters for a full LFN entry set. */
+static esp_err_t space(eg_fat_volume_t *c, uint64_t before, uint64_t after, unsigned metadata)
+{
+    char drive[3];
+    drive_name(c, drive);
+    FATFS *fs = NULL;
+    DWORD free_clusters = 0;
+    esp_err_t err = map_error(c, f_getfree(drive, &free_clusters, &fs));
+    if (err) return err;
+    if (!fs || fs != c->fs || !fs->csize || fs->n_fatent < 2 ||
+        free_clusters > fs->n_fatent - 2) return ESP_ERR_INVALID_STATE;
+    uint64_t cluster = (uint64_t)fs->csize * FF_MAX_SS;
+    uint64_t capacity = (fs->n_fatent - 2) * cluster;
+    uint64_t used = capacity - free_clusters * cluster;
+    uint64_t usable = capacity > EG_STORAGE_RESERVE ? capacity - EG_STORAGE_RESERVE : 0;
+#ifdef EG_LIMIT_VOLUME_MAX
+    uint64_t quota = EG_WORK_TARGET(VOLUME, usable, EG_RESOURCE_BYTES);
+    if (quota < usable) usable = quota;
+#endif
+    uint64_t from = (before + cluster - 1) / cluster;
+    uint64_t to = (after + cluster - 1) / cluster;
+    uint64_t growth = (metadata + (to > from ? to - from : 0)) * cluster;
+    if (used <= usable && growth <= usable - used) return ESP_OK;
+    eg_work_refused(EG_REFUSE_STORAGE);
+    return ESP_ERR_NO_MEM;
+}
+#endif
+
+static size_t transfer_limit(size_t size)
+{
+#ifdef EG_LIMIT_TRANSFER_MAX
+    size_t step = eg_work_pressure() ? EG_LIMIT_TRANSFER_MIN :
+        EG_WORK_TARGET(TRANSFER, EG_FS_IO_MAX, EG_RESOURCE_BYTES);
+    if (size > step) size = step;
+#endif
+    return size;
+}
+
+#ifdef EG_LIMIT_CACHE_MAX
+/* One disposable read window per fixed volume, shared across all handles. */
+static void drop_cache(eg_fat_volume_t *c, bool reclaimed)
+{
+    if(c->cache) eg_work_cache(-(int)EG_WORK_TARGET(CACHE, EG_FS_IO_MAX, EG_RESOURCE_BYTES),reclaimed);
+    free(c->cache);
+    c->cache = NULL;
+    c->cache_owner = NULL;
+    c->cached = 0;
+}
+#endif
+
 esp_err_t eg_fat_detach(eg_fat_volume_t *c)
 {
     c->mounted = c->writable = false;
@@ -49,6 +104,9 @@ esp_err_t eg_fat_detach(eg_fat_volume_t *c)
         if (err) return err;
         c->attached = false;
     }
+#ifdef EG_LIMIT_CACHE_MAX
+    drop_cache(c,false);
+#endif
     free(c->fs);
     c->fs = NULL;
     c->io_failed = false;
@@ -101,6 +159,13 @@ static esp_err_t file_open(void *ctx, const char *path, uint8_t mode, uintptr_t 
     *native = 0;
     esp_err_t err = path_for(c, path, false, (mode & EG_FS_OPEN_WRITE) != 0, name);
     if (err) return err;
+#ifdef EG_STORAGE_RESERVE
+    if (mode & (EG_FS_OPEN_CREATE | EG_FS_OPEN_TRUNCATE)) {
+        /* Check a complete maximum-size persistence record before truncation. */
+        err = space(c, 0, (mode & EG_FS_OPEN_TRUNCATE) ? EG_FS_IO_MAX + 16 : 0, 2);
+        if (err) return err;
+    }
+#endif
     fat_file_t *f = calloc(1, sizeof(*f));
     if (!f) return ESP_ERR_NO_MEM;
     BYTE access = (mode & EG_FS_OPEN_READ ? FA_READ : 0) |
@@ -122,7 +187,12 @@ static esp_err_t file_close(void *ctx, uintptr_t native)
 {
     fat_file_t *f = (fat_file_t *)native;
     esp_err_t err = map_error(ctx, f_close(&f->file));
-    if (!err) free(f);
+    if (!err) {
+#ifdef EG_LIMIT_CACHE_MAX
+        if (((eg_fat_volume_t *)ctx)->cache_owner == f) drop_cache(ctx,false);
+#endif
+        free(f);
+    }
     return err;
 }
 
@@ -130,10 +200,48 @@ static esp_err_t file_read(void *ctx, uintptr_t native, void *buffer, size_t siz
 {
     if (((eg_fat_volume_t *)ctx)->io_failed) return ESP_ERR_INVALID_STATE;
     fat_file_t *f = (fat_file_t *)native;
-    UINT n = 0;
-    esp_err_t err = map_error(ctx, f_read(&f->file, buffer, (UINT)size, &n));
-    *done = n;
-    return err;
+    *done = 0;
+#ifdef EG_LIMIT_CACHE_MAX
+    eg_fat_volume_t *c = ctx;
+    bool limited = eg_work_pressure();
+    size_t limit = c->fixed_media && !(f->mode & EG_FS_OPEN_WRITE) && !limited
+        ? EG_WORK_TARGET(CACHE, EG_FS_IO_MAX, EG_RESOURCE_BYTES) : 0;
+    FSIZE_t start = f_tell(&f->file);
+    if (!limit) drop_cache(c,limited);
+    if (c->cache_owner == f && c->cached && start >= c->offset && start - c->offset < c->cached &&
+        size <= c->cached - (start - c->offset)) {
+        esp_err_t err = map_error(ctx, f_lseek(&f->file, start + size));
+        if (err || f_tell(&f->file) != start + size) return err ? err : ESP_FAIL;
+        memcpy(buffer, c->cache + (start - c->offset), size);
+        *done = size;
+        return ESP_OK;
+    }
+#endif
+    while (*done < size) {
+        size_t part = transfer_limit(size - *done);
+        UINT n = 0;
+        esp_err_t err = map_error(ctx, f_read(&f->file, (unsigned char *)buffer + *done, (UINT)part, &n));
+        if (n > part) return ESP_FAIL;
+        *done += n;
+        if (err) return err;
+        if (n < part) break;
+    }
+#ifdef EG_LIMIT_CACHE_MAX
+    if (limit && *done) {
+        if (!c->cache && !eg_work_pressure()) {
+            c->cache = malloc(limit);
+            if (c->cache) eg_work_cache((int)limit,false);
+            else eg_work_refused(EG_REFUSE_CACHE);
+        }
+        if (c->cache) {
+            c->cache_owner = f;
+            c->offset = start;
+            c->cached = *done < limit ? *done : limit;
+            memcpy(c->cache, buffer, c->cached);
+        }
+    }
+#endif
+    return ESP_OK;
 }
 
 static esp_err_t file_write(void *ctx, uintptr_t native, const void *buffer, size_t size, size_t *done)
@@ -148,10 +256,19 @@ static esp_err_t file_write(void *ctx, uintptr_t native, const void *buffer, siz
         if (err) return err;
         if (f_tell(&f->file) != f_size(&f->file)) return ESP_FAIL;
     }
-    UINT n = 0;
-    esp_err_t err = map_error(ctx, f_write(&f->file, buffer, (UINT)size, &n));
-    *done = n;
-    return !err && n != size ? ESP_ERR_NO_MEM : err;
+#ifdef EG_STORAGE_RESERVE
+    esp_err_t check = space(c, f_size(&f->file), (uint64_t)f_tell(&f->file) + size, 0);
+    if (check) return check;
+#endif
+    while (*done < size) {
+        size_t part = transfer_limit(size - *done);
+        UINT n = 0;
+        esp_err_t err = map_error(ctx, f_write(&f->file, (const unsigned char *)buffer + *done, (UINT)part, &n));
+        if (n > part) return ESP_FAIL;
+        *done += n;
+        if (err || n != part) return err ? err : ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
 }
 
 static esp_err_t file_seek(void *ctx, uintptr_t native, int64_t offset,
@@ -243,6 +360,9 @@ static esp_err_t mkdir_path(void *ctx, const char *path)
 {
     char name[FAT_PATH_SIZE];
     esp_err_t err = path_for(ctx, path, false, true, name);
+#ifdef EG_STORAGE_RESERVE
+    if (!err) err = space(ctx, 0, 0, 3);
+#endif
     return err ? err : map_error(ctx, f_mkdir(name));
 }
 
@@ -259,6 +379,9 @@ static esp_err_t rename_path(void *ctx, const char *from, const char *to)
     esp_err_t err = path_for(ctx, from, false, true, src);
     if (err) return err;
     err = path_for(ctx, to, false, true, dst);
+#ifdef EG_STORAGE_RESERVE
+    if (!err) err = space(ctx, 0, 0, 2);
+#endif
     return err ? err : map_error(ctx, f_rename(src, dst));
 }
 

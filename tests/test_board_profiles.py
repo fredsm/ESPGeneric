@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools.board_profiles import ProfileError, generate, load_registry, resolve, validate_board
+from tools.board_profiles import ProfileError, memory_options, generate, load_registry, resolve, validate_board
 
 
 class BoardProfileTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class BoardProfileTests(unittest.TestCase):
 
     def test_every_memory_variant(self):
         for board in self.registry.values():
-            for memory in board["memory_variants"]:
+            for memory in memory_options(board):
                 with self.subTest(board=board["id"], variant=memory["id"]):
                     profile = resolve(self.registry, board["id"], memory["id"])
                     with tempfile.TemporaryDirectory() as directory:

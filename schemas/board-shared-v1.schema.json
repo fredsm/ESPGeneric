@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "Shared hardware fields, additive only",
+  "properties": {
+    "target": {
+      "$ref": "board-v2.schema.json#/properties/target"
+    },
+    "routing_verified": {
+      "$ref": "board-v2.schema.json#/properties/routing_verified"
+    },
+    "primary_console": {
+      "$ref": "board-v2.schema.json#/properties/primary_console"
+    },
+    "native_radio": {
+      "$ref": "board-v2.schema.json#/properties/native_radio"
+    },
+    "reserved_pins": {
+      "$ref": "board-v2.schema.json#/properties/reserved_pins"
+    },
+    "required_drivers": {
+      "$ref": "board-v2.schema.json#/properties/required_drivers"
+    },
+    "init": {
+      "$ref": "board-v2.schema.json#/properties/init"
+    },
+    "assignable_pins": {
+      "$ref": "board-v2.schema.json#/properties/assignable_pins"
+    },
+    "identity": {
+      "$ref": "board-v2.schema.json#/properties/identity"
+    },
+    "routing_reference": {
+      "$ref": "board-v2.schema.json#/properties/routing_reference"
+    },
+    "input_only_pins": {
+      "$ref": "board-v2.schema.json#/properties/input_only_pins"
+    },
+    "interfaces": {
+      "$ref": "board-v2.schema.json#/properties/interfaces"
+    },
+    "devices": {
+      "$ref": "board-v2.schema.json#/properties/devices"
+    },
+    "ethernet": {
+      "$ref": "board-v2.schema.json#/properties/ethernet"
+    },
+    "companion": {
+      "$ref": "board-v2.schema.json#/properties/companion"
+    },
+    "lcd_spi": {
+      "$ref": "board-v2.schema.json#/properties/lcd_spi"
+    },
+    "lcd_rgb": {
+      "$ref": "board-v2.schema.json#/properties/lcd_rgb"
+    },
+    "lcd_dsi": {
+      "$ref": "board-v2.schema.json#/properties/lcd_dsi"
+    },
+    "touch": {
+      "$ref": "board-v2.schema.json#/properties/touch"
+    },
+    "buttons": {
+      "$ref": "board-v2.schema.json#/properties/buttons"
+    },
+    "encoder": {
+      "$ref": "board-v2.schema.json#/properties/encoder"
+    },
+    "extends": {
+      "$ref": "board-v2.schema.json#/properties/id"
+    }
+  }
+}

@@ -32,6 +32,10 @@ typedef struct {
     uint32_t dropped;
     uint8_t head, count;
     bool dispatching;
+#ifdef EG_CPU_SLICE_US
+    uint8_t batch, high_water;
+    uint32_t time_yields;
+#endif
 } eg_event_bus_t;
 
 void eg_events_init(eg_event_bus_t *bus);

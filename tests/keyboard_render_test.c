@@ -189,7 +189,12 @@ static void incremental(void)
     restrict_region=true;unsigned before=writes;
     tap(EG_KEYBOARD_KEY_CHARACTER,'q');pump(3);drain();assert(writes>before);text("q");
     before=writes;
-    tap(EG_KEYBOARD_KEY_BACKSPACE,0);tap(EG_KEYBOARD_KEY_CHARACTER,'w');pump(6);
+    tap(EG_KEYBOARD_KEY_BACKSPACE,0);tap(EG_KEYBOARD_KEY_CHARACTER,'w');
+#ifdef EG_LIMIT_INPUT_MAX
+    pump(4);pump(2);
+#else
+    pump(6);
+#endif
     text("w");drain();assert(writes>before); /* same length/cursor, different text */
     restrict_region=false;
     tap(EG_KEYBOARD_KEY_CASE,0);pump(3);assert(!modal.binding.methods);

@@ -1,4 +1,7 @@
 #include "eg_automation.h"
+#ifdef EG_LIMIT_AUTOMATION_MAX
+#include "eg_workload.h"
+#endif
 #include <string.h>
 
 #if UINTPTR_MAX == UINT32_MAX
@@ -218,6 +221,14 @@ esp_err_t eg_automation_put(eg_automation_t *m,const eg_automation_rule_t *rule)
     uint8_t i=index_of(m,rule->id);
     if(i!=EG_AUTOMATION_NONE&&i==m->active)return ESP_ERR_INVALID_STATE;
     if(i==EG_AUTOMATION_NONE){
+#ifdef EG_LIMIT_AUTOMATION_MAX
+        /* Restore the persisted catalog before applying live admission limits. */
+        if(m->started && m->count>=EG_WORK_ALLOWANCE(AUTOMATION,EG_AUTOMATION_LIMIT,
+                                                     EG_RESOURCE_COUNT,eg_work_pressure())){
+            eg_work_refused(EG_REFUSE_AUTOMATION);
+            return ESP_ERR_NO_MEM;
+        }
+#endif
         for(i=0;i<EG_AUTOMATION_LIMIT&&m->slots[i].rule.id;++i){}
         if(i==EG_AUTOMATION_LIMIT)return ESP_ERR_NO_MEM;
     }

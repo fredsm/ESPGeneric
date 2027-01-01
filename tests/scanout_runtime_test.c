@@ -1,4 +1,9 @@
 #include <assert.h>
+#ifdef EG_LIMIT_SCANOUT_MAX
+#include "eg_pressure.h"
+static unsigned denied;
+void eg_work_refused(unsigned reason){assert(reason==EG_REFUSE_SCANOUT);++denied;}
+#endif
 #include <string.h>
 #include "eg_lcd_rgb.h"
 #include "eg_lcd_dsi.h"
@@ -126,6 +131,12 @@ static void run(bool dsi){
     fail_del=false;assert(!eg_display_stop(&d)&&!res.count&&!active&&!ldo_installed&&!bus_installed);
 }
 int main(void){
+#ifdef EG_LIMIT_SCANOUT_MAX
+    largest+=16;free_psram+=16;
+    assert(eg_scanout_admit(sizeof(frame)+16)==ESP_ERR_NO_MEM);
+    assert(denied==1);
+    largest-=16;free_psram-=16;
+#endif
     rb=(eg_board_lcd_rgb_t){.timing=timing,.pclk=17,.hsync=18,.vsync=19,.de=20,.disp=21};
     for(unsigned k=0;k<16;k++)rb.data[k]=k+1;
     db=(eg_board_lcd_dsi_t){.timing=timing,.lanes=2,.lane_mbps=500,.reset=22,.phy_ldo=3,.init=seq,.init_count=3};

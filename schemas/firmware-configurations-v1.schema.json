@@ -4,7 +4,17 @@
   "type": "array",
   "minItems": 1,
   "items": {
-    "$ref": "build-profile-v1.schema.json",
-    "required": ["id"]
+    "type": "object",
+    "oneOf": [
+      {
+        "$ref": "build-profile-v1.schema.json"
+      },
+      {
+        "$ref": "build-profile-v2.schema.json"
+      }
+    ],
+    "required": [
+      "id"
+    ]
   }
 }

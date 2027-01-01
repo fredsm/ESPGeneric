@@ -125,6 +125,10 @@ esp_err_t eg_power_request(eg_power_t *manager, unsigned owner, unsigned require
 esp_err_t eg_power_release(eg_power_t *manager, unsigned owner, unsigned requirements);
 /* Mark activity explicitly; no periodic sampling, event or timer. Actual
  * policy/ownership transitions also reset the activity timestamp. */
+#ifdef EG_WORK_MONITOR
+/* Caller exclusively owns this power tag until the initial paint ends. */
+esp_err_t eg_power_paint(eg_power_t *manager,unsigned owner,bool begin);
+#endif
 esp_err_t eg_power_activity(eg_power_t *manager);
 /* Read-only even during event dispatch. policy_allows_light_sleep is only
  * a local policy gate: hardware, other managers and wake sources are NOT

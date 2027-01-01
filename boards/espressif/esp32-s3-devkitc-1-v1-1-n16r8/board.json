@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "id": "esp32-s3-devkitc-1-v1-1-n16r8",
   "name": "Espressif ESP32-S3-DevKitC-1 v1.1 N16R8",
   "target": "esp32s3",
@@ -56,23 +56,6 @@
   ],
   "required_drivers": [],
   "init": "none",
-  "default_variant": "f16r0",
-  "memory_variants": [
-    {
-      "id": "f16r0",
-      "flash_mb": 16,
-      "flash_mode": "dio",
-      "psram_mb": 0,
-      "psram_mode": "none"
-    },
-    {
-      "id": "f16r8-octal",
-      "flash_mb": 16,
-      "flash_mode": "dio",
-      "psram_mb": 8,
-      "psram_mode": "octal"
-    }
-  ],
   "identity": {
     "manufacturer": "Espressif",
     "model": "ESP32-S3-DevKitC-1-N16R8",
@@ -144,5 +127,12 @@
       "driver": "uart",
       "interface": "header-uart"
     }
-  ]
+  ],
+  "installed_memory": {
+    "flash_mb": 16,
+    "flash_mode": "dio",
+    "psram_mb": 8,
+    "psram_mode": "octal",
+    "psram_status": "specified"
+  }
 }

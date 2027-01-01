@@ -56,7 +56,7 @@ def inputs(build, allow_unprovisioned=False):
 
 def sd_binding(board, device_id):
     """Recovery never probes pins; select exactly one verified dedicated SD binding."""
-    require(board.get("schema_version") == 2 and board.get("routing_verified"),
+    require(board.get("schema_version") in (2, 3) and board.get("routing_verified"),
             "native SD recovery requires verified v2 board routing")
     matches = [d for d in board["devices"] if d["id"] == device_id and
                d["driver"] in ("storage-sdspi", "storage-sdmmc")]

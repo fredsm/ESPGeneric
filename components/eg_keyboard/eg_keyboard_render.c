@@ -1,4 +1,5 @@
 #include "eg_keyboard_render.h"
+#include "eg_render_limits.h"
 #include <string.h>
 #if UINTPTR_MAX == UINT32_MAX
 _Static_assert(sizeof(eg_keyboard_render_t)<=56,"keyboard render progress budget");
@@ -69,7 +70,7 @@ static uint8_t scale_for(uint16_t w,uint16_t h,uint8_t cells)
 static eg_display_region_t box(eg_keyboard_rect_t r)
 { return (eg_display_region_t){r.x,r.y,r.width,r.height}; }
 static esp_err_t packet(eg_keyboard_render_t *r,const eg_keyboard_modal_t *m,eg_display_t *d,
-    const eg_keyboard_view_t *v,void *scratch)
+    const eg_keyboard_view_t *v,void *scratch,size_t bytes)
 {
     const uint8_t format=d->provider->info.format;
     uint32_t fg=format==EG_DISPLAY_MONO1?1:format==EG_DISPLAY_RGB565?0xffff:0xffffff;
@@ -107,7 +108,7 @@ static esp_err_t packet(eg_keyboard_render_t *r,const eg_keyboard_modal_t *m,eg_
         scale=scale_for((uint16_t)(p.width-2u*r->layout.padding),(uint16_t)(p.height-2u*r->layout.padding),(uint8_t)count);
         text=label;
     }
-    esp_err_t err=eg_render_keyboard_packet(d,&p,text,count,scale,fg,bg,flags,caret,scratch,EG_UI_RENDER_SCRATCH,&r->x,&r->y);
+    esp_err_t err=eg_render_keyboard_packet(d,&p,text,count,scale,fg,bg,flags,caret,scratch,bytes,&r->x,&r->y);
     if(!err&&r->y==p.height){
         r->dirty&=~BIT(r->region);r->region=NONE;r->x=r->y=0;
     }
@@ -124,7 +125,7 @@ esp_err_t eg_keyboard_render_step(eg_keyboard_render_t *r,eg_keyboard_modal_t *m
 {
     if(!pending)return ESP_ERR_INVALID_ARG;
     *pending=false;
-    if(!r||!parent||!parent->ui||!parent->display||!scratch||capacity<EG_UI_RENDER_SCRATCH||!budget)return ESP_ERR_INVALID_ARG;
+    if(!r||!parent||!parent->ui||!parent->display||!scratch||capacity<EG_RENDER_MIN_BYTES||!budget)return ESP_ERR_INVALID_ARG;
     if(!m||m->result!=EG_KEYBOARD_MODAL_ACTIVE){
         if(r->token||r->valid){eg_ui_render_invalidate(parent);*r=(eg_keyboard_render_t){0};}
         return eg_ui_render_step(parent,parent_focus,budget,scratch,capacity,pending);
@@ -157,10 +158,11 @@ esp_err_t eg_keyboard_render_step(eg_keyboard_render_t *r,eg_keyboard_modal_t *m
     }
     r->valid=true;r->token=m->token;r->revision=m->revision;
     r->mode=m->mode;r->page=m->page;r->uppercase=m->uppercase;r->focus=focus;
-    if(budget>EG_UI_RENDER_PACKET_LIMIT)budget=EG_UI_RENDER_PACKET_LIMIT;
+    size_t bytes=eg_render_limits(&budget);
+    if(bytes>capacity)bytes=capacity;
     while(budget--&&r->dirty){
         if(r->region==NONE){r->region=0;while(!(r->dirty&BIT(r->region)))++r->region;}
-        esp_err_t err=packet(r,m,parent->display,&v,scratch);
+        esp_err_t err=packet(r,m,parent->display,&v,scratch,bytes);
         if(err)return fail(r,m,parent,err);
     }
     if(!r->dirty&&!m->binding.methods){

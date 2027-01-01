@@ -29,7 +29,9 @@
     "mode": "generic-configurable",
     "preset": "minimal",
     "features": [],
-    "drivers": ["diagnostic-loopback"],
+    "drivers": [
+      "diagnostic-loopback"
+    ],
     "exclude": []
   },
   {
@@ -40,14 +42,49 @@
     "mode": "generic-configurable",
     "preset": "minimal",
     "features": [],
-    "drivers": ["diagnostic-loopback"],
+    "drivers": [
+      "diagnostic-loopback"
+    ],
     "exclude": []
   },
   {
-    "schema_version": 1,
+    "schema_version": 2,
+    "id": "devkitc-s3-minimal",
+    "board": "esp32-s3-devkitc-1-v1-1-n16r8",
+    "enable_psram": false,
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [],
+    "drivers": [],
+    "exclude": []
+  },
+  {
+    "schema_version": 2,
+    "id": "devkitc-s3-psram",
+    "board": "esp32-s3-devkitc-1-v1-1-n16r8",
+    "enable_psram": true,
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [],
+    "drivers": [],
+    "exclude": []
+  },
+  {
+    "schema_version": 2,
+    "id": "function-ev-p4-minimal",
+    "board": "esp32-p4-function-ev-board-v1-5-2",
+    "enable_psram": false,
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [],
+    "drivers": [],
+    "exclude": []
+  },
+  {
+    "schema_version": 2,
     "id": "guition-p4-bringup-rev0-1",
-    "board": "guition-jc4880p443c-i-w-y",
-    "variant": "f16r0-rev0-1",
+    "board": "guition-jc4880p443c-i-w-y-rev0-1",
+    "enable_psram": false,
     "mode": "board-specific",
     "preset": "minimal",
     "features": [
@@ -57,10 +94,10 @@
     "exclude": []
   },
   {
-    "schema_version": 1,
+    "schema_version": 2,
     "id": "guition-p4-bringup-rev3",
     "board": "guition-jc4880p443c-i-w-y",
-    "variant": "f16r0-rev3",
+    "enable_psram": false,
     "mode": "board-specific",
     "preset": "minimal",
     "features": [
@@ -70,21 +107,23 @@
     "exclude": []
   },
   {
-    "schema_version": 1,
+    "schema_version": 2,
     "id": "guition-p4-psram-rev3",
     "board": "guition-jc4880p443c-i-w-y",
-    "variant": "f16r32-hex-rev3",
+    "enable_psram": true,
     "mode": "board-specific",
     "preset": "minimal",
-    "features": ["serial-console"],
+    "features": [
+      "serial-console"
+    ],
     "drivers": [],
     "exclude": []
   },
   {
-    "schema_version": 1,
+    "schema_version": 2,
     "id": "guition-p4-services-rev3",
     "board": "guition-jc4880p443c-i-w-y",
-    "variant": "f16r32-hex-rev3",
+    "enable_psram": true,
     "mode": "board-specific",
     "preset": "minimal",
     "features": [
@@ -100,5 +139,401 @@
     ],
     "drivers": [],
     "exclude": []
+  },
+  {
+    "schema_version": 2,
+    "id": "devkitc-s3-budget-demo",
+    "board": "esp32-s3-devkitc-1-v1-1-n16r8",
+    "enable_psram": true,
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [
+      "serial-console",
+      "system-info"
+    ],
+    "drivers": [],
+    "exclude": [],
+    "resources": {
+      "psram": {
+        "reserve_bytes": 65536,
+        "diagnostics": {
+          "min_bytes": 4096,
+          "preferred_percent": 5,
+          "max_bytes": 131072,
+          "members": {
+            "serial-console": {
+              "min_bytes": 1024,
+              "preferred_percent": 25,
+              "max_bytes": 32768
+            },
+            "system-info": {
+              "min_bytes": 4096,
+              "preferred_percent": 50,
+              "max_bytes": 98304
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "schema_version": 2,
+    "id": "guition-p4-budget-demo",
+    "board": "guition-jc4880p443c-i-w-y",
+    "enable_psram": true,
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [
+      "serial-console",
+      "system-info"
+    ],
+    "drivers": [],
+    "exclude": [],
+    "resources": {
+      "psram": {
+        "reserve_bytes": 65536,
+        "diagnostics": {
+          "min_bytes": 4096,
+          "preferred_percent": 5,
+          "max_bytes": 131072,
+          "members": {
+            "serial-console": {
+              "min_bytes": 1024,
+              "preferred_percent": 25,
+              "max_bytes": 32768
+            },
+            "system-info": {
+              "min_bytes": 4096,
+              "preferred_percent": 50,
+              "max_bytes": 98304
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "schema_version": 2,
+    "id": "devkitc-s3-adaptive-demo",
+    "board": "esp32-s3-devkitc-1-v1-1-n16r8",
+    "enable_psram": true,
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [
+      "serial-console",
+      "tool-console",
+      "reference-tools",
+      "ota",
+      "ota-activation"
+    ],
+    "drivers": [
+      "storage-flash"
+    ],
+    "exclude": [],
+    "resources": {
+      "flash": {
+        "application_bytes": 1048576,
+        "growth_bytes": 262144,
+        "preferred_percent": 15,
+        "max_slot_bytes": 3145728
+      },
+      "storage": {
+        "reserve_bytes": 131072,
+        "volume": {
+          "min_bytes": 0,
+          "preferred_percent": 85,
+          "max_bytes": 16777216
+        },
+        "transfer": {
+          "min_bytes": 512,
+          "preferred_percent": 50,
+          "max_bytes": 4096
+        },
+        "cache": {
+          "min_bytes": 0,
+          "preferred_percent": 25,
+          "max_bytes": 2048
+        }
+      },
+      "handles": {
+        "files": {
+          "min_count": 1,
+          "preferred_percent": 75,
+          "max_count": 4
+        }
+      },
+      "queue": {
+        "events": {
+          "min_count": 2,
+          "preferred_percent": 75,
+          "max_count": 8
+        },
+        "tools": {
+          "min_count": 1,
+          "preferred_percent": 100,
+          "max_count": 2
+        }
+      },
+      "cpu": {
+        "slice_us": 2000,
+        "max_batch": 6
+      }
+    }
+  },
+  {
+    "schema_version": 2,
+    "id": "guition-p4-adaptive-demo",
+    "board": "guition-jc4880p443c-i-w-y",
+    "enable_psram": true,
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [
+      "serial-console",
+      "tool-console",
+      "reference-tools",
+      "ota",
+      "ota-activation"
+    ],
+    "drivers": [
+      "storage-flash"
+    ],
+    "exclude": [],
+    "resources": {
+      "flash": {
+        "application_bytes": 1048576,
+        "growth_bytes": 262144,
+        "preferred_percent": 15,
+        "max_slot_bytes": 3145728
+      },
+      "storage": {
+        "reserve_bytes": 131072,
+        "volume": {
+          "min_bytes": 0,
+          "preferred_percent": 85,
+          "max_bytes": 16777216
+        },
+        "transfer": {
+          "min_bytes": 512,
+          "preferred_percent": 50,
+          "max_bytes": 4096
+        },
+        "cache": {
+          "min_bytes": 0,
+          "preferred_percent": 25,
+          "max_bytes": 2048
+        }
+      },
+      "handles": {
+        "files": {
+          "min_count": 1,
+          "preferred_percent": 75,
+          "max_count": 4
+        }
+      },
+      "queue": {
+        "events": {
+          "min_count": 2,
+          "preferred_percent": 75,
+          "max_count": 8
+        },
+        "tools": {
+          "min_count": 1,
+          "preferred_percent": 100,
+          "max_count": 2
+        }
+      },
+      "cpu": {
+        "slice_us": 2000,
+        "max_batch": 6
+      }
+    }
+  },
+  {
+    "schema_version": 2,
+    "id": "devkitc-s3-workload-demo",
+    "board": "esp32-s3-devkitc-1-v1-1-n16r8",
+    "enable_psram": true,
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [
+      "automation-persistence",
+      "automation-reference",
+      "ota-console",
+      "ota-https",
+      "power",
+      "serial-console",
+      "system-diagnostics",
+      "system-info",
+      "web-panel",
+      "ui-render",
+      "ui-input",
+      "ui-keyboard"
+    ],
+    "drivers": [],
+    "exclude": [],
+    "resources": {
+      "buffers": {
+        "render": {
+          "min_bytes": 128,
+          "preferred_percent": 50,
+          "max_bytes": 512
+        },
+        "https": {
+          "min_bytes": 32,
+          "preferred_percent": 25,
+          "max_bytes": 256
+        },
+        "ota": {
+          "min_bytes": 256,
+          "preferred_percent": 50,
+          "max_bytes": 1024
+        }
+      },
+      "handles": {
+        "interfaces": {
+          "min_count": 1,
+          "preferred_percent": 100,
+          "max_count": 3
+        },
+        "sessions": {
+          "min_count": 0,
+          "preferred_percent": 100,
+          "max_count": 1
+        }
+      },
+      "queue": {
+        "refresh": {
+          "min_count": 4,
+          "preferred_percent": 50,
+          "max_count": 16
+        },
+        "input": {
+          "min_count": 2,
+          "preferred_percent": 50,
+          "max_count": 8
+        },
+        "automation": {
+          "min_count": 2,
+          "preferred_percent": 75,
+          "max_count": 8
+        },
+        "tools": {
+          "min_count": 1,
+          "preferred_percent": 100,
+          "max_count": 2,
+          "members": {
+            "tool-1": {
+              "min_count": 0,
+              "preferred_percent": 100,
+              "max_count": 1
+            },
+            "tool-2": {
+              "min_count": 0,
+              "preferred_percent": 100,
+              "max_count": 1
+            },
+            "tool-3": {
+              "min_count": 0,
+              "preferred_percent": 100,
+              "max_count": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "schema_version": 2,
+    "id": "guition-p4-workload-demo",
+    "board": "guition-jc4880p443c-i-w-y",
+    "enable_psram": true,
+    "mode": "board-specific",
+    "preset": "minimal",
+    "features": [
+      "automation-persistence",
+      "automation-reference",
+      "ota-console",
+      "ota-https",
+      "power",
+      "serial-console",
+      "system-diagnostics",
+      "system-info",
+      "web-panel",
+      "ui-render",
+      "ui-input",
+      "ui-keyboard"
+    ],
+    "drivers": [],
+    "exclude": [],
+    "resources": {
+      "buffers": {
+        "render": {
+          "min_bytes": 128,
+          "preferred_percent": 50,
+          "max_bytes": 512
+        },
+        "https": {
+          "min_bytes": 32,
+          "preferred_percent": 25,
+          "max_bytes": 256
+        },
+        "ota": {
+          "min_bytes": 256,
+          "preferred_percent": 50,
+          "max_bytes": 1024
+        }
+      },
+      "handles": {
+        "interfaces": {
+          "min_count": 1,
+          "preferred_percent": 100,
+          "max_count": 3
+        },
+        "sessions": {
+          "min_count": 0,
+          "preferred_percent": 100,
+          "max_count": 1
+        }
+      },
+      "queue": {
+        "refresh": {
+          "min_count": 4,
+          "preferred_percent": 50,
+          "max_count": 16
+        },
+        "input": {
+          "min_count": 2,
+          "preferred_percent": 50,
+          "max_count": 8
+        },
+        "automation": {
+          "min_count": 2,
+          "preferred_percent": 75,
+          "max_count": 8
+        },
+        "tools": {
+          "min_count": 1,
+          "preferred_percent": 100,
+          "max_count": 2,
+          "members": {
+            "tool-1": {
+              "min_count": 0,
+              "preferred_percent": 100,
+              "max_count": 1
+            },
+            "tool-2": {
+              "min_count": 0,
+              "preferred_percent": 100,
+              "max_count": 1
+            },
+            "tool-3": {
+              "min_count": 0,
+              "preferred_percent": 100,
+              "max_count": 1
+            }
+          }
+        }
+      }
+    }
   }
 ]

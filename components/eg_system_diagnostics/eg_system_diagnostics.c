@@ -1,6 +1,21 @@
 #include "eg_system_diagnostics.h"
 static void put32(uint8_t *b,uint32_t v)
 {for(unsigned i=0;i<4;++i)b[i]=(uint8_t)(v>>(8*i));}
+#ifdef EG_WORK_MONITOR
+#include "eg_pressure.h"
+_Static_assert(EG_PRESSURE_WORDS*4 <= EG_MANAGEMENT_BYTES,"resource diagnostic frame");
+esp_err_t eg_system_resource_diagnostic(void *ctx,const uint8_t *req,size_t n,eg_management_value_t *out)
+{
+    (void)ctx;
+    if(!out)return ESP_ERR_INVALID_ARG;
+    *out=(eg_management_value_t){0};
+    uint32_t words[EG_PRESSURE_WORDS];
+    if(!req||n!=1||!eg_work_page(req[0],words))return ESP_ERR_INVALID_ARG;
+    for(unsigned i=0;i<EG_PRESSURE_WORDS;++i)put32(out->bytes+4*i,words[i]);
+    out->length=sizeof(words);
+    return ESP_OK;
+}
+#endif
 esp_err_t eg_system_diagnostics(void *ctx,const uint8_t *req,size_t n,eg_management_value_t *out)
 {
     (void)req;

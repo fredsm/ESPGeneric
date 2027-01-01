@@ -1,6 +1,6 @@
 # ESPGeneric | Project handover
 
-2026-12-31 | main | Phase 12 integration commit based on 8de222c. Includes the Guition USB console changes and offline work through 12X. User postponed hardware testing and wants the USB-primary image left installed. No device access or writes during the offline work. Guition alone selects USB Serial/JTAG. The board fingerprint isolates earlier UART builds. VFS hooks require CONFIG_VFS_SUPPORT_IO.
+2026-12-31 | main | Phase 13 release candidate based on f274088. Phase 13A–13X plan finalized in docs/stage-13.md. 13A offline audit complete in docs/stage-13a.md. 13B–13W complete offline. 13X local review complete. Verify full native CI on the Phase 13 commit before release. See docs/stage-13b.md for owner mapping, scalar grants, time windows and existing exclusive claims. User postponed hardware testing and wants the USB-primary image left installed. Guition alone selects USB Serial/JTAG. The board fingerprint isolates earlier UART builds. VFS hooks require CONFIG_VFS_SUPPORT_IO.
 
 12A complete. COM8 USB Serial/JTAG rechecked with EIM v5.5.2 venv Python and esptool 4.14.0 after temporary disconnect. ESP32-P4 v3.2, 40 MHz crystal, 16 MiB flash, security flags zero, Secure Boot and flash encryption disabled.
 
@@ -26,6 +26,20 @@ The generic s3-minimal and p4-minimal builds passed with ESP-IDF v5.5.2. All 18 
 
 ## What to check next
 
+### Phase 13 plan
+
+13J–13L implemented offline on main f274088. See docs/stage-13j-l.md. Startup validates physical flash, PSRAM and heaps. Configured RAM pools use protected reserves, capability-specific allocations, quiescent replacement and owner-verified release. The first consumer is opted-in serial console heap history. No other service buffers migrated.
+
+13M–13O implemented offline. Firmware settings opt into factory or A/B planning, fixed recovery compatibility checks, runtime FAT quotas, transfer and read cache limits, file, event and tool admission and cooperative CPU slices. Changed maps require separate provisioning review. No live migration.
+
+13P–13R implementation in docs/stage-13p-r.md. Added optional scanout, raster, input, interface, HTTPS and OTA limits. Foreground and background runs share token-backed member accounting with automation. Execution grants cover tool slots. The serial console owns the demo sessions. Physical display and radio paths remain unqualified.
+
+13S–13U implemented offline. See docs/stage-13s-u.md. Added shared heap pressure detection with hysteresis, power-aware refresh and dispatch, bounded initial paint boost, cache and tool accounting, console output and system read operation 23. Pressure is sampled at service boundaries. Internal heap and fragmentation trigger reductions. PSRAM and DMA checks remain separate.
+
+13V–13X local release review in docs/stage-13v-x.md. The Phase 13 push to main selects full native CI (256 + 14 cases, plus matched service pairs). Check the GitHub Actions run for that commit and investigate any failures. Pinned container and hosted dependencies unavailable locally. Deployment remains on hold. Keep all board testing paused.
+
+13A–13I foundations. One exact v3 physical variant per file, optional shared definitions and v2 firmware enablement. Bare Guition ID selects rev3. Legacy early labels map to the rev0-1 board. Rev3 32 MiB HEX remains provisional. Early P4 and Function EV PSRAM remain unknown and disabled. Migrated physical OTA identities change. All 24 lifecycle labels assigned. Track categories and tool operations separately. Firmware configurations own category and individual tool minimums, preferred percentages and hard maximums. Managers arbitrate at runtime from stable usable pools and category targets. Existing dynamic power management remains. No separate policy files. Keep optional accounting out of minimal builds. Physical heap, timing and stack measurements deferred.
+
 ### Agreed Guition roadmap
 
 - 12C blocked on normal-mode USB enumeration. User wants USB build left installed. No rollback. Next try passive P4 UART0 ROM capture on a confirmed connector if available. USB-primary firmware may stop UART output after ROM. Once booting normally verify USB interactive commands and three cold starts. Leave C6 firmware untouched.
@@ -40,10 +54,29 @@ User postponed physical testing. Continue offline only, no flash or board access
 
 ### Verification
 
+2026-12-31 13V–13X on main, Phase 13 candidate based on f274088. Generated 270 CI cases, 17 named configurations and 15 storage/OTA capacity profiles with tools.verify_phase13. Both host targets passed 10,000 event/tool rounds and 100 pressure recoveries. All 259 host tests and 22 focused tests passed (260 distinct). Schemas, links and whitespace passed. Four generic IDF v5.5.2 rebuilds passed artifact, composition and budget checks with 8–16 bytes added DIRAM and unchanged sampled frames versus 13A. Matched 32-module service pairs passed digest, layout, OTA identity and symbol checks. Adaptive binary/DIRAM growth in bytes was 5808/272 S3 and 6160/264 P4. No hardware access.
+
+2026-12-31 13S–13U on main f274088, uncommitted. Both IDF v5.5.2 workload demos passed image, partition, composition, artifact and symbol checks (605440 S3 and 668096 P4 bytes). Both UI-only owner paths passed syntax checks with the workload SDK headers. Legacy S3 reference PSRAM and P4 rev3 bring-up retained previous binary and DIRAM sizes and excluded monitoring symbols. Simulated 10,000 pressure/recovery cycles per target and passed 12 focused telemetry, storage and grant tests. Validated 17 configurations, 270 CI case resolutions, schemas and links. All 258 host tests passed. Three final scanout and authenticated service checks passed, including simulated OTA trials and the resource page. Whitespace checks passed. Full native matrix, physical power, sleep, latency and real fragmentation remain unverified. No board access.
+
+2026-12-31 13P–13R on main f274088, uncommitted. IDF v5.5.2 devkitc-s3-workload-demo (603680 bytes) and guition-p4-workload-demo (665984 bytes) passed final composition, artifact, partition and grant symbol checks. Schemas, 17 firmware configurations, 270 case resolutions, links and whitespace passed. Host cases include portrait/landscape packet resizing, scanout refusal, input batching, network pressure, local and HTTPS OTA faults, simulated P4 accept/reject trials and tool cancellation. All 257 host tests passed across four groups after rerunning the 72-test group with the keyboard catalog assertion scoped to the two opt-in demos. Eight final keyboard and workload tests passed with split six-event input and failed cleanup retention. No hardware access. Full native matrix and device measurements remain pending.
+
+2026-12-31 13M–13O on main f274088, uncommitted. IDF v5.5.2 S3 and Guition P4 adaptive demos passed composition, artifact, partition and symbol checks (311344 and 331456 byte binaries, identical 2490368 byte A/B slots). Legacy reference PSRAM and rev3 bring-up passed budgets with unchanged sizes and no budget symbols. All 254 host tests passed, with 30 focused tests rerun after cache changes. Simulated 32 media remounts and 500 steps per continuously due tool in 1000 pumps. Checked schemas, 15 configurations, 270 case resolutions, links and whitespace. Full native matrix, real timing and media behavior remain unverified. No hardware access.
+
+2026-12-31 13J–13L on main f274088, uncommitted. Both IDF v5.5.2 budget demos passed composition and allocator/lifecycle symbol checks. S3 reference PSRAM and P4 rev3 bring-up passed artifact, flash layout, budget and composition checks without allocator symbols. Bin/DIRAM 176016/52019 and 190544/71214. Guition verifier passed. Resolved 270 CI cases, validated 13 configurations, schemas, documentation and whitespace. All 249 host tests passed after separating the generated test headers. Temporary stress checks per target passed 10,000 simulated pressure cycles with zero final outstanding bytes and 32 dual-pool rounds including partial startup rollback. No hardware access. Full native CI deferred.
+
+2026-12-31 13G–13I on main f274088, uncommitted. Full host run passed 247 tests. Later focused runs passed 11 configuration and migration tests plus four runtime tests including generated tables on both profiles and 1,025 fair-share cases. Validated schemas, 13 configurations, 270 CI case resolutions, links, example and whitespace. IDF v5.5.2 built devkitc-s3-budget-demo and guition-p4-budget-demo with expected composition and linked budget tables. Legacy S3 reference-psram and P4 rev3 bring-up builds retained 13F sizes and passed artifact, layout, budget and composition checks with no budget symbols. Full native CI deferred. No hardware access.
+
+2026-12-31 13C–13F on main f274088 plus working changes. All 241 host tests passed, 96 focused checks passed and all seven migration tests passed after adding shared-field isolation coverage. Schema and documentation link checks passed. Resolved all 270 CI cases and generated headers for 21 physical cases and 11 named configurations. Native IDF v5.5.2 S3 N16R8 with PSRAM and Guition rev3 bring-up without PSRAM passed artifact, layout, budget and composition checks. Guition verifier passed. Full native CI and hardware qualification remain pending. No hardware access.
+
+2026-12-31 13B on main at f274088 plus working changes. All 76 focused host tests passed including contract, storage, coexistence, power and Guition services. Compiled contract and test sources on both IDF v5.5.2 toolchains. All four 13A native builds passed artifact, flash layout, size and composition checks with identical manifest hashes and no unused grant functions linked. Verified 24 owner labels, documentation links and whitespace. No device access. Full CI pending.
+
+2026-12-31 13A on f274088. IDF v5.5.2 minimal and stage6-headless-complete builds passed artifact, layout, budget and symbol checks on both targets. DIRAM minimal/headless S3 48935/55095, P4 66624/74414 bytes. Both minimal CI margins 1992 bytes. Inspected ELF objects and sampled compiler stack frames. All 61 focused host tests passed. Checked the four documented results, six partition layouts, audit links and whitespace.
+
 2026-12-31 after 12X, 233 host tests passed across four groups using IDF Python and MSYS2 UCRT64. Added a further mismatched ELF and corrupt image test, then all 24 focused CI, bring-up and verifier tests passed. All five registries, six board documents, firmware catalog schema, Bash syntax and Git whitespace checks passed. Fast plan 10 cases. Full and working-tree plans selected 270 (256 + 14), not compiled as a full matrix. Recheck target identity when hardware testing resumes.
 
 ## Repository references
 
+- docs/stage-13.md, docs/stage-13a.md, docs/stage-13b.md, docs/stage-13c-f.md, docs/stage-13g-i.md, docs/stage-13j-l.md, docs/stage-13m-o.md, docs/stage-13p-r.md, docs/stage-13s-u.md and docs/stage-13v-x.md
 - docs/stage-12.md
 - docs/board-profiles.md
 - docs/build-composition.md
@@ -51,7 +84,7 @@ User postponed physical testing. Continue offline only, no flash or board access
 
 ## Recent changes
 
-- Phase 12 integration on main after 8de222c covers USB console follow-up and offline 12D–12X. Check the full native CI result for this commit before release.
+- f274088 Phase 12 integration covers USB console follow-up and offline 12D–12X. Check the full native CI result for this commit before release.
 - ad263cd Stage 12A-12C: prepare revision-aware Guition hardware bring-up
 - caedea5 Add portable VS Code firmware build, flash and monitor tasks
 - 339fdd1 Merge branch 'main' of https://github.com/fredsm/ESPGeneric

@@ -8,6 +8,10 @@ endif()
 
 # Resolve the physical profile before ESP-IDF resolves component dependencies.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(ESPGENERIC_RESOURCE_PROFILE "" CACHE FILEPATH "Selected firmware configuration snapshot")
+if(ESPGENERIC_RESOURCE_PROFILE)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ESPGENERIC_RESOURCE_PROFILE}")
+endif()
 set(ESPGENERIC_BOARD "" CACHE STRING "Board profile ID")
 set(ESPGENERIC_MEMORY "" CACHE STRING "Board memory variant")
 set(ESPGENERIC_MODE "board-specific" CACHE STRING "Firmware build mode")
@@ -27,7 +31,7 @@ get_filename_component(EG_CONFIG_PATH "${SDKCONFIG}" ABSOLUTE BASE_DIR "${CMAKE_
 if(NOT EG_CONFIG_PATH STREQUAL "${CMAKE_BINARY_DIR}/sdkconfig")
     message(FATAL_ERROR "Use the per-build SDKCONFIG at <build directory>/sdkconfig")
 endif()
-file(GLOB_RECURSE EG_BOARD_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/boards/*/board.json")
+file(GLOB_RECURSE EG_BOARD_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/boards/*/board.json" "${CMAKE_CURRENT_SOURCE_DIR}/boards/shared/*.json")
 file(GLOB_RECURSE EG_MODULE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/features/*/manifest.json"
     "${CMAKE_CURRENT_SOURCE_DIR}/drivers/*/manifest.json")
@@ -36,6 +40,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/board_profiles.py"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/board_bindings.py"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/build_selection.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/resource_config.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/flash_layout.py"
     ${EG_BOARD_FILES} ${EG_MODULE_FILES} ${EG_PRESET_FILES})
 execute_process(COMMAND "${Python3_EXECUTABLE}"
     -m tools.build_selection
@@ -43,7 +49,7 @@ execute_process(COMMAND "${Python3_EXECUTABLE}"
     "--target=${EG_REQUESTED_TARGET}" "--out=${CMAKE_BINARY_DIR}/generated"
     "--mode=${ESPGENERIC_MODE}" "--preset=${ESPGENERIC_PRESET}"
     "--features=${ESPGENERIC_FEATURES}" "--drivers=${ESPGENERIC_DRIVERS}"
-    "--exclude=${ESPGENERIC_EXCLUDE}"
+    "--exclude=${ESPGENERIC_EXCLUDE}" "--resource-profile=${ESPGENERIC_RESOURCE_PROFILE}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     RESULT_VARIABLE EG_RESOLVER_RESULT)
 if(NOT EG_RESOLVER_RESULT EQUAL 0)
@@ -53,6 +59,9 @@ include("${EG_GENERATED_DIR}/selection.cmake")
 include("${EG_COMPOSITION_DIR}/selection.cmake")
 set(IDF_TARGET "${EG_RESOLVED_TARGET}" CACHE STRING "Processor selected by board" FORCE)
 set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.defaults;${EG_GENERATED_DIR}/sdkconfig.board")
+if(EG_OPTIONAL_PSRAM)
+    list(APPEND SDKCONFIG_DEFAULTS "${EG_COMPOSITION_DIR}/sdkconfig.optional-psram")
+endif()
 # The lightweight SPI transport does not require cache-disabled interrupts.
 if("eg_spi" IN_LIST EG_SELECTED_COMPONENTS OR "eg_storage_sdspi" IN_LIST EG_SELECTED_COMPONENTS OR "eg_ethernet_spi" IN_LIST EG_SELECTED_COMPONENTS OR "eg_lcd_spi" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.spi.defaults")
@@ -126,6 +135,9 @@ if("eg_wifi_hosted" IN_LIST EG_SELECTED_COMPONENTS)
     list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/optional_components/eg_wifi_hosted")
     list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.wifi-hosted.defaults")
 endif()
+if(EG_PLANNED_LAYOUT)
+    list(APPEND SDKCONFIG_DEFAULTS "${EG_COMPOSITION_DIR}/sdkconfig.layout")
+endif()
 set(COMPONENTS main ${EG_SELECTED_COMPONENTS})
 if(EG_ENABLE_PSRAM)
     list(APPEND COMPONENTS esp_psram)
@@ -136,6 +148,22 @@ if("eg_wifi_hosted" IN_LIST EG_SELECTED_COMPONENTS)
     idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_BINARY_DIR}/dependencies.lock")
 endif()
 project(espgeneric)
+
+if(EG_ADAPTIVE)
+    idf_build_get_property(eg_components BUILD_COMPONENTS)
+    foreach(component IN LISTS eg_components)
+        if(component MATCHES "^eg_" OR component STREQUAL "main")
+            idf_component_get_property(lib ${component} COMPONENT_LIB)
+            get_target_property(kind ${lib} TYPE)
+            if(NOT kind STREQUAL "INTERFACE_LIBRARY")
+                target_compile_options(${lib} PRIVATE "$<$<COMPILE_LANGUAGE:C>:-include${EG_COMPOSITION_DIR}/eg_adaptive_generated.h>")
+            endif()
+        endif()
+    endforeach()
+endif()
+if(EG_PLANNED_LAYOUT AND NOT CONFIG_PARTITION_TABLE_FILENAME STREQUAL "${EG_COMPOSITION_DIR}/partitions.csv")
+    message(FATAL_ERROR "Stale partition selection. Use a fresh build directory.")
+endif()
 
 if("eg_ota_single" IN_LIST EG_SELECTED_COMPONENTS)
     add_custom_target(eg_single_release_only

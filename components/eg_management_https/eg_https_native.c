@@ -1,4 +1,7 @@
 #include "eg_management_https.h"
+#if defined(EG_LIMIT_SESSIONS_MAX) || defined(EG_LIMIT_HTTPS_MAX)
+#include "eg_workload.h"
+#endif
 #include "esp_https_server.h"
 #include "mbedtls/platform_util.h"
 #include <string.h>
@@ -39,6 +42,12 @@ static esp_err_t api(httpd_req_t *r)
 {
     eg_https_t *h=r->user_ctx;
     if(!eg_http_local_address(h->server,r))return ESP_FAIL;
+#ifdef EG_LIMIT_SESSIONS_MAX
+    if(!EG_WORK_ALLOWANCE(SESSIONS,1,EG_RESOURCE_COUNT,eg_work_pressure())){
+        eg_work_refused(EG_REFUSE_HTTPS);
+        return empty(r,"503 Service Unavailable");
+    }
+#endif
     if(r->content_len<EG_MANAGEMENT_API_REQUEST_HEADER||
        r->content_len>EG_MANAGEMENT_API_REQUEST_MAX||httpd_req_get_hdr_value_len(r,"Transfer-Encoding"))
         return empty(r,"400 Bad Request");
@@ -48,9 +57,15 @@ static esp_err_t api(httpd_req_t *r)
     uint8_t token[EG_AUTH_TOKEN_BYTES]={0},frame[EG_MANAGEMENT_API_REQUEST_MAX]={0};
     if(!credential(r,token)){mbedtls_platform_zeroize(token,sizeof(token));return empty(r,"401 Unauthorized");}
     TickType_t start=xTaskGetTickCount(),limit=deadline_ticks();size_t used=0;
+    size_t chunk=sizeof(frame);
+#ifdef EG_LIMIT_HTTPS_MAX
+    chunk=EG_WORK_ALLOWANCE(HTTPS,chunk,EG_RESOURCE_BYTES,eg_work_pressure());
+#endif
     while(used<r->content_len&&(TickType_t)(xTaskGetTickCount()-start)<limit){
-        int n=httpd_req_recv(r,(char *)frame+used,r->content_len-used);
-        if(n<=0||((size_t)n>r->content_len-used))break;
+        size_t part=r->content_len-used;
+        if(part>chunk)part=chunk;
+        int n=httpd_req_recv(r,(char *)frame+used,part);
+        if(n<=0||(size_t)n>part)break;
         used+=(size_t)n;
     }
     bool offered=false;
@@ -84,6 +99,12 @@ static esp_err_t api(httpd_req_t *r)
 static esp_err_t start(eg_server_t *s,void *ctx,uint16_t port)
 {
     eg_https_t *h=ctx;
+#ifdef EG_LIMIT_SESSIONS_MAX
+    if(!EG_WORK_ALLOWANCE(SESSIONS,1,EG_RESOURCE_COUNT,eg_work_pressure())){
+        eg_work_refused(EG_REFUSE_HTTPS);
+        return ESP_ERR_NO_MEM;
+    }
+#endif
     h->lock=(portMUX_TYPE)portMUX_INITIALIZER_UNLOCKED;
     h->done=xSemaphoreCreateBinary();
     if(!h->done)return ESP_ERR_NO_MEM;

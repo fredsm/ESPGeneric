@@ -12,7 +12,7 @@ Stages 0-11 are implemented and covered by native CI and host regression tests f
 
 - **Native SDK:** ESP-IDF v5.5.2, C/C++ and FreeRTOS; Python tooling on the host. No Arduino or PlatformIO dependency.
 - **Small by default:** minimal firmware includes the core foundation and any board-required driver closure; optional services are compile-time selections.
-- **Board-aware:** verified logical devices, explicit memory variants, reserved pins and target-specific providers.
+- **Board-aware:** verified logical devices, installed memory, firmware PSRAM selection, reserved pins and target-specific providers.
 - **Cooperative execution:** shared owner-task lifecycles, bounded events, slots, buffers and deadlines instead of a task per manager or tool. Native SDK services may create their own tasks when activated.
 - **Central ownership:** shared buses, radio coexistence, power policy and resource admission are coordinated by their respective managers.
 - **Fail closed:** invalid settings, denied resources, uncertain native cleanup and unauthorized operations do not silently enable hardware or bypass policy.
@@ -111,23 +111,33 @@ An 800x480 resolution does not by itself establish support for a particular 7-in
 
 Device drivers reuse verified logical buses and are activated by explicit sessions. Battery ADC and backlight PWM keep their existing ownership separate from general-purpose ADC/PWM operations.
 
+See [power, pressure recovery and resource diagnostics](docs/stage-13s-u.md) for runtime thresholds and the read-only resource report.
+See [Phase 13 validation and release review](docs/stage-13v-x.md) for the cross-board tests, native size comparisons, migration steps and remaining release gates.
+See [adaptive flash, storage and scheduling](docs/stage-13m-o.md) and [UI, network and tool resources](docs/stage-13p-r.md) for the S3 and P4 workload demos.
+See [runtime resource budgets](docs/stage-13g-i.md) and [memory lifecycle](docs/stage-13j-l.md) for optional firmware settings, startup checks, protected reserves, DMA constraints and offline demos.
+
 ## Supported boards and memory configurations
 
 These are the current public build profiles. Memory labels describe selected flash and PSRAM configurations in MiB, not automatically detected hardware.
 
-| Board ID | Target | Memory variants |
+| Board ID | Target | Configured memory labels |
 | --- | --- | --- |
 | `generic-esp32s3` | ESP32-S3 | `f4r0` (default), `f8r0`, `f4r2-quad`, `f8r8-octal`, `f16r8-octal` |
 | `generic-esp32p4` | ESP32-P4 | `f4r0` (default), `f16r0`, `f16r16-hex`, `f16r32-hex` |
 | `esp32-s3-devkitc-1-v1-1-n16r8` | ESP32-S3-DevKitC-1 v1.1 N16R8 | `f16r0` (default), `f16r8-octal` |
 | `esp32-p4-function-ev-board-v1-5-2` | ESP32-P4-Function-EV-Board v1.5.2 | `f16r0` |
-| `guition-jc4880p443c-i-w-y` | Guition JC4880P443C-I-W-Y (unverified routing, PSRAM variant for offline checks) | `f16r0-rev0-1`, `f16r0-rev3`, `f16r32-hex-rev3` |
+| `guition-jc4880p443c-i-w-y` | Guition rev3 (provisional PSRAM) | `f16r0-rev3` (default), `f16r32-hex-rev3` |
+| `guition-jc4880p443c-i-w-y-rev0-1` | Guition rev0–1 (provisional) | `f16r0-rev0-1` |
 
-Generic and provisional Guition profiles use DIO flash and unverified GPIO routing; real physical pin access is denied without verified bindings. The two Espressif reference profiles have schematic-reviewed routing, not comprehensive board support or hardware-tested peripheral configurations. Guition revision-family variants must be matched to the physical P4 before any flash operation. PSRAM is disabled in an R0 build even if physically present. Select quad/octal/HEX modes only for matching hardware.
+The bare Guition ID now selects rev3. See [physical profile migration](docs/stage-13c-f.md) for legacy selectors, firmware `--psram on/off` and OTA compatibility.
 
-To add a board, define its exact processor, module/revision, memory variants, reserved pins, assignable signals, controller instances and logical devices in a versioned board profile. Include only required drivers and the appropriate optional providers. Do not reuse synthetic CI fixture profiles as flashable hardware descriptions.
+Generic and provisional Guition profiles use DIO flash and unverified GPIO routing; real physical pin access is denied without verified bindings. The two Espressif reference profiles have schematic-reviewed routing, not comprehensive board support or hardware-tested peripheral configurations. Guition revision profiles must be matched to the physical P4 before any flash operation. PSRAM is disabled in an R0 build even if physically present. Select quad/octal/HEX modes only for matching hardware.
+
+To add a board, define its exact processor, module/revision, installed memory, reserved pins, assignable signals, controller instances and logical devices in a versioned board profile. Include only required drivers and the appropriate optional providers. Do not reuse synthetic CI fixture profiles as flashable hardware descriptions.
 
 See [board profiles](docs/board-profiles.md), [reference boards](docs/reference-boards.md), and [Guition hardware bring-up](docs/stage-12.md).
+
+The [Phase 13 plan](docs/stage-13.md) covers exact board definitions and adaptive runtime resource management for ESP32-S3 and ESP32-P4.
 
 ## Build and flash
 
@@ -160,8 +170,8 @@ python tools/build.py --board generic-esp32s3 --memory f4r0
 python tools/build.py --board generic-esp32p4 --memory f4r0
 
 # Example reference-board builds (verify actual hardware first)
-python tools/build.py --board esp32-s3-devkitc-1-v1-1-n16r8 --memory f16r8-octal
-python tools/build.py --board esp32-p4-function-ev-board-v1-5-2 --memory f16r0
+python tools/build.py --board esp32-s3-devkitc-1-v1-1-n16r8 --psram on
+python tools/build.py --board esp32-p4-function-ev-board-v1-5-2 --psram off
 ```
 
 List available modules and resolve an optional feature configuration before compiling:

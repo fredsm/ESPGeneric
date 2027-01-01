@@ -6528,7 +6528,7 @@
       "board": "presentation-full-fixture-esp32p4"
     },
     "esp32p4/guition-bringup-rev0-1": {
-      "board": "guition-jc4880p443c-i-w-y",
+      "board": "guition-jc4880p443c-i-w-y-rev0-1",
       "variant": "f16r0-rev0-1",
       "mode": "board-specific",
       "selected": [

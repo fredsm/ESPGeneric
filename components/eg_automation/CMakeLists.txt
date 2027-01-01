@@ -1,4 +1,4 @@
-idf_component_register(SRCS "eg_automation.c" INCLUDE_DIRS "include" REQUIRES eg_tools)
+idf_component_register(SRCS "eg_automation.c" INCLUDE_DIRS "include" REQUIRES eg_tools PRIV_REQUIRES eg_events)
 target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u eg_automation_init" "-u eg_automation_shutdown" "-u eg_automation_count"
     "-u eg_automation_read" "-u eg_automation_at" "-u eg_automation_status" "-u eg_automation_put" "-u eg_automation_remove"

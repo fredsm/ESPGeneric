@@ -1,5 +1,6 @@
-"""Board registry and CMake hook: v1 and compact v2 hardware bindings."""
+"""Board registry and CMake hook for templates, fixtures and exact hardware."""
 import argparse
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -24,6 +25,10 @@ BOARD_KEYS = {"schema_version", "id", "name", "target", "routing_verified",
               "native_radio", "reserved_pins", "assignable_pins", "required_drivers", "init",
               "default_variant", "memory_variants"}
 MEMORY_KEYS = {"id", "flash_mb", "flash_mode", "psram_mb", "psram_mode"}
+OPTIONAL_BINDINGS = {"ethernet", "companion", "battery_adc", "lcd_spi", "lcd_rgb",
+                     "lcd_dsi", "touch", "buttons", "encoder", "primary_console"}
+SHARED_KEYS = (BOARD_KEYS | V2_KEYS | OPTIONAL_BINDINGS | {"extends"}) - {
+    "schema_version", "id", "name", "memory_variants", "default_variant"}
 
 
 class ProfileError(ValueError):
@@ -57,10 +62,67 @@ def read_json(path):
                       object_pairs_hook=reject_duplicate_keys)
 
 
+GUITION = "guition-jc4880p443c-i-w-y"
+EARLY_GUITION = GUITION + "-rev0-1"
+
+
+def memory_options(board):
+    """Legacy SDK selection names, derived from one installed part on physical boards."""
+    if board["schema_version"] != 3:
+        return board["memory_variants"]
+    chip = board["installed_memory"]
+    family = board.get("p4_revision_family")
+    result = []
+    for enabled in (False, True):
+        if enabled and not chip["psram_mb"]:
+            continue
+        size = chip["psram_mb"] if enabled else 0
+        mode = chip["psram_mode"] if enabled else "none"
+        name = f"f{chip['flash_mb']}r{size}" + (f"-{mode}" if enabled else "")
+        memory = dict(id=name, flash_mb=chip["flash_mb"], flash_mode=chip["flash_mode"],
+                      psram_mb=size, psram_mode=mode)
+        if family:
+            memory.update(id=name + "-" + family, p4_revision_family=family)
+        result.append(memory)
+    return result
+
+
+def validate_physical(board):
+    require(not ({"memory_variants", "default_variant"} & board.keys()),
+            "physical boards must describe one installed memory configuration")
+    require(board.get("routing_verified") or not board.get("required_drivers"),
+            "unverified routing cannot mandate physical drivers")
+    chip = board.get("installed_memory")
+    exact_keys(chip, (MEMORY_KEYS - {"id"}) | {"psram_status"}, "installed memory")
+    status = chip["psram_status"]
+    require(status in ("specified", "provisional", "unknown"), "invalid PSRAM evidence")
+    if status == "unknown":
+        require(chip["psram_mb"] is None and chip["psram_mode"] is None,
+                "unknown PSRAM must have null capacity and mode")
+    else:
+        require(type(chip["psram_mb"]) is int and isinstance(chip["psram_mode"], str) and
+                chip["psram_mb"] in TARGETS[board["target"]]["psram"].get(chip["psram_mode"], set()),
+                "invalid installed PSRAM capacity or mode")
+    if "p4_revision_family" in board:
+        require(board["target"] == "esp32p4" and board["p4_revision_family"] in ("rev0-1", "rev3"),
+                "invalid silicon family")
+    # Reuse all routing, controller, device conflict and SDK capability checks.
+    view = dict(board, schema_version=2)
+    del view["installed_memory"]
+    view.pop("p4_revision_family", None)
+    options = memory_options(board)
+    validate_board(dict(view, default_variant=options[0]["id"], memory_variants=options))
+    return board
+
+
 def validate_board(board):
     require(isinstance(board, dict) and type(board.get("schema_version")) is int and
-            board["schema_version"] in (1, 2), "unsupported board schema version")
-    exact_keys(board, BOARD_KEYS | ((V2_KEYS | ({"ethernet", "companion", "battery_adc", "lcd_spi", "lcd_rgb", "lcd_dsi", "touch", "buttons", "encoder", "primary_console"} & set(board))) if board["schema_version"] == 2 else set()), "board")
+            board["schema_version"] in (1, 2, 3), "unsupported board schema version")
+    if board["schema_version"] == 3:
+        require(isinstance(board.get("target"), str) and board["target"] in TARGETS, "unsupported target")
+        return validate_physical(board)
+    bindings = V2_KEYS | (OPTIONAL_BINDINGS & board.keys()) if board["schema_version"] == 2 else set()
+    exact_keys(board, BOARD_KEYS | bindings, "board")
     require(slug(board["id"]), "invalid board id")
     require(isinstance(board["name"], str) and 0 < len(board["name"]) <= 80,
             "invalid board name")
@@ -119,11 +181,37 @@ def validate_board(board):
     return board
 
 
+def expand_hardware(raw, shared, chain=()):
+    """Single-parent, additive inheritance. Resolve by registry key, never by path."""
+    require(isinstance(raw, dict), "invalid hardware definition")
+    if "extends" not in raw:
+        return raw
+    parent = raw["extends"]
+    require(slug(parent) and parent in shared, "unknown shared hardware definition")
+    require(parent not in chain and len(chain) < 32, "cyclic or too deep hardware inheritance")
+    base = expand_hardware(shared[parent], shared, chain + (parent,))
+    child = {k: v for k, v in raw.items() if k != "extends"}
+    require(not (base.keys() & child.keys()), "conflicting inherited hardware fields")
+    return {**base, **child}
+
+
 def load_registry(directory=ROOT / "boards"):
     boards = {}
+    shared = {}
+    for path in sorted((directory / "shared").glob("*.json")):
+        base = read_json(path)
+        require(slug(path.stem) and isinstance(base, dict) and
+                base.keys() <= SHARED_KEYS, "invalid shared hardware fields")
+        shared[path.stem] = base
+    for base in shared.values():
+        expand_hardware(base, shared)
     for path in sorted(directory.rglob("board.json")):
         try:
-            board = validate_board(read_json(path))
+            raw = read_json(path)
+            if isinstance(raw, dict) and "extends" in raw:
+                require(raw.get("schema_version") == 3, "only physical boards may inherit")
+                raw = copy.deepcopy(expand_hardware(raw, shared))
+            board = validate_board(raw)
             require(board["id"] not in boards, "duplicate board id")
         except (ValueError, OSError) as error:
             raise ProfileError(f"{path}: {error}") from error
@@ -132,20 +220,29 @@ def load_registry(directory=ROOT / "boards"):
     return boards
 
 
-def resolve(registry, board_id="", variant_id="", target=""):
+def resolve(registry, board_id="", variant_id="", target="", *, enable_psram=None):
     require(not target or target in TARGETS, "select esp32s3 or esp32p4")
     if not board_id:
         require(target, "select a board or IDF_TARGET")
         board_id = f"generic-{target}"
+    if board_id == GUITION and variant_id == "f16r0-rev0-1":
+        board_id = EARLY_GUITION
     require(board_id in registry, f"unknown board: {board_id}")
     board = registry[board_id]
     require(not target or target == board["target"], "board/processor target mismatch")
-    variant_id = variant_id or board["default_variant"]
-    variant = next((v for v in board["memory_variants"] if v["id"] == variant_id), None)
+    options = memory_options(board)
+    if enable_psram is not None:
+        require(board["schema_version"] == 3 and type(enable_psram) is bool and not variant_id,
+                "PSRAM enablement requires an exact board and no memory variant")
+        require(not enable_psram or len(options) == 2, "PSRAM is absent or unknown")
+        variant_id = options[int(enable_psram)]["id"]
+    variant_id = variant_id or board.get("default_variant", options[0]["id"])
+    variant = next((v for v in options if v["id"] == variant_id), None)
     require(variant is not None, f"unknown memory variant: {variant_id}")
     selected = {k: v for k, v in board.items() if k not in {"memory_variants", "default_variant"}}
     selected["memory"] = variant
-    canonical = json.dumps(selected, sort_keys=True, separators=(",", ":"))
+    identity = board if board["schema_version"] == 3 else selected
+    canonical = json.dumps(identity, sort_keys=True, separators=(",", ":"))
     selected["fingerprint"] = hashlib.sha256(canonical.encode()).hexdigest()
     return selected
 
@@ -200,13 +297,14 @@ def generate(selection, output):
         sdk += ["CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y"]
         checks += ["#if !defined(CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG) || defined(CONFIG_ESP_CONSOLE_UART)",
                    '#error "Board requires USB Serial/JTAG as primary console"', "#endif"]
-    elif selection["schema_version"] == 2 and selection["routing_verified"]:
+    elif selection["schema_version"] >= 2 and selection["routing_verified"]:
         sdk += ["CONFIG_ESP_CONSOLE_UART_DEFAULT=y"]
         checks += ["#if !defined(CONFIG_ESP_CONSOLE_UART_DEFAULT)",
                    '#error "Verified v2 routing currently requires the default SDK UART console"', "#endif"]
     header = [
         "#pragma once", "#include <stdint.h>", '#include "sdkconfig.h"',
-        f'#define EG_BOARD_ID "{board}"', f"#define EG_BOARD_SCHEMA_VERSION {selection['schema_version']}", f'#define EG_BOARD_VARIANT "{variant}"',
+        # Physical v3 files lower to the existing compact v2 driver binding ABI.
+        f'#define EG_BOARD_ID "{board}"', f"#define EG_BOARD_SCHEMA_VERSION {2 if selection['schema_version'] == 3 else selection['schema_version']}", f'#define EG_BOARD_VARIANT "{variant}"',
         f'#define EG_BOARD_TARGET "{target}"', f"#define EG_BOARD_FLASH_MB {flash}",
         f"#define EG_BOARD_PSRAM_MB {psram}", f'#define EG_BOARD_PSRAM_MODE "{mode}"',
         f"#define EG_BOARD_RESERVED_GPIO_MASK UINT64_C(0x{mask:x})",
@@ -215,6 +313,11 @@ def generate(selection, output):
         f"#define EG_BOARD_NATIVE_RADIO {int(selection['native_radio'])}",
         f"#define EG_BOARD_HAS_COMPANION {int('companion' in selection)}",
     ] + checks
+    if selection["schema_version"] == 3:
+        chip = selection["installed_memory"]
+        header += ["#define EG_BOARD_PROFILE_SCHEMA_VERSION 3",
+                   f"#define EG_BOARD_INSTALLED_PSRAM_MB {chip['psram_mb'] if chip['psram_mb'] is not None else -1}",
+                   f'#define EG_BOARD_PSRAM_STATUS "{chip["psram_status"]}"']
     cmake = [f'set(EG_RESOLVED_TARGET "{target}")',
              f'set(EG_RESOLVED_BOARD "{board}")',
              f'set(EG_RESOLVED_VARIANT "{variant}")',
@@ -231,7 +334,9 @@ def generate(selection, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", default="")
-    parser.add_argument("--variant", default="")
+    memory = parser.add_mutually_exclusive_group()
+    memory.add_argument("--variant", default="")
+    memory.add_argument("--psram", choices=("on", "off"))
     parser.add_argument("--target", default="")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--list", action="store_true")
@@ -240,10 +345,11 @@ def main():
         registry = load_registry()
         if args.list:
             for board_id, board in registry.items():
-                print(f"{board_id}: " + ", ".join(v["id"] for v in board["memory_variants"]))
+                print(f"{board_id}: " + ", ".join(v["id"] for v in memory_options(board)))
             return 0
         require(args.out is not None, "--out required for generation")
-        selected = resolve(registry, args.board, args.variant, args.target)
+        selected = resolve(registry, args.board, args.variant, args.target,
+                           enable_psram=None if args.psram is None else args.psram == "on")
         generate(selected, args.out)
         print(f"Selected {selected['id']} / {selected['memory']['id']} ({selected['target']})")
         return 0

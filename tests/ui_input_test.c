@@ -144,7 +144,18 @@ int main(void)
     assert(!eg_ui_home(&ui));
     assert(!eg_ui_input_pump(&router,1,&n) && n==1 && input.count==3);
     key(EG_INPUT_ENCODER,EG_INPUT_ROTATE,1);
-    pump(4);assert(!route() && eg_ui_input_focus(&router)==1);
+#ifdef EG_LIMIT_INPUT_MAX
+    extern bool test_pressure;
+    test_pressure=true;
+    pump(2);
+    assert(input.count==2);
+    extern void test_recover(void);
+    test_recover();
+    pump(2);
+#else
+    pump(4);
+#endif
+    assert(!route() && eg_ui_input_focus(&router)==1);
     /* A route changed by the first click must not receive queued clicks. */
     before=forwarded;
     click(EG_INPUT_BUTTON,1);click(EG_INPUT_BUTTON,1);

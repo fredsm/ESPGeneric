@@ -123,7 +123,11 @@ esp_err_t httpd_req_get_hdr_value_str(httpd_req_t *r,const char *key,char *out,s
 }
 int httpd_req_recv(httpd_req_t *r,char *out,size_t n)
 {
+#ifdef EG_LIMIT_HTTPS_MAX
+    assert(received+n<=r->content_len && n && n<=6);
+#else
     assert(received+n==r->content_len && n);
+#endif
     *out=(char)request[received++];return 1; /* deliberately fragmented */
 }
 esp_err_t httpd_resp_set_hdr(httpd_req_t *r,const char *k,const char *v)
@@ -166,7 +170,14 @@ static esp_err_t save(void *ctx,const uint8_t *p,size_t n,eg_management_value_t 
     (void)p;assert(!n && lifecycle.mode==EG_BOOT_NORMAL && automation.started);
     out->length=1;out->bytes[0]=eg_automation_store_save(ctx,&automation,&core);return ESP_OK;
 }
+#ifdef EG_WORK_MONITOR
+#include "eg_system_diagnostics.h"
+#endif
 static const eg_management_operation_t ops[]={
+#ifdef EG_WORK_MONITOR
+    {.id=EG_MGMT_OP_RESOURCES,.name="resources",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
+     .request_size=1,.response_max=64,.handle=eg_system_resource_diagnostic},
+#endif
     {.id=EG_MGMT_OP_OTA_PUBLIC_STATUS,.name="ota-public-status",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
      .response_max=32,.handle=eg_ota_manage_public_status,.context=&update},
     {.id=EG_MGMT_OP_OTA_STATUS,.name="ota-status",.group=EG_MGMT_OTA,.access=EG_MGMT_READ,
@@ -250,7 +261,13 @@ int main(int argc,char **argv)
     lifecycle.states[0]=EG_MANAGER_ACTIVE;
     eg_events_init(&events);
     assert(eg_capabilities_init(&caps,0,0,EG_CAP_POWER|EG_CAP_TOOLS|EG_CAP_AUTOMATION|EG_CAP_OTA|EG_CAP_MANAGEMENT));
-    assert(!eg_power_init(&power,&caps,&events) && pm_created==2 && pm_min==40 && pm_max==400);
+    assert(!eg_power_init(&power,&caps,&events) && pm_created==2 && pm_max==CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ);
+#if CONFIG_IDF_TARGET_ESP32S3
+    assert(pm_min==80);
+#else
+    assert(pm_min==40);
+#endif
+    assert(pm_max>pm_min);
     assert(!eg_power_sleep_bind(&power,&resources,10) && !eg_power_sleep_set_guard(&power,peers));
     assert(!eg_power_set_saving(&power,true));
     size_t count;const eg_tool_descriptor_t *catalog=eg_reference_tools(&count);
@@ -277,12 +294,36 @@ int main(int argc,char **argv)
     api(EG_MGMT_OP_OTA_PUBLIC_STATUS,0,401);
     memset(bearer+7,'1',64);
     local=false;api(EG_MGMT_OP_OTA_PUBLIC_STATUS,0,0);local=true;
+#ifdef EG_LIMIT_SESSIONS_MAX
+    extern bool test_pressure;
+    test_pressure=true;
+    api(EG_MGMT_OP_OTA_PUBLIC_STATUS,0,503);
+    assert(!received);
+    extern void test_recover(void);
+    test_recover();
+    request[4]=2;
+    api(EG_MGMT_OP_RESOURCES,1,200);
+    assert(length==73 && response[9]==1 && response[13]==2 && response[41]);
+    request[4]=0;
+#endif
     timeout=true;api(EG_MGMT_OP_OTA_PUBLIC_STATUS,0,503);timeout=false;
     panel_status(EG_OTA_IDLE);
     api(EG_MGMT_OP_OTA_STATUS,0,200);assert(response[1]==EG_MGMT_DENIED);
     api(EG_MGMT_OP_AUTO_COMMAND,7,200);assert(response[1]==EG_MGMT_DENIED && !automation.enabled);
     local_command("auto ref 1 0");local_command("auto enable 1");local_command("auto on");
     local_command("auto save");assert(store.status==EG_CONFIG_LOADED && automation.enabled);
+#ifdef EG_LIMIT_AUTOMATION_MAX
+    eg_automation_rule_t copy;
+    assert(eg_automation_read(&automation,1,&copy));
+    copy.id=2;
+    test_pressure=true;
+    assert(!eg_automation_put(&automation,&copy));
+    copy.id=3;
+    assert(eg_automation_put(&automation,&copy)==ESP_ERR_NO_MEM);
+    test_recover();
+    assert(!eg_automation_put(&automation,&copy));
+    assert(!eg_automation_remove(&automation,3) && !eg_automation_remove(&automation,2));
+#endif
     drain();
     local_command("auto run 1");
     uint32_t token_id=service_download(&ota);

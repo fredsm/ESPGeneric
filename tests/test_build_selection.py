@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools.board_profiles import ProfileError, load_registry, resolve as resolve_board
+from tools.board_profiles import ProfileError, memory_options, load_registry, resolve as resolve_board
 from tools.build_selection import (
     generate, load_modules, load_presets, resolve, validate_catalog,
     validate_module, ROOT,
@@ -30,7 +30,7 @@ class BuildSelectionTests(unittest.TestCase):
     def test_all_reference_variants_and_module_combinations(self):
         fingerprints = set()
         for definition in self.boards.values():
-            for variant in definition["memory_variants"]:
+            for variant in memory_options(definition):
                 board = resolve_board(self.boards, definition["id"], variant["id"])
                 for mode in ("board-specific", "generic-configurable"):
                     for preset in ("minimal", "diagnostics"):

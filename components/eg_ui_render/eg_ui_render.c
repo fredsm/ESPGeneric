@@ -1,4 +1,5 @@
 #include "eg_ui_render.h"
+#include "eg_render_limits.h"
 #include <string.h>
 #if UINTPTR_MAX == UINT32_MAX
 _Static_assert(sizeof(eg_ui_render_t)<=64,"UI render context budget");
@@ -156,7 +157,7 @@ esp_err_t eg_ui_render_step(eg_ui_render_t *r,uint8_t focus,uint8_t budget,
 {
     if(!pending)return ESP_ERR_INVALID_ARG;
     *pending=false;
-    if(!r || !r->ui || !r->display || !scratch || capacity<EG_UI_RENDER_SCRATCH || !budget)
+    if(!r || !r->ui || !r->display || !scratch || capacity<EG_RENDER_MIN_BYTES || !budget)
         return ESP_ERR_INVALID_ARG;
     eg_ui_status_t s;esp_err_t e=eg_ui_status(r->ui,&s);
     if(e || !s.display_active){eg_ui_render_invalidate(r);return e;}
@@ -193,13 +194,14 @@ esp_err_t eg_ui_render_step(eg_ui_render_t *r,uint8_t focus,uint8_t budget,
     r->revision=s.revision;r->ready=ready;r->focus=focus;r->valid=true;r->policy=policy;r->action_ready=action;
     r->token=run.token;r->state=run.state;r->result=run.result.value;
     r->result_type=run.result.type;r->error=run.error;r->cleanup=run.cleanup_error;
-    if(budget>EG_UI_RENDER_PACKET_LIMIT)budget=EG_UI_RENDER_PACKET_LIMIT;
+    size_t bytes=eg_render_limits(&budget);
+    if(bytes>capacity)bytes=capacity;
     while(budget-- && r->dirty){
         if(r->region==FULL){
             r->region=0;
             while(!(r->dirty&BIT(r->region)))++r->region;
         }
-        e=packet(r,&s,&run,scratch,EG_UI_RENDER_SCRATCH);
+        e=packet(r,&s,&run,scratch,bytes);
         if(e){eg_ui_render_invalidate(r);return e;}
     }
     *pending=r->dirty!=0;

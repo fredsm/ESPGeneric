@@ -12,8 +12,10 @@ import os
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.board_profiles import ROOT, ProfileError, exact_keys, load_registry, read_json, require, resolve as resolve_board, slug
+from tools.board_profiles import ROOT, memory_options, ProfileError, exact_keys, load_registry, read_json, require, resolve as resolve_board, slug
 from tools.build_selection import MODES, load_modules, load_presets, resolve as resolve_composition, validate_list
+
+from tools.resource_config import validate_resources
 
 SDK_VERSION = "v5.5.2"
 PROFILE_KEYS = {"schema_version", "board", "variant", "mode", "preset",
@@ -30,13 +32,22 @@ def parse_ids(values):
 
 
 def validate_profile(profile):
-    exact_keys(profile, PROFILE_KEYS | ({"id"} if isinstance(profile, dict) and "id" in profile else set()),
-               "build profile")
-    require(type(profile["schema_version"]) is int and profile["schema_version"] == 1,
+    require(isinstance(profile, dict) and type(profile.get("schema_version")) is int and
+            profile["schema_version"] in (1, 2),
             "unsupported build profile schema version")
+    physical = profile["schema_version"] == 2
+    keys = (PROFILE_KEYS - {"variant"}) | {"enable_psram"} if physical else PROFILE_KEYS
+    if "resources" in profile:
+        validate_resources(profile["resources"])
+        keys = keys | {"resources"}
+    exact_keys(profile, keys | ({"id"} if "id" in profile else set()), "build profile")
+    if physical:
+        require(type(profile["enable_psram"]) is bool, "enable_psram must be boolean")
+    else:
+        require(slug(profile["variant"]), "invalid profile variant")
     if "id" in profile:
         require(slug(profile["id"]), "invalid profile id")
-    for key in ("board", "variant", "preset"):
+    for key in ("board", "preset"):
         require(slug(profile[key]), f"invalid profile {key}")
     require(isinstance(profile["mode"], str) and profile["mode"] in MODES, "invalid build mode")
     for key in ("features", "drivers", "exclude"):
@@ -46,10 +57,11 @@ def validate_profile(profile):
 
 def resolve_request(boards, modules, presets, request, target=""):
     validate_profile(request)
-    board = resolve_board(boards, request["board"], request["variant"], target)
+    board = resolve_board(boards, request["board"], request.get("variant", ""), target,
+                          enable_psram=request.get("enable_psram"))
     composition = resolve_composition(
         modules, presets, board, request["mode"], request["preset"],
-        request["features"], request["drivers"], request["exclude"])
+        request["features"], request["drivers"], request["exclude"], resources=request.get("resources"))
     return board, composition
 
 
@@ -72,8 +84,11 @@ def load_configurations(boards, modules, presets, path=None):
     return configurations
 
 
-def request_for(board, mode, preset, features, drivers, exclude):
-    return {"schema_version": 1, "board": board["id"], "variant": board["memory"]["id"],
+def request_for(board, mode, preset, features, drivers, exclude, resources=None):
+    memory = ({"schema_version": 2, "enable_psram": bool(board["memory"]["psram_mb"])}
+              if board["schema_version"] == 3 else
+              {"schema_version": 1, "variant": board["memory"]["id"]})
+    return {**memory, **({"resources": resources} if resources else {}), "board": board["id"],
             "mode": mode, "preset": preset, "features": sorted(features),
             "drivers": sorted(drivers), "exclude": sorted(exclude)}
 
@@ -97,9 +112,15 @@ def interactive_request(boards, modules, presets, ask=input, emit=print):
     board_id = select_menu("Board", [(ident, f"{b['name']} ({ident})")
                                       for ident, b in sorted(boards.items())], ask=ask, emit=emit)
     definition = boards[board_id]
-    variant = select_menu("Memory variant", [
-        (v["id"], f"{v['id']} â€” flash {v['flash_mb']} MiB, PSRAM {v['psram_mb']} MiB ({v['psram_mode']})")
-        for v in definition["memory_variants"]], definition["default_variant"], ask, emit)
+    options = memory_options(definition)
+    if definition["schema_version"] == 3:
+        emit(physical_summary(definition))
+        choices = [(v["id"], "Enabled" if v["psram_mb"] else "Disabled") for v in options]
+        variant = select_menu("Enable PSRAM", choices, options[0]["id"], ask, emit)
+    else:
+        variant = select_menu("Memory variant", [
+            (v["id"], f"{v['id']} - flash {v['flash_mb']} MiB, PSRAM {v['psram_mb']} MiB ({v['psram_mode']})")
+            for v in options], definition["default_variant"], ask, emit)
     board = resolve_board(boards, board_id, variant)
     mode = select_menu("Build mode", [(m, m) for m in sorted(MODES)],
                        "board-specific", ask, emit)
@@ -117,13 +138,27 @@ def interactive_request(boards, modules, presets, ask=input, emit=print):
     return request_for(board, mode, preset, features, drivers, parse_ids([excluded]) if excluded else [])
 
 
+def physical_summary(board):
+    chip = board["installed_memory"]
+    size = ("unknown" if chip["psram_mb"] is None else
+            f"{chip['psram_mb']} MiB {chip['psram_mode']} ({chip['psram_status']})")
+    revision = " / " + board["p4_revision_family"] if "p4_revision_family" in board else ""
+    return f"Flash {chip['flash_mb']} MiB, installed PSRAM {size}{revision}"
+
+
+def memory_label(profile):
+    if "variant" in profile:
+        return profile["variant"]
+    return "PSRAM on" if profile["enable_psram"] else "PSRAM off"
+
+
 def interactive_selection(boards, modules, presets, ask=input, emit=print):
     source = select_menu("Firmware selection", [("custom", "Custom board and feature selection"),
                          ("catalog", "Predefined firmware configuration")], "custom", ask, emit)
     if source == "custom":
         return interactive_request(boards, modules, presets, ask, emit)
     configurations = load_configurations(boards, modules, presets)
-    ident = select_menu("Firmware configuration", [(k, f"{k} ({v['board']} / {v['variant']})")
+    ident = select_menu("Firmware configuration", [(k, f"{k} ({v['board']} / {memory_label(v)})")
                         for k, v in sorted(configurations.items())], ask=ask, emit=emit)
     return configurations[ident]
 
@@ -167,8 +202,9 @@ def native_idf():
 
 def native_arguments(build, board, request, action, port=None):
     options = {
-        "IDF_TARGET": board["target"], "ESPGENERIC_BOARD": request["board"],
-        "ESPGENERIC_MEMORY": request["variant"], "ESPGENERIC_MODE": request["mode"],
+        "ESPGENERIC_RESOURCE_PROFILE": str(build / "firmware-input.json") if request.get("resources") else "",
+        "IDF_TARGET": board["target"], "ESPGENERIC_BOARD": board["id"],
+        "ESPGENERIC_MEMORY": board["memory"]["id"], "ESPGENERIC_MODE": request["mode"],
         "ESPGENERIC_PRESET": request["preset"], "ESPGENERIC_FEATURES": ",".join(request["features"]),
         "ESPGENERIC_DRIVERS": ",".join(request["drivers"]),
         "ESPGENERIC_EXCLUDE": ",".join(request["exclude"]), "SDKCONFIG": str(build / "sdkconfig"),
@@ -214,6 +250,17 @@ def write_resolved_profile(build, request):
 
 def report_artifacts(build, board, composition, request):
     check_completed_identity(build, board, composition)
+    if "layout" in composition:
+        from tools.flash_layout import verify_image
+        from tools.verify_composition import verify_partitions
+        from tools.verify_stage0 import verify_flash_args
+        verify_image(composition, (build / "espgeneric.bin").stat().st_size)
+        modules = composition["selected"]
+        flags = ("ota" in modules, "ota-single" in modules, "firmware-recovery-https" in modules)
+        verify_partitions((build / "partition_table/partition-table.bin").read_bytes(),
+                          "storage-flash" in modules, board["memory"]["flash_mb"], *flags,
+                          layout=composition["layout"])
+        verify_flash_args(build, board, *flags, layout=composition["layout"])
     write_resolved_profile(build, request)
     artifacts = []
     from tools.ota_profile import artifact_paths
@@ -241,9 +288,18 @@ def invalidate_report(build):
 def print_plan(board, composition, relative):
     memory = board["memory"]
     print(f"Board: {board['id']} / {memory['id']} ({board['target']})")
+    if "installed_memory" in board:
+        print(physical_summary(board))
     print(f"Flash: {memory['flash_mb']} MiB; configured PSRAM: {memory['psram_mb']} MiB ({memory['psram_mode']})")
     print(f"Mode: {composition['mode']}; preset: {composition['preset']}")
     print("Optional modules: " + (", ".join(composition["selected"]) or "none"))
+    for pool, categories in sorted(composition.get("resources", {}).items()):
+        if pool in ("flash", "cpu", "pressure"):
+            print(f"{pool} settings: {categories}")
+            continue
+        groups = [v for k, v in categories.items() if k != "reserve_bytes"]
+        members = sum(len(category.get("members", {})) for category in groups)
+        print(f"Runtime {pool} budgets: {len(groups)} categories, {members} members")
     print(f"Build directory: {relative.as_posix()}")
     if not board["routing_verified"]:
         print("Board routing is unverified; check physical hardware before flashing.")
@@ -269,7 +325,9 @@ def parser_for():
         action.add_argument("--" + flag, dest="action", action="store_const", const=value, help=help_text)
     parser.set_defaults(action="build")
     parser.add_argument("--board")
-    parser.add_argument("--memory", "--variant", dest="variant")
+    memory = parser.add_mutually_exclusive_group()
+    memory.add_argument("--memory", "--variant", dest="variant")
+    memory.add_argument("--psram", choices=("on", "off"), help="Enable or disable installed PSRAM on an exact board")
     parser.add_argument("--target")
     parser.add_argument("--mode", choices=sorted(MODES))
     parser.add_argument("--preset")
@@ -289,20 +347,22 @@ def main(argv=None):
     try:
         boards, modules = load_registry(), load_modules()
         presets = load_presets(modules)
-        explicit = any([args.board, args.variant, args.target, args.mode, args.preset,
+        explicit = any([args.board, args.variant, args.psram, args.target, args.mode, args.preset,
                         args.features, args.drivers, args.exclude])
         if args.action.startswith("list-"):
             require(not (explicit or args.profile or args.configuration is not None or args.interactive or args.save_profile or args.port),
                     "list action does not accept configuration or serial options")
             if args.action == "list-boards":
                 for ident, board in sorted(boards.items()):
-                    print(f"{ident} ({board['target']}): " + ", ".join(v["id"] for v in board["memory_variants"]))
+                    description = (physical_summary(board) if board["schema_version"] == 3 else
+                                   ", ".join(v["id"] for v in memory_options(board)))
+                    print(f"{ident} ({board['target']}): {description}")
             elif args.action == "list-presets":
                 for ident, preset in sorted(presets.items()):
                     print(f"{ident}: " + (", ".join(preset["features"] + preset["drivers"]) or "minimal"))
             elif args.action == "list-configurations":
                 for ident, entry in sorted(load_configurations(boards, modules, presets).items()):
-                    print(f"{ident}: {entry['board']} / {entry['variant']}")
+                    print(f"{ident}: {entry['board']} / {memory_label(entry)}")
             else:
                 kind = "feature" if args.action == "list-features" else "driver"
                 for ident, module in sorted(modules.items()):
@@ -328,7 +388,8 @@ def main(argv=None):
             request = interactive_selection(boards, modules, presets)
         else:
             require(args.board or args.target, "select --board, --target, --profile, --configuration or --interactive")
-            board = resolve_board(boards, args.board or "", args.variant or "", args.target or "")
+            board = resolve_board(boards, args.board or "", args.variant or "", args.target or "",
+                                  enable_psram=None if args.psram is None else args.psram == "on")
             request = request_for(board, args.mode or "board-specific", args.preset or "minimal",
                                   parse_ids(args.features), parse_ids(args.drivers), parse_ids(args.exclude))
         board, composition = resolve_request(boards, modules, presets, request, args.target or "")
@@ -336,7 +397,7 @@ def main(argv=None):
             # Preserve the legacy canonical output for unnamed profiles.
             # Named profiles are literal catalog objects and must not be sorted/rebuilt.
             request = request_for(board, request["mode"], request["preset"], request["features"],
-                                  request["drivers"], request["exclude"])
+                                  request["drivers"], request["exclude"], request.get("resources"))
         relative = build_relative(board, composition)
         build = safe_build_path(ROOT, relative)
         if args.action == "print-build-dir":
@@ -361,6 +422,7 @@ def main(argv=None):
                 require(size_report.is_file(), "invalid native size report")
                 size_report.unlink()
         if args.action == "flash":
+            require("layout" not in composition, "adaptive layout requires separate initial provisioning")
             require("ota-single" not in composition["selected"], "single-slot main is release-only; provision independent recovery")
         command = native_idf() + native_arguments(build, board, request, args.action, args.port)
         if args.action in {"build", "flash", "clean", "size", "configure"}:
@@ -368,6 +430,12 @@ def main(argv=None):
             invalidate_report(build)
         if args.action == "flash":
             print("Flashing is explicitly requested. Verify board wiring, memory and chip revision first.")
+        if request.get("resources") and args.action != "clean":
+            build.mkdir(parents=True, exist_ok=True)
+            snapshot = build / "firmware-input.json"
+            require(not snapshot.is_symlink(), "invalid firmware input path")
+            if not snapshot.exists() or read_json(snapshot) != request:
+                snapshot.write_text(json.dumps(request, sort_keys=True), encoding="utf-8")
         result = subprocess.run(command, cwd=ROOT)
         if result.returncode:
             return result.returncode

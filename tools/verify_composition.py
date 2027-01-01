@@ -30,7 +30,7 @@ def verify_server_isolation(built, symbols, expected):
                 f"unexpected native server linkage: {sorted(group)}")
 
 
-def verify_partitions(table, flash, flash_mb, ota=False, single=False, net_recovery=False):
+def verify_partitions(table, flash, flash_mb, ota=False, single=False, net_recovery=False, layout=None):
     # Pinned SDK v5.5.2 uses a 0xC00-byte partition table with a required
     # MD5 record followed by erased padding. Validate all bytes, not just
     # the prefix before the first non-entry marker.
@@ -56,6 +56,20 @@ def verify_partitions(table, flash, flash_mb, ota=False, single=False, net_recov
             "default NVS layout changed")
     require(entries.get("phy_init") == (1, 1, 0xf000, 0x1000, 0),
             "PHY layout changed")
+    if layout and not single:
+        from tools.flash_layout import entries as planned
+        require(layout["slot"] > 0 and layout["slot"] % 0x10000 == 0 and
+                (not ota or layout["slot"] <= 0x300000) and
+                (not flash or layout["data_bytes"] >= 1048576), "invalid generated slot size")
+        end = 0
+        for typ, _, offset, size, _ in sorted(entries.values(), key=lambda e: e[2]):
+            require(size > 0 and offset >= end and size % 4096 == 0 and
+                    offset % (4096 if typ else 65536) == 0, "invalid partition geometry")
+            end = offset + size
+        require(end == layout["end"] and entries == planned(layout) and bool(layout["alternate"]) == ota and
+                bool(layout["data"]) == flash and layout["end"] <= flash_mb * 1048576,
+                "generated partition layout mismatch")
+        return
     labels = {"nvs", "phy_init", "factory", "eg_config"}
     if single:
         require(not ota and not flash and flash_mb >= (8 if net_recovery else 4), "incompatible single-slot layout")
@@ -102,7 +116,8 @@ def main():
         require(set(selection["selected"]) == expected, "unexpected resolved module selection")
         require(selection["mode"] == args.mode, "unexpected build mode")
         require(project["target"] == board["target"] == selection["target"], "target mismatch")
-        require(board["fingerprint"] == selection["board_fingerprint"], "board identity mismatch")
+        require(board["fingerprint"] == selection["board_fingerprint"] and
+                board["memory"]["id"] == selection["variant"], "board or memory identity mismatch")
         built = set(project["build_components"])
         require({"eg_board", "eg_platform", "eg_system", "eg_lifecycle", "eg_events",
                  "eg_resources", "eg_driver", "eg_memory", "eg_capabilities", "eg_config", "nvs_flash"} <= built,
@@ -114,7 +129,12 @@ def main():
         removable = sdspi or sdmmc
         adc = bool(expected & {"battery-adc", "adc-native"})
         scanout = bool(expected & {"lcd-rgb", "lcd-dsi"})
-        verify_partitions(table, flash, board["memory"]["flash_mb"], "ota" in expected, "ota-single" in expected, "firmware-recovery-https" in expected)
+        if "layout" in selection:
+            from tools.flash_layout import plan, verify_image
+            require(selection["layout"] == plan(board["memory"]["flash_mb"], expected,
+                                                selection["resources"]["flash"]), "layout plan changed")
+            verify_image(selection, (args.build / "espgeneric.bin").stat().st_size)
+        verify_partitions(table, flash, board["memory"]["flash_mb"], "ota" in expected, "ota-single" in expected, "firmware-recovery-https" in expected, selection.get("layout"))
         if "ota-single" in expected:
             require("app_update" in built, "missing single-slot boot selection dependency")
         if "ota" in expected:

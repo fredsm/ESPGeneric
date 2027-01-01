@@ -61,6 +61,13 @@ jobs:
             -e TARGET -e BOARD -e VARIANT -e CASE -e MODE -e PRESET -e DRIVERS -e FEATURES -e EXPECT \
             -e FIXTURE -e CI_USE_CCACHE espressif/idf:v5.5.2 bash tools/ci_build.sh
           echo "dir=$(cat build/ci-output-dir.txt)" >> "$GITHUB_OUTPUT"
+      - name: Compare service builds with and without resource settings
+        if: inputs.mode == 'full' && matrix.case == 'minimal'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          docker run --pull=never --rm -v "$PWD:/project" -w /project \
+            espressif/idf:v5.5.2 python -m tools.verify_phase13 --native "$TARGET" --build
       - name: Upload firmware and resolved build metadata
         if: matrix.publish && !contains(format(',{0},', matrix.expect), ',ota-single,')
         uses: actions/upload-artifact@v4

@@ -95,6 +95,10 @@ esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t *c)
 {
     assert(opened==closed&&c->transport_type==HTTP_TRANSPORT_OVER_SSL&&c->disable_auto_redirect&&
            c->cert_pem==cfg.ca&&c->cert_len==3&&!strcmp(c->if_name->ifr_name,"en0")&&c->timeout_ms==3000);
+#ifdef EG_LIMIT_OTA_MAX
+    extern bool test_pressure;
+    assert(c->buffer_size==(test_pressure?256:512));
+#endif
     if(fault==INIT_FAIL)return NULL;
     http=(struct http){.cfg=*c,.number=++opened,.length=opened==1&&!image_only?EG_OTA_MANIFEST_BYTES:IMAGE};
     assert(!strcmp(c->url,opened==1&&!image_only?cfg.manifest_url:cfg.image_url));
@@ -222,12 +226,21 @@ int main(void)
         reset(GOOD);cs.owners|=1u<<OWNER;image_only=true;
         assert(!eg_ota_https_stream_image(&net,kind,OWNER,&borrowed,IMAGE,scratch,sink,NULL)&&!leases&&!releases&&streamed==IMAGE);
 
+#ifdef EG_LIMIT_OTA_MAX
+        extern bool test_pressure;
+        test_pressure=true;
+        reset(GOOD);
+        eg_ota_https_result_t reduced;
+        assert(!run(&reduced)&&writes==9&&reduced.written_bytes==IMAGE);
+        extern void test_recover(void);
+        test_recover();
+#endif
         for(unsigned f=GOOD;f<=BEGIN_QUARANTINE;++f){
             reset(f);eg_ota_https_result_t r;
             esp_err_t e=run(&r);
             assert(e==r.error&&opened==closed&&leases==releases&&cs.owners==(1u<<OTHER));
             if(f==GOOD){assert(!e&&r.token==8&&r.image_bytes==IMAGE&&r.written_bytes==IMAGE&&
-                writes==3&&begins==1&&finishes==1&&!cancels&&progress.state==EG_OTA_STAGED);}
+                writes==(unsigned)((IMAGE+http.cfg.buffer_size-1)/http.cfg.buffer_size)&&begins==1&&finishes==1&&!cancels&&progress.state==EG_OTA_STAGED);}
             else {assert(e&&progress.state!=EG_OTA_STAGED);
                 if(f<=COMPRESSED||f==DUPLICATE||f==NO_LENGTH||f==CLEANUP_FAIL||f==INIT_FAIL){
                     if(f!=BAD_IMAGE_SIZE)assert(!writes);

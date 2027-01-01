@@ -1,4 +1,4 @@
-"""Run Guition HTTPS, automation and authenticated OTA on one owner task."""
+"""Run S3 and P4 HTTPS, automation and authenticated OTA on one owner task."""
 import os
 from pathlib import Path
 import shutil
@@ -13,10 +13,23 @@ from tools.build_selection import generate, load_modules, load_presets
 
 class GuitionServicesTests(unittest.TestCase):
     def test_services(self):
+        self.run_services("guition-p4-services-rev3")
+
+    def test_adaptive_services(self):
+        self.run_services("guition-p4-workload-demo")
+
+    def test_s3_adaptive_services(self):
+        self.run_services("devkitc-s3-workload-demo")
+
+    def run_services(self, profile):
         boards, modules = load_registry(), load_modules()
         presets = load_presets(modules)
-        config = load_configurations(boards, modules, presets)["guition-p4-services-rev3"]
+        config = load_configurations(boards, modules, presets)[profile]
+        if "resources" in config:
+            config["resources"]["buffers"]["https"] = dict(min_bytes=4, preferred_percent=10, max_bytes=68)
         board, selected = resolve_request(boards, modules, presets, config)
+        target = board["target"]
+        mhz = 240 if target == "esp32s3" else 400
         self.assertEqual(board["memory"]["flash_mb"], 16)
         self.assertTrue({"power", "automation-reference", "automation-persistence", "ota-console",
                          "ota-https", "management-https", "web-panel", "system-info"} <= set(selected["selected"]))
@@ -44,15 +57,25 @@ class GuitionServicesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             generate(selected, out)
+            options = []
+            if "resources" in config:
+                options = ["-include", str(out / "eg_adaptive_generated.h")]
+                includes.append(components / "eg_system_diagnostics/include")
+                sources += [out / "eg_budget_generated.c", ROOT / "tests/adaptive/pressure.c",
+                            components / "eg_events/eg_pressure.c",
+                            components / "eg_system_diagnostics/eg_system_diagnostics.c",
+                            components / "eg_resources/eg_resource_budget.c",
+                            components / "eg_resources/eg_resource_contract.c"]
             # Same linker names and trailing NUL as IDF EMBED_TXTFILES.
             asset = out / "page.S"
             asset.write_text('.data\n.global _binary_panel_ota_html_start, _binary_panel_ota_html_end\n'
                              '_binary_panel_ota_html_start:\n.incbin "components/eg_web_panel/panel_ota.html"\n'
                              '.byte 0\n_binary_panel_ota_html_end:\n')
             exe = out / "services"
-            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-DEG_SERVICES_TEST=1",
-                            "-DCONFIG_PM_ENABLE=1", "-DCONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=400",
-                            "-DEG_POWER_EXPLICIT_SLEEP=0", "-DCONFIG_SPIRAM=1", "-DEG_PANEL_OTA=1", "-DCONFIG_IDF_TARGET_ESP32P4=1", '-DTARGET_NAME="esp32p4"',
+            subprocess.run([cc, *options, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-DEG_SERVICES_TEST=1",
+                            "-DCONFIG_PM_ENABLE=1", f"-DCONFIG_ESP_DEFAULT_CPU_FREQ_MHZ={mhz}",
+                            "-DEG_POWER_EXPLICIT_SLEEP=0", "-DCONFIG_SPIRAM=1", "-DEG_PANEL_OTA=1",
+                            f"-DCONFIG_IDF_TARGET_{target.upper()}=1", f'-DTARGET_NAME="{target}"',
                             *["-I" + str(d) for d in [out] + includes], *map(str, sources),
                             str(asset), "-o", str(exe), "-lcrypto"], check=True, cwd=ROOT)
             for decision in ("accept", "reject"):

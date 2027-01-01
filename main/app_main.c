@@ -11,6 +11,7 @@
 #include "eg_sdmmc_shared.h"
 #endif
 #include "eg_memory.h"
+#include "eg_capacity.h"
 #include "eg_capabilities.h"
 #include "eg_config.h"
 #include "sdkconfig.h"
@@ -18,6 +19,12 @@
 #error "ESPGeneric requires its dedicated settings partition table; use a fresh build directory"
 #endif
 #include "eg_features_generated.h"
+#ifdef EG_WORK_MONITOR
+#include "eg_pressure.h"
+#endif
+#ifdef EG_MEMORY_INTERNAL_ROWS
+#include "eg_memory_arena.h"
+#endif
 #ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
 #include "eg_firmware_update.h"
 #include "freertos/FreeRTOS.h"
@@ -272,6 +279,7 @@ _Static_assert(M_OTA < EG_MANAGER_LIMIT, "manager IDs exceed fixed owner capacit
 _Static_assert(EG_RESOURCE_OWNER_LIMIT == EG_MANAGER_LIMIT, "owner IDs must match manager IDs");
 static eg_event_bus_t events;
 static eg_lifecycle_t lifecycle;
+static eg_capacity_t capacity;
 static eg_resources_t resources;
 static eg_capabilities_t capabilities;
 static eg_config_state_t config;
@@ -364,6 +372,10 @@ static const eg_management_operation_t management_ops[]={
      .response_max=48,.handle=eg_system_health},
 #endif
 #ifdef EG_BUILD_HAS_SYSTEM_DIAGNOSTICS
+#ifdef EG_WORK_MONITOR
+    {.id=EG_MGMT_OP_RESOURCES,.name="resources",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
+     .request_size=1,.response_max=64,.handle=eg_system_resource_diagnostic},
+#endif
     {.id=EG_MGMT_OP_DIAGNOSTICS,.name="diagnostics",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
      .response_max=30,.handle=eg_system_diagnostics,.context=(void *)&system_diagnostics},
     {.id=EG_MGMT_OP_MANAGER,.name="manager",.group=EG_MGMT_SYSTEM,.access=EG_MGMT_READ,
@@ -752,9 +764,21 @@ static int32_t resources_init(void)
         return ESP_ERR_INVALID_STATE;
     policy.controllers[EG_RESOURCE_SDMMC-1] |= 2;
 #endif
+    eg_capacity_input_t detected;
+    bool valid = eg_capacity_probe(&capacity, &detected);
+    if (capacity.faults || config.value.boot_report)
+        ESP_LOGI(TAG, "Capacity: flash=%" PRIu32 " PSRAM installed=%d MiB enabled=%u MiB detected=%" PRIu32
+                 " usable internal=%zu PSRAM=%zu flags=0x%x",
+                 detected.flash_bytes, (int)detected.installed_mb, (unsigned)detected.enabled_mb,
+                 detected.psram_bytes, capacity.internal,
+                 capacity.psram, capacity.faults);
+    if (!valid) return ESP_ERR_INVALID_STATE;
     eg_resources_init(&resources, &policy);
 #ifdef EG_SDMMC_SHARED
     if (!eg_sdmmc_bind(&resources, M_STORAGE, M_CONNECTIVITY)) return ESP_ERR_INVALID_STATE;
+#endif
+#ifdef EG_MEMORY_INTERNAL_ROWS
+    if (eg_memory_service_start(&capacity) != EG_GRANT_OK) return ESP_ERR_NO_MEM;
 #endif
     ESP_LOGI(TAG, "Resource policy: assignable GPIO mask 0x%" PRIx64
              "; claims %u/%u", resources.policy.gpio,
@@ -762,12 +786,21 @@ static int32_t resources_init(void)
     return ESP_OK;
 }
 
+#ifdef EG_MEMORY_INTERNAL_ROWS
+static int32_t resources_stop(void)
+{
+    return eg_memory_service_stop() == EG_GRANT_OK ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+#endif
+
 static int32_t capabilities_init(void)
 {
-    return eg_capabilities_init(&capabilities, eg_platform_info()->capabilities,
-                                eg_board_declared_capabilities(),
-                                eg_build_compiled_capabilities())
-        ? ESP_OK : ESP_ERR_INVALID_STATE;
+    if (!eg_capabilities_init(&capabilities, eg_platform_info()->capabilities,
+                              eg_board_declared_capabilities(), eg_build_compiled_capabilities()))
+        return ESP_ERR_INVALID_STATE;
+    if (capacity.psram && !eg_capabilities_set_ready(&capabilities, EG_CAP_PSRAM, true))
+        return ESP_ERR_INVALID_STATE;
+    return ESP_OK;
 }
 
 static void report_capabilities(void)
@@ -793,8 +826,6 @@ static void report_runtime(void)
     eg_memory_info_t memory;
     eg_memory_snapshot(&memory);
     if (lifecycle.states[M_CAPABILITIES] == EG_MANAGER_ACTIVE) {
-        if (memory.psram.total)
-            eg_capabilities_set_ready(&capabilities, EG_CAP_PSRAM, true);
         if (lifecycle.states[M_DIAGNOSTICS] == EG_MANAGER_ACTIVE)
             eg_capabilities_set_ready(&capabilities, EG_CAP_DIAGNOSTICS, true);
         if (lifecycle.states[M_LOOPBACK] == EG_MANAGER_ACTIVE)
@@ -804,8 +835,8 @@ static void report_runtime(void)
         report_capabilities();
         report_memory(&memory);
     }
-    if (eg_board_info()->configured_psram_mb && !memory.psram.total)
-        ESP_LOGW(TAG, "Configured PSRAM has no registered byte-addressable heap");
+    if (capacity.faults & EG_CAPACITY_MISSING)
+        ESP_LOGW(TAG, "PSRAM unavailable, external allocations disabled");
 }
 
 #ifdef EG_BUILD_HAS_DIAGNOSTICS
@@ -1225,7 +1256,11 @@ static const eg_manager_t managers[] = {
     {.id=M_BOARD, .name="board", .flags=EG_MANAGER_REQUIRED,
      .dependencies=EG_MANAGER_BIT(M_SYSTEM), .init=board_init},
     {.id=M_RESOURCES, .name="resources", .flags=EG_MANAGER_REQUIRED,
-     .dependencies=EG_MANAGER_BIT(M_BOARD), .init=resources_init},
+     .dependencies=EG_MANAGER_BIT(M_BOARD), .init=resources_init,
+#ifdef EG_MEMORY_INTERNAL_ROWS
+     .stop=resources_stop,
+#endif
+    },
     {.id=M_CAPABILITIES, .name="capabilities", .flags=EG_MANAGER_REQUIRED,
      .dependencies=EG_MANAGER_BIT(M_RESOURCES), .init=capabilities_init},
 #ifdef EG_BUILD_HAS_MANAGEMENT
@@ -1552,9 +1587,83 @@ static uint32_t ota_only_wait(void *ctx){(void)ctx;return UINT32_MAX;}
 static int32_t ota_only_close(void *ctx){(void)ctx;return ESP_OK;}
 #endif
 #endif
+#ifdef EG_MEMORY_INTERNAL_ROWS
+/* Only an explicitly budgeted serial-console keeps recent heap samples.
+ * The normal console, including safe boot, never depends on this workspace. */
+static eg_memory_arena_t *history_pool;
+static size_t history_index, history_next, history_count;
+static eg_grant_token_t history_token;
+
+static bool console_history_open(eg_budget_pool_id_t id)
+{
+    eg_memory_arena_t *a = eg_memory_service_pool(id);
+    if (!a || !a->pool.capacity) return false;
+    eg_resource_bounds_t parent = {0}, member;
+    for (size_t i = 0; i < a->table->count; ++i) {
+        const eg_budget_rule_t *rule = &a->table->rules[i];
+        if (!rule->member) {
+            if (eg_budget_bounds(rule, a->pool.unit, a->pool.capacity, 0, 1, &parent)
+                != EG_GRANT_OK) return false;
+            continue;
+        }
+        if (strcmp(rule->name, "serial-console")) continue;
+        eg_budget_row_t *r = &a->rows[i];
+        if (r->grant.state != EG_GRANT_EMPTY ||
+            eg_budget_bounds(rule, a->pool.unit, parent.target, sizeof(eg_memory_info_t), 1,
+                             &member) != EG_GRANT_OK) return false;
+        r->operation = 1;
+        r->owner = M_RESOURCES;
+        r->required = sizeof(eg_memory_info_t);
+        r->demand = member.target < parent.minimum ? parent.minimum : member.target;
+        if (eg_memory_apply(a) != EG_GRANT_OK) {
+            r->demand = r->required = 0;
+            return false;
+        }
+        history_pool = a;
+        history_index = i;
+        history_token = r->grant.token;
+        history_count = history_next = 0;
+        return true;
+    }
+    return false;
+}
+
+static void console_history(eg_console_command_t command)
+{
+    if (command == EG_CONSOLE_STARTED && !history_pool &&
+        lifecycle.states[M_RESOURCES] == EG_MANAGER_ACTIVE && !console_history_open(EG_POOL_PSRAM))
+        console_history_open(EG_POOL_INTERNAL);
+    if (!history_pool) return;
+    if (command == EG_CONSOLE_STOPPED) {
+        if (eg_memory_release(history_pool, history_index, history_token, true) == EG_GRANT_OK)
+            history_pool = NULL;
+        return;
+    }
+    eg_resource_grant_t *grant = &history_pool->rows[history_index].grant;
+    if (eg_grant_check(&history_pool->pool, grant, history_token) != EG_GRANT_OK) return;
+    eg_memory_info_t *samples = history_pool->blocks[history_index].data;
+    size_t count = grant->observed / sizeof(*samples);
+    eg_memory_snapshot(&samples[history_next]);
+    history_next = (history_next + 1) % count;
+    if (history_count < count) ++history_count;
+    if (command == EG_CONSOLE_MEMORY) {
+        size_t low = SIZE_MAX, largest = SIZE_MAX;
+        for (size_t i = 0; i < history_count; ++i) {
+            if (samples[i].internal.free < low) low = samples[i].internal.free;
+            if (samples[i].internal.largest_free < largest) largest = samples[i].internal.largest_free;
+        }
+        printf("Last %zu command samples: minimum internal free=%zu largest-block low=%zu\n",
+               history_count, low, largest);
+    }
+}
+#endif
+
 static void console_command(eg_console_command_t command, void *context)
 {
     eg_config_t *pending = context;
+#ifdef EG_MEMORY_INTERNAL_ROWS
+    console_history(command);
+#endif
     switch (command) {
     case EG_CONSOLE_STARTED:
         if (lifecycle.states[M_CAPABILITIES] == EG_MANAGER_ACTIVE)
@@ -1631,6 +1740,27 @@ static void console_command(eg_console_command_t command, void *context)
         printf("gpio_mask=0x%" PRIx64 " claims=%u/%u event_drops=%" PRIu32 "\n",
                resources.policy.gpio, (unsigned)resources.count, (unsigned)EG_RESOURCE_LIMIT,
                events.dropped);
+#ifdef EG_WORK_MONITOR
+        for(unsigned i=0;i<EG_PRESSURE_PAGES;++i){
+            uint32_t w[EG_PRESSURE_WORDS];
+            if(!eg_work_page(i,w))continue;
+            if(i<2)printf("%s capacity=%"PRIu32" reserve=%"PRIu32" usable=%"PRIu32
+                " free=%"PRIu32" largest=%"PRIu32" used=%"PRIu32" peak=%"PRIu32
+                " grants=%"PRIu32" grant_peak=%"PRIu32" owners=0x%"PRIx32"\n",
+                i?"psram":"internal",w[2],w[3],w[4],w[5],w[6],w[7],w[8],w[9],w[10],w[11]);
+            if(!i)printf("pressure=0x%"PRIx32" entries=%"PRIu32" recoveries=%"PRIu32
+                         " recovering=%"PRIu32"\n",w[12],w[13],w[14],w[15]);
+            if(i==2)printf("saving=%"PRIu32" performance=0x%"PRIx32" awake=0x%"PRIx32
+                " tools=%"PRIu32" target=%"PRIu32" peak=%"PRIu32" owners=0x%"PRIx32
+                " refusals=%"PRIu32" last_reason=%"PRIu32" cache=%"PRIu32
+                " cache_peak=%"PRIu32" reclaimed=%"PRIu32"\n",
+                w[2],w[3],w[4],w[5],w[13],w[6],w[7],w[8],w[9],w[10],w[11],w[12]);
+            if(i==3)printf("targets render=%"PRIu32" refresh=%"PRIu32" input=%"PRIu32
+                " interfaces=%"PRIu32" sessions=%"PRIu32" https=%"PRIu32" ota=%"PRIu32
+                " automation=%"PRIu32" files=%"PRIu32" cache=%"PRIu32" transfer=%"PRIu32" events=%"PRIu32"\n",
+                w[4],w[5],w[6],w[7],w[8],w[9],w[10],w[11],w[12],w[13],w[14],w[15]);
+        }
+#endif
         break;
     case EG_CONSOLE_STORAGE_STATUS:
 #ifdef EG_BUILD_HAS_STORAGE
@@ -1744,6 +1874,10 @@ static void automation_headless_run(void)
 #endif
         automation_owner_step(eg_system_uptime_us());
         uint64_t due=eg_automation_dispatch_due(&automation);
+#ifdef EG_CPU_SLICE_US
+        /* A bounded dispatch may leave work even without another timer. */
+        if (events.count) { vTaskDelay(1); continue; }
+#endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
         if(management_server.active){vTaskDelay(1);continue;}
 #endif
@@ -1788,6 +1922,9 @@ static uint32_t automation_console_wait(void *context)
     }
     (void)eg_events_dispatch(&events,EG_EVENT_CAPACITY);
     automation_owner_step(eg_system_uptime_us());
+#ifdef EG_CPU_SLICE_US
+    if (events.count) return 1;
+#endif
     uint64_t due=eg_automation_dispatch_due(&automation),now=eg_system_uptime_us();
     if(due==EG_AUTOMATION_NO_DEADLINE)return UINT32_MAX;
     if(due<=now)return 1;
@@ -2012,7 +2149,11 @@ static bool ui_run(void)
     eg_ui_status_t status;
     if(eg_ui_status(&ui,&status) || !status.available)return false;
     eg_ui_render_t renderer={0};
+#ifdef EG_LIMIT_RENDER_MAX
+    uint8_t scratch[EG_LIMIT_RENDER_MAX];
+#else
     uint8_t scratch[EG_UI_RENDER_SCRATCH];
+#endif
 #ifdef EG_BUILD_HAS_UI_KEYBOARD
     eg_keyboard_render_t keyboard_renderer={0};
     eg_keyboard_modal_t keyboard_modal={0};
@@ -2038,6 +2179,10 @@ static bool ui_run(void)
     }
 #endif
     bool first=true;
+#if defined(EG_WORK_MONITOR) && defined(EG_BUILD_HAS_POWER) && defined(EG_LIMIT_REFRESH_MAX)
+    uint64_t paint_start=eg_system_uptime_us();
+    bool boost=eg_power_paint(&power,M_UI,true)==ESP_OK;
+#endif
 #ifdef EG_BUILD_HAS_UI_INPUT
     bool controls_owned=false;
     uint8_t started=0;
@@ -2076,6 +2221,13 @@ static bool ui_run(void)
 #endif
         if(e)break;
         if(display.state!=EG_DISPLAY_ACTIVE){e=ESP_ERR_INVALID_STATE;break;}
+#if defined(EG_WORK_MONITOR) && defined(EG_BUILD_HAS_POWER) && defined(EG_LIMIT_REFRESH_MAX)
+        if(boost && (!pending || eg_system_uptime_us()-paint_start>=250000 || eg_work_pressure())){
+            e=eg_power_paint(&power,M_UI,false);
+            if(e)break;
+            boost=false;
+        }
+#endif
         if(first && !pending){
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
             e=eg_presentation_reveal(&presentation);if(e)break;
@@ -2114,6 +2266,9 @@ static bool ui_run(void)
             (void)ulTaskNotifyTake(pdTRUE,wait?wait:1);
         }else (void)ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
     }while(true);
+#if defined(EG_WORK_MONITOR) && defined(EG_BUILD_HAS_POWER) && defined(EG_LIMIT_REFRESH_MAX)
+    if(boost && eg_power_paint(&power,M_UI,false))ESP_LOGW(TAG,"UI performance hold retained");
+#endif
     ESP_LOGW(TAG,"UI session stopped: %" PRId32,(int32_t)e);
 #ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH
     automation_owner_stop();

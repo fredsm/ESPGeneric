@@ -44,18 +44,18 @@ esp_err_t eg_ota_init(eg_ota_t *ota,eg_capabilities_t *caps)
     uint32_t flash=0;
     esp_err_t err=esp_flash_get_size(NULL,&flash);
     if(err)return err;
-    if(flash<(uint32_t)eg_board_info()->configured_flash_mb*UINT32_C(1048576)||flash<UINT32_C(0x320000))
+    if(flash<(uint32_t)eg_board_info()->configured_flash_mb*UINT32_C(1048576)||flash<EG_LAYOUT_END)
         return ESP_ERR_INVALID_SIZE;
     const esp_partition_t *a=part(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_0,"ota_0",0x10000,EG_OTA_SLOT_BYTES);
-    const esp_partition_t *b=part(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,"ota_1",0x220000,EG_OTA_SLOT_BYTES);
-    if(!a||!b||!part(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_OTA,"otadata",0x213000,0x2000)||
+    const esp_partition_t *b=part(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,"ota_1",EG_LAYOUT_ALTERNATE,EG_OTA_SLOT_BYTES);
+    if(!a||!b||!part(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_OTA,"otadata",EG_LAYOUT_OTADATA,0x2000)||
         !part(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_NVS,"nvs",0x9000,0x6000)||
         !part(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_PHY,"phy_init",0xf000,0x1000)||
-        !part(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_NVS,"eg_config",0x110000,0x3000)||
+        !part(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_NVS,"eg_config",EG_LAYOUT_CONFIG,0x3000)||
         esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_FACTORY,NULL))
         return ESP_ERR_INVALID_STATE;
 #ifdef EG_BUILD_HAS_STORAGE_FLASH
-    if(!part(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_FAT,"eg_data",0x113000,0x100000))return ESP_ERR_INVALID_STATE;
+    if(!part(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_FAT,"eg_data",EG_LAYOUT_DATA,EG_LAYOUT_DATA_BYTES))return ESP_ERR_INVALID_STATE;
 #else
     if(esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_FAT,"eg_data"))return ESP_ERR_INVALID_STATE;
 #endif
@@ -181,7 +181,7 @@ esp_err_t eg_ota_compatible(const eg_ota_t *ota,const eg_ota_candidate_t *candid
 static const esp_partition_t *inactive(const eg_ota_t *ota)
 {
     const esp_partition_t *a=part(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_0,"ota_0",0x10000,EG_OTA_SLOT_BYTES);
-    const esp_partition_t *b=part(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,"ota_1",0x220000,EG_OTA_SLOT_BYTES);
+    const esp_partition_t *b=part(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,"ota_1",EG_LAYOUT_ALTERNATE,EG_OTA_SLOT_BYTES);
     if(!a||!b)return NULL;
     const esp_partition_t *running=esp_ota_get_running_partition();
     if(slot(running,a,b)!=ota->status.running_slot||

@@ -7,6 +7,13 @@ typedef struct {
     FATFS *fs;
     BYTE drive;
     bool attached, mounted, writable, io_failed;
+#ifdef EG_LIMIT_CACHE_MAX
+    bool fixed_media;
+    void *cache_owner;
+    unsigned char *cache;
+    size_t cached;
+    FSIZE_t offset;
+#endif
 } eg_fat_volume_t;
 #define EG_FAT_VOLUME_INIT {.drive=UINT8_MAX}
 esp_err_t eg_fat_mount(eg_fat_volume_t *, bool writable);

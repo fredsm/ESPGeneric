@@ -1,6 +1,6 @@
 idf_component_register(SRCS "eg_network.c" INCLUDE_DIRS "include"
     REQUIRES eg_connectivity esp_netif freertos
-    PRIV_REQUIRES esp_event lwip)
+    PRIV_REQUIRES esp_event lwip eg_events)
 target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u eg_net_init"
     "-u eg_net_start"

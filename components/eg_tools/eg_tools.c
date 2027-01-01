@@ -1,7 +1,18 @@
 #include "eg_tools.h"
+#ifdef EG_WORK_MONITOR
+#include "eg_pressure.h"
+#endif
+#if defined(EG_CPU_SLICE_US) || defined(EG_LIMIT_TOOLS_MAX)
+#include "eg_workload.h"
+#endif
 
 #if UINTPTR_MAX == UINT32_MAX
+#ifdef EG_TOOL_MEMBERS
+_Static_assert(sizeof(eg_tools_t) <= 96 + sizeof(eg_resource_pool_t) + 2*sizeof(eg_resource_grant_t),
+               "tool accounting must fit two slots");
+#else
 _Static_assert(sizeof(eg_tools_t) <= 96, "tool runtime must remain compact");
+#endif
 _Static_assert(sizeof(eg_tool_descriptor_t) <= 24, "tool descriptor must remain compact");
 _Static_assert(sizeof(eg_tool_slot_t) <= 40, "tool slot must remain compact");
 #endif
@@ -108,6 +119,9 @@ esp_err_t eg_tools_bind(eg_tools_t *m, const eg_tool_binding_t *b)
                           b->background->cleanup_error || b->background->result.type || b->background->result.value)))
         return ESP_ERR_INVALID_STATE;
     m->binding=b;
+#ifdef EG_TOOL_MEMBERS
+    m->lanes=(eg_resource_pool_t){.unit=EG_RESOURCE_COUNT,.capacity=b->background?2:1};
+#endif
     return ESP_OK;
 }
 
@@ -154,6 +168,15 @@ static esp_err_t finish(eg_tools_t *m, bool bg, eg_tool_exit_t reason, esp_err_t
     esp_err_t cleanup=s->tool->ops->stop(s->tool->context,tag,reason);
     if (!cleanup) cleanup=m->binding->retire(m->binding->context,tag);
     if (m->binding->activity) m->binding->activity(m->binding->context);
+#ifdef EG_TOOL_MEMBERS
+    eg_resource_grant_t *grant=&m->lane[bg];
+    if (eg_grant_finish(&m->lanes,grant,grant->token,!cleanup)!=EG_GRANT_OK && !cleanup)
+        cleanup=ESP_ERR_INVALID_STATE;
+#endif
+#ifdef EG_WORK_MONITOR
+    if(cleanup) eg_work_refused(EG_REFUSE_CLEANUP);
+    else eg_work_lane(tag,false);
+#endif
     s->cleanup_error=cleanup;
     s->state=cleanup ? EG_TOOL_CLEANUP_FAILED : reason==EG_TOOL_EXIT_ERROR ? EG_TOOL_FAILED :
              reason==EG_TOOL_EXIT_CANCEL ? EG_TOOL_CANCELLED : EG_TOOL_COMPLETED;
@@ -198,14 +221,59 @@ esp_err_t eg_tools_invoke(eg_tools_t *m, const eg_tool_request_t *request, uint6
     if (m->sequence==UINT32_MAX) return ESP_ERR_INVALID_STATE;
     eg_tool_slot_t *s=slot(m,bg), *other=slot(m,!bg);
     if (!s) return ESP_ERR_NOT_SUPPORTED;
+#ifdef EG_LIMIT_TOOLS_MAX
+    unsigned lanes = m->binding->background ? 2 : 1;
+    uint64_t limit = eg_work_pressure() ? EG_LIMIT_TOOLS_MIN :
+        EG_WORK_TARGET(TOOLS, lanes, EG_RESOURCE_COUNT);
+    if (!limit || limit>lanes || ((active(other) || retained(other)) && limit < 2)) {
+        eg_work_refused(EG_REFUSE_TOOLS);
+        return ESP_ERR_NO_MEM;
+    }
+#ifdef EG_TOOL_MEMBERS
+    /* One token-backed lane per tool. A failed cleanup retains its lane. */
+    const eg_budget_rule_t *member=NULL;
+    switch(id) {
+#define EG_MATCH_TOOL(key,index) case key: member=&eg_budget_config[EG_POOL_QUEUE].rules[index]; break;
+        EG_TOOL_MEMBERS(EG_MATCH_TOOL)
+#undef EG_MATCH_TOOL
+        default: break;
+    }
+    const eg_budget_rule_t *parent=&eg_budget_config[EG_POOL_QUEUE].rules[EG_TOOL_PARENT];
+    eg_resource_bounds_t bounds={.unit=EG_RESOURCE_COUNT,.quantum=1,.minimum=1,.maximum=1,.target=1};
+    if (member && (eg_budget_bounds(member,EG_RESOURCE_COUNT,limit,0,1,&bounds)!=EG_GRANT_OK ||
+                   !bounds.target)) {
+        eg_work_refused(EG_REFUSE_MEMBER);
+        return ESP_ERR_NO_MEM;
+    }
+#endif
+#endif
     if (active(s) || retained(s) ||
         ((active(other) || retained(other)) && other->tool==d))
         return ESP_ERR_INVALID_STATE;
     const eg_tool_availability_t available=eg_tools_availability(m,id);
     if (available!=EG_TOOL_READY && (available!=EG_TOOL_INACTIVE ||
         (d->required & ~d->may_be_inactive & ~m->capabilities->ready))) return ESP_ERR_INVALID_STATE;
+#ifdef EG_TOOL_MEMBERS
+    eg_resource_grant_t *grant=&m->lane[bg];
+    eg_resource_subject_t subject={.owner=owner(m,bg),.operation=m->sequence+1,
+        .category=parent->category,.member=member?member->member:0};
+    if (eg_grant_reserve(&m->lanes,grant,subject,&bounds,1)!=EG_GRANT_OK)
+        return ESP_ERR_NO_MEM;
+    /* The backing is the already bound foreground or background slot. */
+    if (eg_grant_confirm(&m->lanes,grant,grant->token,1)!=EG_GRANT_OK) {
+        (void)eg_grant_finish(&m->lanes,grant,grant->token,true);
+        return ESP_ERR_INVALID_STATE;
+    }
+#endif
     m->busy=true;
     esp_err_t err=m->binding->admit(m->binding->context,owner(m,bg));
+#ifdef EG_TOOL_MEMBERS
+    if (err) (void)eg_grant_finish(&m->lanes,grant,grant->token,true);
+#endif
+#ifdef EG_WORK_MONITOR
+    if (err) eg_work_refused(EG_REFUSE_TOOLS);
+    else eg_work_lane(owner(m,bg),true);
+#endif
     if (!err) {
         m->last_now=now;
         *token=++m->sequence;
@@ -261,13 +329,30 @@ esp_err_t eg_tools_pump(eg_tools_t *m, uint64_t now)
     m->last_now=now;
     m->busy=true;
     esp_err_t first=ESP_OK;
-    for (unsigned i=0;i<2;++i) {
+    unsigned start=0;
+#ifdef EG_CPU_SLICE_US
+    start=m->background_first;
+    int64_t began=esp_timer_get_time();
+    unsigned steps=0;
+#endif
+    for (unsigned pass=0;pass<2;++pass) {
+        unsigned i=start ^ pass;
         eg_tool_slot_t *s=slot(m,i!=0);
         if (!active(s)) continue;
         esp_err_t err=ESP_OK;
         if (!run_allowed(m,s))
             err=finish(m,i!=0,EG_TOOL_EXIT_ERROR,ESP_ERR_INVALID_STATE);
-        else if (s->due_us<=now) err=advance(m,i!=0,now,NULL);
+        else if (s->due_us<=now) {
+            err=advance(m,i!=0,now,NULL);
+#ifdef EG_CPU_SLICE_US
+            /* Alternate first service when either lane consumes the slice. */
+            m->background_first = !i;
+            if (++steps >= EG_CPU_MAX_BATCH || eg_slice_expired(began)) {
+                if (!first) first=err;
+                break;
+            }
+#endif
+        }
         if (!first && err) first=err;
     }
     m->busy=false;

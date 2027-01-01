@@ -1,0 +1,364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "title": "Exact physical board. Validate again after resolving shared fields.",
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "installed_memory"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "board-v2.schema.json#/properties/id"
+    },
+    "name": {
+      "$ref": "board-v2.schema.json#/properties/name"
+    },
+    "target": {
+      "$ref": "board-v2.schema.json#/properties/target"
+    },
+    "routing_verified": {
+      "$ref": "board-v2.schema.json#/properties/routing_verified"
+    },
+    "primary_console": {
+      "$ref": "board-v2.schema.json#/properties/primary_console"
+    },
+    "native_radio": {
+      "$ref": "board-v2.schema.json#/properties/native_radio"
+    },
+    "reserved_pins": {
+      "$ref": "board-v2.schema.json#/properties/reserved_pins"
+    },
+    "required_drivers": {
+      "$ref": "board-v2.schema.json#/properties/required_drivers"
+    },
+    "init": {
+      "$ref": "board-v2.schema.json#/properties/init"
+    },
+    "assignable_pins": {
+      "$ref": "board-v2.schema.json#/properties/assignable_pins"
+    },
+    "identity": {
+      "$ref": "board-v2.schema.json#/properties/identity"
+    },
+    "routing_reference": {
+      "$ref": "board-v2.schema.json#/properties/routing_reference"
+    },
+    "input_only_pins": {
+      "$ref": "board-v2.schema.json#/properties/input_only_pins"
+    },
+    "interfaces": {
+      "$ref": "board-v2.schema.json#/properties/interfaces"
+    },
+    "devices": {
+      "$ref": "board-v2.schema.json#/properties/devices"
+    },
+    "ethernet": {
+      "$ref": "board-v2.schema.json#/properties/ethernet"
+    },
+    "companion": {
+      "$ref": "board-v2.schema.json#/properties/companion"
+    },
+    "lcd_spi": {
+      "$ref": "board-v2.schema.json#/properties/lcd_spi"
+    },
+    "lcd_rgb": {
+      "$ref": "board-v2.schema.json#/properties/lcd_rgb"
+    },
+    "lcd_dsi": {
+      "$ref": "board-v2.schema.json#/properties/lcd_dsi"
+    },
+    "touch": {
+      "$ref": "board-v2.schema.json#/properties/touch"
+    },
+    "buttons": {
+      "$ref": "board-v2.schema.json#/properties/buttons"
+    },
+    "encoder": {
+      "$ref": "board-v2.schema.json#/properties/encoder"
+    },
+    "schema_version": {
+      "const": 3
+    },
+    "extends": {
+      "$ref": "board-v2.schema.json#/properties/id"
+    },
+    "p4_revision_family": {
+      "enum": [
+        "rev0-1",
+        "rev3"
+      ]
+    },
+    "installed_memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "flash_mb",
+        "flash_mode",
+        "psram_mb",
+        "psram_mode",
+        "psram_status"
+      ],
+      "properties": {
+        "flash_mb": {
+          "enum": [
+            4,
+            8,
+            16
+          ]
+        },
+        "flash_mode": {
+          "const": "dio"
+        },
+        "psram_mb": {
+          "enum": [
+            null,
+            0,
+            2,
+            8,
+            16,
+            32
+          ]
+        },
+        "psram_mode": {
+          "enum": [
+            null,
+            "none",
+            "quad",
+            "octal",
+            "hex"
+          ]
+        },
+        "psram_status": {
+          "enum": [
+            "unknown",
+            "specified",
+            "provisional"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "psram_mb": {
+              "enum": [
+                null
+              ]
+            },
+            "psram_mode": {
+              "const": null
+            },
+            "psram_status": {
+              "enum": [
+                "unknown"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "psram_mb": {
+              "enum": [
+                0
+              ]
+            },
+            "psram_mode": {
+              "const": "none"
+            },
+            "psram_status": {
+              "enum": [
+                "specified",
+                "provisional"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "psram_mb": {
+              "enum": [
+                2
+              ]
+            },
+            "psram_mode": {
+              "const": "quad"
+            },
+            "psram_status": {
+              "enum": [
+                "specified",
+                "provisional"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "psram_mb": {
+              "enum": [
+                8
+              ]
+            },
+            "psram_mode": {
+              "const": "octal"
+            },
+            "psram_status": {
+              "enum": [
+                "specified",
+                "provisional"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "psram_mb": {
+              "enum": [
+                16,
+                32
+              ]
+            },
+            "psram_mode": {
+              "const": "hex"
+            },
+            "psram_status": {
+              "enum": [
+                "specified",
+                "provisional"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "not": {
+          "required": [
+            "extends"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "target",
+          "routing_verified",
+          "native_radio",
+          "reserved_pins",
+          "required_drivers",
+          "init",
+          "assignable_pins",
+          "identity",
+          "routing_reference",
+          "input_only_pins",
+          "interfaces",
+          "devices"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "p4_revision_family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "target": {
+            "const": "esp32p4"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "routing_verified"
+        ],
+        "properties": {
+          "routing_verified": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "assignable_pins": {
+            "maxItems": 0
+          },
+          "required_drivers": {
+            "maxItems": 0
+          },
+          "input_only_pins": {
+            "maxItems": 0
+          },
+          "interfaces": {
+            "maxItems": 0
+          },
+          "devices": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "const": "esp32p4"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "installed_memory": {
+            "properties": {
+              "psram_mb": {
+                "enum": [
+                  null,
+                  0,
+                  16,
+                  32
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "const": "esp32s3"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "installed_memory": {
+            "properties": {
+              "psram_mb": {
+                "enum": [
+                  null,
+                  0,
+                  2,
+                  8
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

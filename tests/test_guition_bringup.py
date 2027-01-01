@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools.board_profiles import ProfileError, generate, load_registry, resolve, validate_board
+from tools.board_profiles import EARLY_GUITION, memory_options, ProfileError, generate, load_registry, resolve, validate_board
 from tools.build import load_configurations, resolve_request, build_relative
 from tools.build_selection import load_modules, load_presets
 from tools.ci_matrix import load_cases, choose
@@ -28,8 +28,10 @@ class GuitionBringupTests(unittest.TestCase):
         for field in ("assignable_pins", "required_drivers", "interfaces", "devices", "input_only_pins"):
             self.assertEqual(board[field], [])
         self.assertNotIn("companion", board)
-        self.assertEqual(board["default_variant"], "f16r0-rev0-1")
-        for variant in board["memory_variants"]:
+        self.assertNotIn("default_variant", board)
+        self.assertNotIn("memory_variants", board)
+        self.assertEqual(board["installed_memory"]["psram_mb"], 32)
+        for variant in memory_options(board):
             expected = (16, 32, "hex") if variant["id"] == "f16r32-hex-rev3" else (16, 0, "none")
             self.assertEqual((variant["flash_mb"], variant["psram_mb"], variant["psram_mode"]), expected)
 
@@ -83,13 +85,13 @@ class GuitionBringupTests(unittest.TestCase):
     def test_usb_console_is_isolated_from_uart_builds(self):
         legacy = copy.deepcopy(self.boards[BOARD])
         del legacy["primary_console"]
-        for variant in legacy["memory_variants"]:
+        for variant in memory_options(legacy):
             previous = resolve({BOARD: legacy}, BOARD, variant["id"])
             current = resolve(self.boards, BOARD, variant["id"])
             self.assertNotEqual(previous["fingerprint"], current["fingerprint"])
         with tempfile.TemporaryDirectory() as directory:
             for name in self.boards:
-                if name == BOARD:
+                if name in (BOARD, EARLY_GUITION):
                     continue
                 out = Path(directory) / name
                 generate(resolve(self.boards, name), out)
@@ -102,9 +104,9 @@ class GuitionBringupTests(unittest.TestCase):
         with self.assertRaises(ProfileError):
             validate_board(dict(self.boards[BOARD], routing_verified=True))
 
-    def test_revision_is_p4_v2_only_and_closed(self):
+    def test_revision_is_p4_only_and_closed(self):
         board = copy.deepcopy(self.boards[BOARD])
-        board["memory_variants"][0]["p4_revision_family"] = "unknown"
+        board["p4_revision_family"] = "unknown"
         with self.assertRaises(ProfileError):
             validate_board(board)
         board = copy.deepcopy(self.boards["generic-esp32s3"])
@@ -112,7 +114,7 @@ class GuitionBringupTests(unittest.TestCase):
         with self.assertRaises(ProfileError):
             validate_board(board)
         board = copy.deepcopy(self.boards["esp32-s3-devkitc-1-v1-1-n16r8"])
-        board["memory_variants"][0]["p4_revision_family"] = "rev3"
+        board["p4_revision_family"] = "rev3"
         with self.assertRaises(ProfileError):
             validate_board(board)
 
@@ -130,18 +132,19 @@ class GuitionBringupTests(unittest.TestCase):
         rows, modules = load_cases()
         expected = {"guition-bringup-rev0-1", "guition-bringup-rev3",
                     "guition-psram-rev3", "guition-services-rev3"}
-        self.assertEqual({r["case"] for r in rows if r["board"] == BOARD}, expected)
+        self.assertEqual({r["case"] for r in rows if r["board"] in (BOARD, EARLY_GUITION)}, expected)
         for r in rows:
-            if r["board"] == BOARD:
+            if r["board"] in (BOARD, EARLY_GUITION):
                 config = self.configs[r["case"].replace("guition-", "guition-p4-")]
-                self.assertEqual(r["variant"], config["variant"])
+                board, _ = resolve_request(self.boards, self.modules, self.presets, config)
+                self.assertEqual((r["board"], r["variant"]), (board["id"], board["memory"]["id"]))
                 self.assertEqual(r["features"].split(","), sorted(config["features"]))
         fixture = next(r for r in rows if r["case"] == "portrait-sd-fixture")
         self.assertNotIn(fixture["board"], self.boards)
         self.assertFalse(fixture["publish"])
         fast, _, _ = choose(rows, modules, "fast")
         self.assertFalse(expected & {r["case"] for r in fast})
-        affected, _, _ = choose(rows, modules, "fast", paths=[f"boards/guition/{BOARD}/board.json"])
+        affected, _, _ = choose(rows, modules, "fast", paths=["boards/shared/guition-jc4880p443c.json"])
         self.assertTrue(expected <= {r["case"] for r in affected})
         self.assertEqual({r["target"] for r in affected}, {"esp32s3", "esp32p4"})
 

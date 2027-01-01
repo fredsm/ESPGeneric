@@ -1,5 +1,7 @@
 # Stage 12: Guition JC4880P443C-I-W-Y hardware bring-up
 
+The historical variant names below map to [separate physical revision profiles](stage-13c-f.md). The bare Guition ID now selects rev3.
+
 ## Hardware checkpoint and offline work
 
 Physical tests are paused. The test board was identified as a P4 v3.2 with 16 MiB flash. Two full flash reads matched before the first write. The original UART-primary build reached the console after four USB resets. The current USB-primary image passed readback verification, but the USB port disappears after a normal reset. Cold starts and interactive commands are still open. Keep the installed image and C6 unchanged during offline development.

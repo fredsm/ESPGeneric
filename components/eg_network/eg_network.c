@@ -1,4 +1,7 @@
 #include "eg_network.h"
+#ifdef EG_LIMIT_INTERFACES_MAX
+#include "eg_workload.h"
+#endif
 #include "esp_event.h"
 #include "lwip/def.h"
 
@@ -165,6 +168,14 @@ esp_err_t eg_net_attach(eg_network_t *m, unsigned kind, uint32_t generation,
         if (!m->slots[i].netif && !free_slot) free_slot = &m->slots[i];
     }
     if (!free_slot) return ESP_ERR_NO_MEM;
+#ifdef EG_LIMIT_INTERFACES_MAX
+    unsigned attached=0;
+    for (unsigned i=0; i<EG_NET_LIMIT; ++i) attached+=m->slots[i].netif!=NULL;
+    if (attached>=EG_WORK_ALLOWANCE(INTERFACES,EG_NET_LIMIT,EG_RESOURCE_COUNT,eg_work_pressure())){
+        eg_work_refused(EG_REFUSE_INTERFACE);
+        return ESP_ERR_NO_MEM;
+    }
+#endif
     esp_err_t err = configure(n,kind,config);
     if (err) return err;
     taskENTER_CRITICAL(&m->lock);

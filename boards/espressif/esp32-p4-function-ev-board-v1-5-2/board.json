@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "id": "esp32-p4-function-ev-board-v1-5-2",
   "name": "Espressif ESP32-P4-Function-EV-Board v1.5.2",
   "target": "esp32p4",
@@ -66,16 +66,6 @@
   ],
   "required_drivers": [],
   "init": "none",
-  "default_variant": "f16r0",
-  "memory_variants": [
-    {
-      "id": "f16r0",
-      "flash_mb": 16,
-      "flash_mode": "dio",
-      "psram_mb": 0,
-      "psram_mode": "none"
-    }
-  ],
   "identity": {
     "manufacturer": "Espressif",
     "model": "ESP32-P4-Function-EV-Board",
@@ -175,5 +165,12 @@
       "reset": 51
     }
   },
-  "companion": "esp32c6-sdio-slot1"
+  "companion": "esp32c6-sdio-slot1",
+  "installed_memory": {
+    "flash_mb": 16,
+    "flash_mode": "dio",
+    "psram_mb": null,
+    "psram_mode": null,
+    "psram_status": "unknown"
+  }
 }

@@ -1,4 +1,7 @@
 #include "eg_ota_stream.h"
+#ifdef EG_LIMIT_OTA_MAX
+#include "eg_workload.h"
+#endif
 
 _Static_assert(EG_OTA_STREAM_BUFFER_BYTES<=EG_OTA_CHUNK_MAX &&
     EG_OTA_STREAM_BUFFER_BYTES%EG_OTA_WRITE_ALIGNMENT==0,"stream alignment");
@@ -38,7 +41,12 @@ esp_err_t eg_ota_stream_install(eg_ota_t *ota,const uint8_t *manifest,size_t man
         e=s->open(s->context,r->image_bytes);
         while(!e&&r->written_bytes<r->image_bytes){
             size_t n=r->image_bytes-r->written_bytes;
-            if(n>EG_OTA_STREAM_BUFFER_BYTES)n=EG_OTA_STREAM_BUFFER_BYTES;
+            size_t limit=EG_OTA_STREAM_BUFFER_BYTES;
+#ifdef EG_LIMIT_OTA_MAX
+            limit=EG_WORK_ALLOWANCE(OTA,limit,EG_RESOURCE_BYTES,eg_work_pressure());
+            limit-=limit%EG_OTA_WRITE_ALIGNMENT;
+#endif
+            if(n>limit)n=limit;
             e=read_exact(s,scratch,n);
             if(!e)e=eg_ota_write(ota,r->token,r->written_bytes,scratch,n);
             if(!e)r->written_bytes+=(uint32_t)n;

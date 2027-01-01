@@ -1,4 +1,7 @@
 #include "eg_storage_private.h"
+#ifdef EG_LIMIT_FILES_MAX
+#include "eg_workload.h"
+#endif
 #include <string.h>
 
 _Static_assert(EG_STORAGE_HANDLE_LIMIT == 4, "bounded file and directory slots");
@@ -145,6 +148,13 @@ static esp_err_t open_path(eg_storage_t *s, uint8_t owner, uint8_t id, const cha
     esp_err_t err = volume(s, id, (mode & EG_FS_OPEN_WRITE) != 0, &i);
     if (err) return err;
     eg_storage_handle_slot_t *h = NULL;
+#ifdef EG_LIMIT_FILES_MAX
+    unsigned count = 0;
+    for (size_t n = 0; n < EG_STORAGE_HANDLE_LIMIT; ++n) count += !!s->handles[n].token;
+    uint64_t limit = eg_work_pressure() ? EG_LIMIT_FILES_MIN :
+        EG_WORK_TARGET(FILES, EG_STORAGE_HANDLE_LIMIT, EG_RESOURCE_COUNT);
+    if (count >= limit) { eg_work_refused(EG_REFUSE_FILES); return ESP_ERR_NO_MEM; }
+#endif
     for (size_t n = 0; n < EG_STORAGE_HANDLE_LIMIT; ++n)
         if (!s->handles[n].token) { h = &s->handles[n]; break; }
     if (!h || s->last_token == UINT32_MAX) return ESP_ERR_NO_MEM;

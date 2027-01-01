@@ -17,6 +17,10 @@ static esp_err_t write(void *c,const eg_display_region_t *p,const void *bytes,si
     assert((uint32_t)p->y+p->height<=(uint32_t)allowed.y+allowed.height);
     size_t row=format==EG_DISPLAY_MONO1?(p->width+7u)/8u:p->width*(format==EG_DISPLAY_RGB565?2u:3u);
     assert(n==row*p->height);
+#ifdef EG_LIMIT_RENDER_MAX
+    extern bool test_pressure;
+    if(allowed.width>6)assert(n<=(test_pressure?128u:256u));
+#endif
     memcpy(last,bytes,n);
     ++writes;pixels+=(unsigned)p->width*p->height;
     return fail?ESP_FAIL:ESP_OK;
@@ -39,9 +43,16 @@ static void drain(eg_ui_render_t *r,uint8_t focus)
     bool pending=true;
     unsigned iterations=0;
     while(pending){
+#ifdef EG_LIMIT_RENDER_MAX
+        extern bool test_pressure;
+        test_pressure=iterations%2;
+#endif
         unsigned before=writes;
         assert(!eg_ui_render_step(r,focus,UINT8_MAX,scratch,sizeof(scratch),&pending));
         assert(writes-before<=EG_UI_RENDER_PACKET_LIMIT);
+#ifdef EG_LIMIT_RENDER_MAX
+        assert(writes-before<=(test_pressure?4u:8u));
+#endif
         assert(++iterations<10000);
     }
     unsigned before=writes;

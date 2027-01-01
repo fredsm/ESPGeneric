@@ -10,7 +10,7 @@ static bool slot(const esp_partition_t *p,uint8_t id)
 {
     return p&&id<=1&&p->type==ESP_PARTITION_TYPE_APP&&p->size==EG_OTA_SLOT_BYTES&&
         p->subtype==(id?ESP_PARTITION_SUBTYPE_APP_OTA_1:ESP_PARTITION_SUBTYPE_APP_OTA_0)&&
-        p->address==(id?0x220000u:0x10000u);
+        p->address==(id?EG_LAYOUT_ALTERNATE:0x10000u);
 }
 static bool native_state(uint8_t id,esp_ota_img_states_t expected)
 {

@@ -1,0 +1,436 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Firmware scalar resource settings",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "pressure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["free_percent", "recover_free_percent", "largest_percent", "recover_largest_percent", "recovery_ms"],
+      "properties": {
+        "free_percent": {"type": "integer", "minimum": 1, "maximum": 99},
+        "recover_free_percent": {"type": "integer", "minimum": 2, "maximum": 100},
+        "largest_percent": {"type": "integer", "minimum": 1, "maximum": 99},
+        "recover_largest_percent": {"type": "integer", "minimum": 2, "maximum": 100},
+        "recovery_ms": {"type": "integer", "minimum": 1, "maximum": 60000}
+      }
+    },
+    "internal": {
+      "type": "object",
+      "propertyNames": {
+        "anyOf": [
+          {
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          {
+            "const": "reserve_bytes"
+          }
+        ]
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/bytesCategory"
+      },
+      "minProperties": 1,
+      "maxProperties": 65535,
+      "properties": {
+        "reserve_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "if": {
+        "required": [
+          "reserve_bytes"
+        ]
+      },
+      "then": {
+        "minProperties": 2
+      }
+    },
+    "psram": {
+      "type": "object",
+      "propertyNames": {
+        "anyOf": [
+          {
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          {
+            "const": "reserve_bytes"
+          }
+        ]
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/bytesCategory"
+      },
+      "minProperties": 1,
+      "maxProperties": 65535,
+      "properties": {
+        "reserve_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "if": {
+        "required": [
+          "reserve_bytes"
+        ]
+      },
+      "then": {
+        "minProperties": 2
+      }
+    },
+    "storage": {
+      "type": "object",
+      "propertyNames": {
+        "anyOf": [
+          {
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          {
+            "const": "reserve_bytes"
+          }
+        ]
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/bytesCategory"
+      },
+      "minProperties": 1,
+      "maxProperties": 65535,
+      "properties": {
+        "reserve_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "if": {
+        "required": [
+          "reserve_bytes"
+        ]
+      },
+      "then": {
+        "minProperties": 2
+      }
+    },
+    "handles": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/countCategory"
+      },
+      "minProperties": 1,
+      "maxProperties": 65535
+    },
+    "queue": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/countCategory"
+      },
+      "minProperties": 1,
+      "maxProperties": 65535
+    },
+    "flash": {
+      "type": "object",
+      "required": [
+        "application_bytes",
+        "growth_bytes",
+        "preferred_percent",
+        "max_slot_bytes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "application_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "growth_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "preferred_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "max_slot_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "cpu": {
+      "type": "object",
+      "required": [
+        "slice_us",
+        "max_batch"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "slice_us": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "max_batch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      }
+    },
+    "buffers": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "scanout": {
+          "$ref": "#/$defs/bytesCategory"
+        },
+        "render": {
+          "$ref": "#/$defs/bytesCategory"
+        },
+        "ota": {
+          "$ref": "#/$defs/bytesCategory"
+        },
+        "https": {
+          "$ref": "#/$defs/bytesCategory"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "bytes": {
+      "type": "object",
+      "required": [
+        "min_bytes",
+        "max_bytes",
+        "preferred_percent"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "min_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "preferred_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "mandatory": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "required": [
+          "mandatory"
+        ],
+        "properties": {
+          "mandatory": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "min_bytes": {
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "bytesCategory": {
+      "type": "object",
+      "required": [
+        "min_bytes",
+        "max_bytes",
+        "preferred_percent"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "min_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "preferred_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "mandatory": {
+          "type": "boolean"
+        },
+        "members": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/bytes"
+          }
+        }
+      },
+      "if": {
+        "required": [
+          "mandatory"
+        ],
+        "properties": {
+          "mandatory": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "min_bytes": {
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "count": {
+      "type": "object",
+      "required": [
+        "min_count",
+        "max_count",
+        "preferred_percent"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "min_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "max_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "preferred_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "mandatory": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "required": [
+          "mandatory"
+        ],
+        "properties": {
+          "mandatory": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "min_count": {
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "countCategory": {
+      "type": "object",
+      "required": [
+        "min_count",
+        "max_count",
+        "preferred_percent"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "min_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "max_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "preferred_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "mandatory": {
+          "type": "boolean"
+        },
+        "members": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/count"
+          }
+        }
+      },
+      "if": {
+        "required": [
+          "mandatory"
+        ],
+        "properties": {
+          "mandatory": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "min_count": {
+            "minimum": 1
+          }
+        }
+      }
+    }
+  }
+}

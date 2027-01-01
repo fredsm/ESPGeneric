@@ -81,7 +81,7 @@ def key(row):
     return row["target"] + "/" + row["case"]
 
 
-def load_cases(root=ROOT):
+def load_cases(root=ROOT, *, inspect_case=None):
     catalog = read_json(root / CATALOG)
     exact_keys(catalog, {"schema_version", "cases"}, "CI catalog")
     require(type(catalog["schema_version"]) is int and catalog["schema_version"] == 1 and
@@ -123,6 +123,8 @@ def load_cases(root=ROOT):
         require(expected == sorted(selection["selected"]) == entry["selected"] and
                 (entry.get("board", "generic-" + row["target"]), entry["variant"], entry["mode"]) ==
                 (board["id"], board["memory"]["id"], selection["mode"]), f"CI composition/budget mismatch: {ident}")
+        if inspect_case is not None:
+            inspect_case(row, board, selection)
         covered.update(expected)
     require(seen == set(budgets), "CI catalog must include every budgeted case")
     require(covered == set(modules), "some declared modules have no native CI coverage")

@@ -12,6 +12,8 @@ from tools.board_profiles import (
     write_if_changed,
 )
 
+from tools.resource_config import generated_resources, validate_resources
+
 MODES = {"board-specific", "generic-configurable"}
 HARDWARE = {"native-radio", "verified-routing", "psram", "companion-radio"}
 COMPONENT = re.compile(r"eg_[a-z][a-z0-9_]{0,62}", re.ASCII)
@@ -139,7 +141,7 @@ def load_presets(modules, root=ROOT):
 
 
 def resolve(modules, presets, board, mode="board-specific", preset="minimal",
-            features=(), drivers=(), excludes=()):
+            features=(), drivers=(), excludes=(), *, resources=None):
     require(mode in MODES, f"unknown build mode: {mode}")
     require(preset in presets, f"unknown preset: {preset}")
     features, drivers, excludes = list(features), list(drivers), list(excludes)
@@ -258,6 +260,20 @@ def resolve(modules, presets, board, mode="board-specific", preset="minimal",
         "mandatory_drivers": sorted(mandatory), "selected": order,
         "modules": [modules[ident] for ident in order],
     }
+    if resources is not None:
+        validate_resources(resources, order, board)
+        if resources:
+            selection["resources"] = resources
+    if resources and "flash" in resources:
+        from tools.flash_layout import plan
+        selection["layout"] = plan(board["memory"]["flash_mb"], order, resources["flash"])
+    if resources and "psram" in resources:
+        rules = [rule for name, rule in resources["psram"].items() if name != "reserve_bytes"]
+        if (board["memory"]["psram_mb"] and
+                not any("psram" in m["hardware"] for m in selection["modules"]) and
+                not any(r.get("mandatory") or any(m.get("mandatory") for m in r.get("members", {}).values())
+                        for r in rules)):
+            selection["optional_psram"] = True
     canonical = json.dumps(selection, sort_keys=True, separators=(",", ":"))
     selection["fingerprint"] = hashlib.sha256(canonical.encode()).hexdigest()
     return selection
@@ -312,9 +328,33 @@ def generate(selection, out):
     if {"ota", "ota-single"} & set(selection["selected"]):
         from tools.ota_profile import compatibility_id
         header += [f'#define EG_OTA_COMPATIBILITY_ID "{compatibility_id(selection)}"']
+    resources = selection.get("resources", {})
+    if selection.get("optional_psram"):
+        header.append("#define EG_MEMORY_OPTIONAL_PSRAM 1")
+        write_if_changed(out / "sdkconfig.optional-psram", "CONFIG_SPIRAM_IGNORE_NOTFOUND=y\n")
+    if {"internal", "psram"} & resources.keys():
+        for pool in ("internal", "psram"):
+            settings = resources.get(pool, {})
+            count = sum(1 + len(v.get("members", {})) for k, v in settings.items() if k != "reserve_bytes")
+            header += [f"#define EG_MEMORY_{pool.upper()}_ROWS {count}",
+                       f"#define EG_MEMORY_{pool.upper()}_RESERVE {settings.get('reserve_bytes', 0)}u"]
     write_if_changed(out / "eg_features_generated.h", "\n".join(header) + "\n")
+    runtime = {k: v for k, v in resources.items() if k not in ("flash", "cpu", "pressure")}
+    if runtime:
+        write_if_changed(out / "eg_budget_generated.c", generated_resources(runtime))
+    from tools.resource_config import adaptive_defines
+    definitions = adaptive_defines(resources)
+    layout = selection.get("layout", {})
+    if "config" in layout:
+        from tools.flash_layout import generate as generate_layout
+        definitions.extend(generate_layout(layout, out))
+    write_if_changed(out / "eg_adaptive_generated.h", "#pragma once\n" + "\n".join(definitions) + "\n")
     write_if_changed(out / "selection.cmake",
-                     'set(EG_SELECTED_COMPONENTS "' + ";".join(components) + '")\n'
+                     'set(EG_HAS_BUDGETS ' + ('ON' if runtime else 'OFF') + ')\n'
+                     + 'set(EG_PLANNED_LAYOUT ' + ('ON' if "config" in layout else 'OFF') + ')\n'
+                     + 'set(EG_ADAPTIVE ' + ('ON' if definitions else 'OFF') + ')\n'
+                     + 'set(EG_OPTIONAL_PSRAM ' + ('ON' if selection.get("optional_psram") else 'OFF') + ')\n'
+                     + 'set(EG_SELECTED_COMPONENTS "' + ";".join(components) + '")\n'
                      + 'set(EG_POWER_COORDINATED_SLEEP '
                      + ('ON' if power_sleep_supported(selection["selected"]) else 'OFF') + ')\n')
     write_if_changed(stamp, json.dumps(selection, indent=2, sort_keys=True) + "\n")
@@ -324,7 +364,7 @@ def csv(value):
     return value.split(",") if value else []
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", default="")
     parser.add_argument("--variant", default="")
@@ -334,9 +374,10 @@ def main():
     parser.add_argument("--features", default="")
     parser.add_argument("--drivers", default="")
     parser.add_argument("--exclude", default="")
+    parser.add_argument("--resource-profile", default="")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--list", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         modules = load_modules()
         presets = load_presets(modules)
@@ -348,8 +389,17 @@ def main():
         require(args.out is not None, "--out required for generation")
         boards = load_registry()
         board = resolve_board(boards, args.board, args.variant, args.target)
+        resources = None
+        if args.resource_profile:
+            profile = read_json(Path(args.resource_profile))
+            require(isinstance(profile, dict) and "resources" in profile, "missing resource settings")
+            resources = profile["resources"]
         selection = resolve(modules, presets, board, args.mode, args.preset,
-                            csv(args.features), csv(args.drivers), csv(args.exclude))
+                            csv(args.features), csv(args.drivers), csv(args.exclude), resources=resources)
+        if args.resource_profile:
+            from tools.build import resolve_request
+            require(resolve_request(boards, modules, presets, profile) == (board, selection),
+                    "firmware resource profile does not match native selection")
         out = args.out
         for directory, expected in ((out / "board", board),
                                     (out / "composition", selection)):

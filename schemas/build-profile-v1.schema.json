@@ -14,6 +14,7 @@
     "exclude"
   ],
   "properties": {
+    "resources": { "$ref": "resources-v1.schema.json" },
     "id": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,62}$"

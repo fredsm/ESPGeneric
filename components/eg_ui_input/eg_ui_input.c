@@ -1,4 +1,7 @@
 #include "eg_ui_input.h"
+#ifdef EG_LIMIT_INPUT_MAX
+#include "eg_workload.h"
+#endif
 
 #if UINTPTR_MAX == UINT32_MAX
 _Static_assert(sizeof(eg_ui_input_t)<=48, "UI input router must remain compact");
@@ -374,6 +377,10 @@ esp_err_t eg_ui_input_pump(eg_ui_input_t *r,uint8_t budget,uint8_t *processed)
     if (s.revision!=r->revision) { sync(r,&s);r->stale=r->input->count; }
     uint8_t limit=budget<r->input->count?budget:r->input->count;
     if (limit>EG_INPUT_CAPACITY) limit=EG_INPUT_CAPACITY;
+#ifdef EG_LIMIT_INPUT_MAX
+    unsigned batch=EG_WORK_ALLOWANCE(INPUT,EG_INPUT_CAPACITY,EG_RESOURCE_COUNT,eg_work_pressure());
+    if (limit>batch) limit=(uint8_t)batch;
+#endif
     r->busy=true;
     esp_err_t err=ESP_OK;
     while (*processed<limit) {

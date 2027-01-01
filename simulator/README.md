@@ -2,6 +2,20 @@
 
 Extract the Windows x64 archive and double-click **Packet 480x800.cmd** or **esp_preview.exe**. Open **LVGL 480x800.cmd** for comparison when included. Each window pair runs its own synthetic session. Close either window to exit. No board, port, account or ESP-IDF installation is needed.
 
+## Vault and IDWallet preview
+
+Use **synthetic data only**. Run one interactive instance per extracted directory. The Windows preview saves encrypted objects and retry counters in eg-private-0.bin through eg-private-5.bin in its working directory. A second instance shares those files. Use a fresh extraction for a clean trial. The simulated filesystems and SD card are temporary.
+
+1. Swipe up, then select **Vault**. Create a 12-64 character test passphrase and enter it a second time. Use Add record, Name, Secret and Save. Tap the name to reveal for ten seconds. Tap the revealed value to page through long fields.
+2. To exercise the simulated Maps consumer, set the type to API, enter a dummy secret, set the exact origin to `maps` and cycle Permit to Maps. Save, open and select Test mock access. Change the origin to see denial. Other fixtures use Wi-Fi with `demo`, API with `addons`, or Credential with `panel`. Permitted lock clears the administrative key and retains approved entries in RAM. Full lock clears them. No network calls occur.
+3. Open **IDWallet** and enter the same new 6-12 digit device PIN twice. Add a name and a barcode value, cycle the symbol and save. Select Sensitive to require the PIN again when opening the card. Tap a barcode to exit. Dense formats may need a larger simulated screen.
+4. Swipe down and select Lock device. Enter the PIN to return Home. Touch lock is independent. Change a PIN from Settings > Security using the old PIN and the new PIN twice. Screen off also locks a configured device. Restart to test persistence. During Checking, key derivation runs in the background. Leaving the private view or locking cancels approval. There is no forgotten PIN or passphrase reset.
+5. For a disposable automated tour run `esp_preview.exe --size 240x320 --replay private.txt` from the extracted directory. This prints timings and writes two setup images. Replays use in-memory test storage unless explicitly given --state. Never point a replay at personal data.
+
+For synthetic Catima ZIPs run `python prepare_catima_import.py sample.zip catima.csv` (Pillow for image previews), then `esp_preview.exe --catima catima.csv`. Open IDWallet and choose Import Catima. Use small batches. Review counts before accepting. Cancellation keeps previously completed rows. The staging CSV and exported vault-out.bin are plaintext. Remove them after testing. Internal encrypted backup uses the same PIN or passphrase as at backup time. Restore is offered only on empty storage. An SD backup in this preview disappears with its virtual media.
+
+## Navigation
+
 - Drag down on Home for Quick Controls. Swipe up to dismiss. Use the page arrow for touch lock and screen off. Hold the unlock tile to release the touch lock.
 - Drag up on Home for Tools. Tap Uptime or Free Heap and then Run. For Wait choose Input, enter 1500 and tap ENT. Run it again to try Cancel. A long hold on a tool opens options for pinning.
 - Swipe horizontally from Home to see Favorites and System. Inside a detail view start near the middle of the top or bottom edge for controls or tools. Swipe inward from the left edge for Back. Tap the heading on nested screens for Home.

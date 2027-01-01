@@ -62,6 +62,10 @@ typedef struct {
     uint64_t last_input;
 #endif
 } eg_shell_t;
+#ifdef EG_LOCK
+bool eg_shell_private(eg_shell_t *);
+void eg_shell_secure_stop(eg_shell_t *);
+#endif
 void eg_shell_init(eg_shell_t *,eg_ui_input_t *,eg_keyboard_t *,eg_keyboard_modal_t *,
                    eg_keyboard_render_t *,eg_shell_services_t *);
 void eg_shell_update(eg_shell_t *,uint64_t now_us);

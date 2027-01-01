@@ -2437,6 +2437,9 @@ static bool ui_run(void)
 #endif
 #ifdef EG_BUILD_HAS_UI_INPUT
 #ifdef EG_BUILD_HAS_UI_KEYBOARD
+#ifdef EG_LOCK
+    if(shell.services)eg_shell_secure_stop(&shell);
+#endif
     /* Close before owner-local presentation and caller buffers expire. */
     (void)eg_keyboard_modal_close(&keyboard_modal);
 #endif

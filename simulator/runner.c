@@ -50,8 +50,13 @@ static uint64_t now,pressed;
 static bool compare,fault,held,masked;
 static unsigned active,failures;
 static FILE *media;
+static const char *catima_file;
 static const char *routes[]={"home","favorites","status","tools","recent","quick","detail","options","manage"};
 #include "manager_host.inc"
+#include "eg_lock.h"
+#include "eg_wallet.h"
+#include "eg_vault.h"
+#include "private_host.inc"
 #include "volumes.inc"
 #include "gps_host.inc"
 #include "gps_provider.inc"
@@ -166,6 +171,15 @@ static void init(unsigned w,unsigned h)
     eg_gps.clock_us=sim_clock_us;eg_gps.assist=sim_assist;eg_gps.tx_mga=true;
     eg_gps.device="Simulator";
     setup_disks();
+    if(catima_file){
+        FILE *f=fopen(catima_file,"rb");
+        if(!f)exit(2);
+        node_t *entry=add_node(disks,"User/catima.csv",false);
+        if(!entry)exit(2);
+        entry->n=fread(entry->bytes,1,32769,f);
+        if(entry->n>32768 || ferror(f))exit(2);
+        fclose(f);
+    }
     inspector=(eg_inspector_t){.fs=&volumes,.events=&events,.installed=psram,.enabled=psram,.exchange=1,
         .transfer_min=64,.transfer_max=512,.percent=psram?13:3,.grant=sim_grant,
         .monitored=true,.tracked={32768,0},.owners={2,0},
@@ -180,6 +194,7 @@ static void init(unsigned w,unsigned h)
     assert(!eg_touch_init(&touch,&glass,&caps,&events) && !eg_touch_start(&touch));
     assert(!eg_gestures_init(&gestures,&input,&touch));
     assert(!eg_display_start(&display) && !eg_ui_input_start(&router));
+    eg_lock_init(private_io,psram?psram*1048576u:245760u);
     eg_shell_init(&shell,&router,&keyboard,&modal,&keys,&device);
 #ifdef EG_COMPARE
     if(compare)candidate_start();
@@ -187,6 +202,7 @@ static void init(unsigned w,unsigned h)
 }
 static void shutdown_ui(void)
 {
+    eg_shell_secure_stop(&shell);
     if(router.modal)assert(!eg_keyboard_modal_close(&modal));
     if(active)assert(!eg_tools_cancel_run(&tools,shell.owned));
     assert(!active && !input.rejected);
@@ -208,7 +224,7 @@ static void shutdown_ui(void)
 void demo_editor(bool sensitive)
 {
     static char work[33],dest[33];
-    if(router.modal||shell.locked||shell.sleeping)return;
+    if(router.modal||shell.locked||shell.sleeping||eg_shell_private(&shell))return;
     masked=sensitive;
     eg_keyboard_request_t req={.workspace=work,.destination=dest,.workspace_capacity=33,
         .destination_capacity=33,.maximum=32,.allow_empty=true,.sensitive=sensitive};
@@ -269,7 +285,7 @@ void paint(void)
         if(router.modal)e=eg_keyboard_render_step(&keys,&modal,&parent,0,16,scratch,sizeof(scratch),&pending);
 #ifdef EG_COMPARE
         /* GPS_MAP_VIEW (24) and GPS_SKY (33) use the packet canvas. */
-        else if(compare && !(shell.route==SH_MANAGE && (managers.view==24 || managers.view==33) && !shell.page)){candidate_draw(&display);shell.dirty=0;}
+        else if(compare && !eg_shell_private(&shell) && !(shell.route==SH_MANAGE && (managers.view==24 || managers.view==33) && !shell.page)){candidate_draw(&display);shell.dirty=0;}
 #endif
         else e=eg_shell_packet(&shell,&display,scratch,device.pressure?128:sizeof(scratch),&pending);
         if(e){
@@ -281,7 +297,9 @@ void paint(void)
 }
 void snapshot(const char *path)
 {
-    if(masked)return;
+    if(masked || eg_shell_private(&shell))return;
+    paint();
+    if(masked || eg_shell_private(&shell))return;
     FILE *file=fopen(path,"wb");assert(file);
     fprintf(file,"P6\n%u %u\n255\n",shell.w,shell.h);
     for(unsigned i=0;i<(unsigned)shell.w*shell.h;i++){
@@ -497,7 +515,15 @@ static void stress(unsigned cycles)
 #include "inspector_test.inc"
 /* Exercise the shared file owner and shell while the GPS logger is active.
  * Connection events represent host traffic, with no device or network I/O. */
-static void gps_workload(void)
+static void yield_auth(void){
+#ifdef _WIN32
+    Sleep(1);
+#else
+    struct timespec nap={0,1000000};
+    nanosleep(&nap,NULL);
+#endif
+}
+static void gps_workload(bool secure)
 {
     gps_scenario(2);inject(7);
     swipe('u');pick(69);pick(85);
@@ -512,8 +538,34 @@ static void gps_workload(void)
     double copy_start=clock_us(),copy_us=0,max_pan=0;
     uint64_t bytes=transferred;
     double start=clock_us();
+    double max_lock=0;
+    unsigned locks=0,overlap=0;
+    if(secure)assert(!persist && !eg_lock.book[0].configured && !eg_lock.book[1].configured);
     while(inspector.stage || steps<140){
         assert(++steps<450);
+        if(secure && steps%20==1){
+            char csv[]="version,2\nstore,cardid,barcodetype,note\nDemo,12345,QR_CODE,test\n";
+            eg_record_t card={0};
+            unsigned skipped=0;
+            assert(eg_catima(csv,&card,1,&skipped)==1 && !skipped);
+            assert(!eg_auth_start(1,steps==1?EG_CREATE:EG_OPEN,"synthetic simulator",NULL,steps*50000u));
+            eg_wipe(&card,sizeof card);
+        }
+        if(secure && (steps%20==19 || steps==69) && eg_auth_pending()){
+            int result=EG_BUSY;
+            while(!eg_auth_poll(steps*50000u,&result)){
+                assert(clock_us()-start<30000000.0);
+                yield_auth();advance(1);
+            }
+            assert(!result);
+            eg_permit();
+            double before=clock_us();
+            eg_lock_all();
+            double elapsed=clock_us()-before;
+            if(elapsed>max_lock)max_lock=elapsed;
+            assert(!eg_lock.permitted && !eg_lock.book[1].rows);
+            locks++;
+        }
         assert(eg_events_post(&events,(eg_event_t){.type=EG_EVENT_CONNECTION_STATE,.detail=steps%2}));
         if(!(steps%8))inject(4);
         if(steps==34)inject(8);
@@ -525,6 +577,7 @@ static void gps_workload(void)
         }
         if(steps==60 || steps==70)inject(3);
         advance(50);
+        if(secure && eg_auth_pending())overlap++;
         if(!inspector.stage && !copy_us)copy_us=clock_us()-copy_start;
         eg_memory_info_t memory;
         eg_memory_snapshot(&memory);
@@ -541,6 +594,10 @@ static void gps_workload(void)
     tap(1,false);pick(85);pick(99);
     assert(!eg_gps.clients && starts==stops);
     assert(generated_bytes!=tx && generated_bytes-tx==eg_gps.received-rx && input.rejected==drops);
+    if(secure){
+        assert(locks==7 && overlap>=100 && !eg_private_committed());
+        printf("Private cycles=%u max_lock_us=%.1f peak_bytes=%u overlap=%u\n",locks,max_lock,eg_lock.peak,overlap);
+    }
     printf("GPS host rx=%u lost=0 input_drops=0 max_pan_us=%.1f copy_KiB_s=%.1f gps_bytes=%zu model_min_free=%zu model_min_block=%zu\n",
         generated_bytes-tx,max_pan,copy_us>0?8000000.0/copy_us:0.0,sizeof(eg_gps),min_free,min_block);
     printf("GPS concurrent bytes=8192 steps=%u samples=%u peak_pending=%u display_bytes=%llu elapsed_us=%.1f gaps=0\n",
@@ -579,13 +636,15 @@ static void geo_contracts(void)
     assert(!eg_geo_ack(fixture_prediction,sizeof bad,fixture_restore_ack,sizeof fixture_restore_ack));
     printf("Map rollback, cache release and assistance validation passed peak=%u\n",(unsigned)cache.peak);
 }
+#include "symbol_test.inc"
+#include "security_test.inc"
 static void replay(const char *name)
 {
     FILE *script=fopen(name,"r");assert(script);
     char line[160],op[32],arg[96];
     unsigned step=0;
     while(fgets(line,sizeof(line),script)){
-        arg[0]=0;
+        fflush(stdout);arg[0]=0;
         if(sscanf(line,"%31s %95s",op,arg)<1 || op[0]=='#')continue;
         unsigned n=(unsigned)atoi(arg);
         double start=clock_us();
@@ -598,6 +657,58 @@ static void replay(const char *name)
         else if(!strcmp(op,"list"))assert(shell.list==!!n);
         else if(!strcmp(op,"profile"))assert(!strcmp(managers.live.profiles.slot[0].name,arg));
         else if(!strcmp(op,"inspector"))inspector_test();
+        else if(!strcmp(op,"seedcards")){
+            const char *csv="version,2\nstore,cardid,barcodetype,note\n\"Library, One\",12345,QR_CODE,\"demo\ncard\"\nLibrary,333,CODE_128,test\n";
+            seed_file("User/catima.csv",csv,strlen(csv));
+        }
+        else if(!strcmp(op,"seedvault"))seed_file("User/vault-in.bin","fixture",7);
+        else if(!strcmp(op,"exported")){
+            node_t *data=lookup(disks,"User/vault-out.bin");
+            assert(data && data->n==7 && !memcmp(data->bytes,"fixture",7));
+            assert(!lookup(disks,"User/.egprivate.tmp"));
+        }
+        else if(!strcmp(op,"backupfault"))backup_fault=n;
+        else if(!strcmp(op,"unpublished")){
+            assert(!backup_fault && !lookup(disks+1,"User/vault.egb"));
+            assert(!lookup(disks+1,"User/.eg-vault-0.part") && !eg_fs_owner_has_handles(&volumes,IX_OWNER));
+        }
+        else if(!strcmp(op,"orphan")){
+            node_t *stale=add_node(disks+1,"User/.eg-vault-0.part",false);
+            assert(stale);stale->n=5;
+        }
+        else if(!strcmp(op,"checkbackup")){
+            node_t *copy=lookup(disks+1,"User/vault.egb");
+            assert(copy && copy->n==private_fake[1].n && !memcmp(copy->bytes,private_fake[1].data,copy->n));
+            assert(lookup(disks+1,"User/.eg-vault-0.part") && !lookup(disks+1,"User/.eg-vault-1.part"));
+        }
+        else if(!strcmp(op,"contracts18"))security_contracts();
+        else if(!strcmp(op,"symbols18"))test_symbols();
+        else if(!strcmp(op,"private"))assert(eg_shell_private(&shell)==!!n);
+        else if(!strcmp(op,"locked"))assert(eg_lock.locked==!!n);
+        else if(!strcmp(op,"entries"))assert(eg_lock.book[n/100].count==n%100);
+        else if(!strcmp(op,"secret")){
+            assert(router.modal && keyboard.sensitive && eg_shell_private(&shell));
+            for(char *ch=arg;*ch;ch++)assert(!eg_keyboard_insert(&keyboard,modal.token,*ch));
+            for(unsigned page=0;page<64;page++){
+                bool found=false;
+                for(unsigned j=0;j<modal.count;j++){
+                    eg_keyboard_key_t k;
+                    assert(eg_keyboard_mode_page_at(&modal.layout,(eg_keyboard_mode_t)modal.mode,modal.page,j,&k));
+                    if(k.action==EG_KEYBOARD_KEY_ENTER)found=true;
+                }
+                if(found)break;
+                type_key_action(0,page?EG_KEYBOARD_KEY_PAGE_NEXT:EG_KEYBOARD_KEY_MORE);paint();
+            }
+            uint32_t before_token=modal.token;
+            type_key('!');advance(50);
+            if(modal.token==before_token && router.modal)type_key('!');
+            advance(25);
+            assert(!router.modal || modal.token!=before_token);
+            while(eg_auth_pending()){
+                assert(clock_us()-start<30000000.0);
+                yield_auth();advance(1);
+            }
+        }
         else if(!strcmp(op,"geotest"))geo_contracts();
         else if(!strcmp(op,"rejectfix"))assert(!eg_gps.fresh && eg_gps.rejected);
         else if(!strcmp(op,"expired"))assert(!eg_gps.fresh && !eg_gps.external);
@@ -633,7 +744,7 @@ static void replay(const char *name)
         }
         else if(!strcmp(op,"savedplace"))assert(eg_gps_place_valid(&eg_gps.places[0].point));
         else if(!strcmp(op,"tripok"))assert(lookup(disks,"User/trip2.egt") && eg_gps.count);
-        else if(!strcmp(op,"gpswork"))gps_workload();
+        else if(!strcmp(op,"gpswork"))gps_workload(n!=0);
         else if(!strcmp(op,"gpscheck")){
             assert(eg_gps_qualified() && eg_gps.stream.bad && eg_gps.stream.count==8);
             assert(eg_gps.track[0].alt==12300);
@@ -722,6 +833,7 @@ int main(int argc,char **argv)
             if(!snapshot_configure(argv[++i],getenv("EG_GPS_KEY")))return 2;
         }
         else if(!strcmp(argv[i],"--state"))persist=true;
+        else if(!strcmp(argv[i],"--catima") && i+1<argc)catima_file=argv[++i];
         else if(!strcmp(argv[i],"--card") && i+1<argc)card_file=argv[++i];
         else if(!strcmp(argv[i],"--lvgl"))compare=true;
         else if(!strcmp(argv[i],"--smoke"))smoke=true;

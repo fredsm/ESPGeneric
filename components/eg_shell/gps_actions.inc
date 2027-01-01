@@ -232,6 +232,9 @@ static void gps_tick(eg_shell_t *s)
 {
     eg_gps_t *g=&eg_gps;eg_managers_t *m=MAN(s);
     unsigned v=s->route==SH_MANAGE?m->view:0;
+#ifdef EG_LOCK
+    if(v==PRIVATE_VIEW)v=0;
+#endif
     if(g->editor && !s->router->modal){
         unsigned action=g->editor;
         g->editor=0;s->naming=false;s->dirty=ALL_CELLS;

@@ -38,6 +38,12 @@ static void inspect_open(eg_shell_t *s,unsigned v)
 }
 static bool inspect_launch(eg_shell_t *s,uint16_t id)
 {
+#ifdef EG_LOCK
+    if(id==EG_REF_VAULT || id==EG_REF_WALLET){
+        if(inspect_allowed(s,id))private_open(s,id==EG_REF_VAULT?PRIV_VAULT:PRIV_WALLET);
+        return true;
+    }
+#endif
 #ifdef EG_GPS
     if(id==EG_REF_GPS){
         if(!inspect_allowed(s,id))return true;

@@ -53,10 +53,15 @@ static esp_err_t read_node(void *c,uintptr_t h,void *p,size_t n,size_t *out)
     if(n>r->file->n-r->pos)n=r->file->n-r->pos;
     memcpy(p,r->file->bytes+r->pos,n);*out=n;r->pos+=n;return ESP_OK;
 }
+static unsigned backup_fault;
 static esp_err_t write_node(void *c,uintptr_t h,const void *p,size_t n,size_t *out)
 {
     cursor_t *r=(cursor_t*)h;disk_t *d=c;
     if(!d->online || d->readonly || write_fault || n>sizeof(r->file->bytes)-r->pos || quota<16)return ESP_FAIL;
+    if(backup_fault==1){
+        if(r->pos){backup_fault=0;return ESP_FAIL;}
+        if(n>7)n=7;
+    }
     memcpy(r->file->bytes+r->pos,p,n);*out=n;r->pos+=n;r->file->n=r->pos;return ESP_OK;
 }
 static esp_err_t seek_node(void *c,uintptr_t h,int64_t offset,eg_fs_whence_t whence,uint64_t *pos)
@@ -91,6 +96,7 @@ static esp_err_t folder_node(void *c,const char *p){return add_node(c,p,true)?ES
 static esp_err_t change_node(void *c,const char *p,const char *to)
 {
     disk_t *d=c;node_t *f=lookup(d,p);
+    if(backup_fault==2 && to){backup_fault=0;return ESP_FAIL;}
     if(!f || d->readonly || write_fault || (to && lookup(d,to)))return ESP_FAIL;
     for(unsigned i=0;i<32;i++)if(child(p,d->nodes[i].path) &&
         (!to || strlen(to)+strlen(d->nodes[i].path+strlen(p))>255))return ESP_FAIL;

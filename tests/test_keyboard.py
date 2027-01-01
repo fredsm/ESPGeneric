@@ -46,7 +46,8 @@ class KeyboardTests(unittest.TestCase):
             self.assertIn(target + "/ui-managers-fixture", set(map(key, selected)))
             self.assertIn(target + "/gps-ui-fixture", set(map(key, selected)))
             self.assertIn(target + "/gps-offline-fixture", set(map(key, selected)))
-        self.assertEqual(len(selected), 23)
+            self.assertIn(target + "/private-ui-fixture", set(map(key, selected)))
+        self.assertEqual(len(selected), 25)
 
     def test_runtime(self):
         cc = shutil.which(os.environ.get("CC", "cc"))

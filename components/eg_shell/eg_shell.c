@@ -94,6 +94,9 @@ static const char *fix_label(void);
 #endif
 #endif
 #define MAN(s) ((s)->services->manager)
+#ifdef EG_LOCK
+#include "private_state.inc"
+#endif
 static void manager_draw(eg_shell_t *);
 static void manager_apply(eg_shell_t *);
 static void manager_action(eg_shell_t *,unsigned);
@@ -119,6 +122,9 @@ static void collection(eg_shell_t *s,int y,int height,int gap)
         }
         order[n++]=SH_CONTROLS;
         order[n++]=SH_CONTROLS+1;
+#ifdef EG_LOCK
+        order[n++]=SH_CONTROLS+2;
+#endif
     }else if(s->route==SH_RECENT)n=recent(s,order);
     else{
 #ifdef EG_MANAGERS
@@ -159,6 +165,9 @@ static void collection(eg_shell_t *s,int y,int height,int gap)
                 action=i==SH_CONTROLS?SH_LOCK:SH_SLEEP;
                 style=SH_BLUE;
                 snprintf(label,sizeof(label),"%s",i==SH_CONTROLS?"Touch lock":"Screen off");
+#ifdef EG_LOCK
+                if(i==SH_CONTROLS+2){action=DEVICE_GATE;strcpy(label,"Lock device");}
+#endif
             }else{
                 int v=s->services->value[i];
                 bool pending=s->services->pending&BIT(i);
@@ -222,6 +231,20 @@ static void compose(eg_shell_t *s)
     s->count=0;s->painting=0;s->x=s->y=0;s->pages=1;
     cell(s,0,0,w,h,0,SH_BASE,"");
     if(s->sleeping)return;
+#ifdef EG_LOCK
+    if(eg_lock.locked){
+        char clock[24];snprintf(clock,sizeof clock,"%02u %02u",s->services->minutes/60,s->services->minutes%60);
+        cell(s,g,g,w-2*g,h/2-g,0,SH_CLOCK,clock);
+        const char *prompt=priv.waiting?"Checking...":eg_lock.book[0].broken?"Recovery required":
+            eg_lock.book[0].retry>s->now?"Wait and retry":MAN(s)->message?"Retry PIN":"Enter PIN";
+        cell(s,g,h/2,w-2*g,h/2-g,DEVICE_GATE,SH_TEAL,prompt);return;
+    }
+#ifdef EG_WALLET
+    if(private_view(s) && priv.screen==PRIV_SCAN){
+        cell(s,0,0,w,h,CLOSE_CODE,SH_BASE,"");return;
+    }
+#endif
+#endif
     if(s->locked){
         cell(s,g,h/3,w-2*g,h/3,SH_LOCK,SH_BLUE,"Hold to unlock");
         return;
@@ -294,6 +317,10 @@ static void changed(eg_shell_t *s)
 }
 void eg_shell_home(eg_shell_t *s)
 {
+#ifdef EG_LOCK
+    if(eg_lock.locked)return;
+    if(private_view(s))private_reset(s,false);
+#endif
     if(s->router->modal || s->locked || s->sleeping)return;
 #ifdef EG_MANAGERS
     if(s->route==SH_MANAGE && MAN(s)->editing){manager_leave(s,true);return;}
@@ -355,8 +382,21 @@ static esp_err_t run(eg_shell_t *s)
     s->editing=!e;
     return e;
 }
+#ifdef EG_LOCK
+void eg_shell_secure_stop(eg_shell_t *s){
+    private_reset(s,true);private_owner=NULL;
+}
+#endif
 void eg_shell_display(eg_shell_t *s,bool awake)
 {
+#ifdef EG_LOCK
+    if(!awake){
+        if(s->router->modal)eg_keyboard_modal_close(s->modal);
+        if(eg_lock.book[0].configured || eg_lock.book[0].broken)private_gate(s);
+        else if(private_view(s))eg_shell_home(s);
+        eg_lock_all();
+    }
+#endif
     if(s->router->modal)return;
 #ifdef EG_MANAGERS
     s->last_input=s->now;
@@ -371,6 +411,23 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
 {
     esp_err_t e=ESP_OK;
     s->failed=false;
+#ifdef EG_LOCK
+    if(priv.waiting){
+        if(a==SH_BACK || a==SH_TOP || a==DEVICE_GATE){
+            private_reset(s,true);
+            if(!eg_lock.locked)eg_shell_home(s);
+            changed(s);
+        }
+        return;
+    }
+    if(eg_lock.locked){
+        if(a==DEVICE_GATE && !hold && !eg_lock.book[0].broken && s->now>=eg_lock.book[0].retry)
+            private_input(s,UNLOCK_DEVICE);
+        return;
+    }
+    if(a==DEVICE_GATE){private_gate(s);return;}
+    if(a==SECURITY){private_open(s,PRIV_PREFS);return;}
+#endif
     if(s->locked){
         if(a==SH_LOCK && hold){s->locked=false;changed(s);}
         return;
@@ -435,7 +492,11 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
         case SH_RUN:e=run(s);break;
         case SH_OPEN:
 #ifdef EG_INSPECTOR
-            if(ui(s)->current==EG_REF_DIAGNOSTICS || ui(s)->current==EG_REF_FILES
+            if(ui(s)->current==EG_REF_DIAGNOSTICS
+#ifdef EG_LOCK
+               || ui(s)->current==EG_REF_VAULT || ui(s)->current==EG_REF_WALLET
+#endif
+                || ui(s)->current==EG_REF_FILES
 #ifdef EG_GPS
                || ui(s)->current==EG_REF_GPS
 #endif
@@ -467,6 +528,9 @@ void eg_shell_update(eg_shell_t *s,uint64_t now)
 #ifdef EG_MANAGERS
     eg_managers_t *m=MAN(s);
     m->pressure=s->services->pressure;
+#ifdef EG_LOCK
+    private_tick(s);
+#endif
 #ifdef EG_INSPECTOR
     inspect_poll(s);
 #ifdef EG_GPS
@@ -503,6 +567,9 @@ void eg_shell_update(eg_shell_t *s,uint64_t now)
     }
 #endif
     if(s->router->modal || s->sleeping || s->locked)return;
+#ifdef EG_LOCK
+    if(eg_lock.locked)return;
+#endif
     if(s->click_due && now>=s->click_due){
         s->click_due=0;
 #ifdef EG_MANAGERS
@@ -532,6 +599,15 @@ void eg_shell_init(eg_shell_t *s,eg_ui_input_t *router,eg_keyboard_t *keyboard,
         .w=router->ui->display->provider->info.width,.h=router->ui->display->provider->info.height};
 #ifdef EG_INSPECTOR
     eg_inspector_t *x=IX(s);
+#if defined(EG_LOCK) && defined(ESP_PLATFORM)
+    eg_memory_info_t pools={0};eg_memory_snapshot(&pools);
+    size_t free_bytes=pools.psram.free>pools.internal.free?pools.psram.free:pools.internal.free;
+    eg_lock_init(eg_native_private,free_bytes);
+#endif
+#ifdef EG_LOCK
+    private_owner=x;
+    if(eg_lock.io && eg_lock.io!=private_backend){private_store=eg_lock.io;eg_lock.io=private_backend;}
+#endif
     x->watch.service=x->fs;
     for(unsigned i=0;i<x->fs->count;i++)x->watch.generation[i]=1;
     eg_storage_watch=&x->watch;
@@ -606,6 +682,9 @@ esp_err_t eg_shell_event(void *context,uint16_t tool,const eg_input_event_t *e)
         if(s->origin==hit(s,e->x,e->y))act(s,s->origin,e->kind==EG_INPUT_TOUCH_HOLD);
         return ESP_OK;
     }
+#ifdef EG_LOCK
+    if(eg_lock.locked)return ESP_OK;
+#endif
     if(s->locked)return ESP_OK;
     bool root=s->route<=SH_STATUS;
     bool up=e->kind==EG_INPUT_SWIPE_UP,down=e->kind==EG_INPUT_SWIPE_DOWN;
@@ -656,6 +735,11 @@ esp_err_t eg_shell_packet(eg_shell_t *s,eg_display_t *display,void *scratch,size
         if(!(s->dirty&(1u<<s->painting))){s->painting++;continue;}
         eg_shell_cell_t *c=&s->cells[s->painting];
         esp_err_t e;
+#ifdef EG_WALLET
+        if(private_view(s) && priv.screen==PRIV_SCAN && c->action==CLOSE_CODE)
+            e=private_packet(s,display,scratch,bytes);
+        else
+#endif
 #ifdef EG_GPS
         if(s->route==SH_MANAGE && MAN(s)->view>=GPS_HOME && c->action==GP_CANVAS)
             e=gps_packet(s,display,c->box,scratch,bytes);

@@ -9,6 +9,7 @@ PRESSURE = {"free_percent": 13, "recover_free_percent": 20,
 
 # Provider module, smallest safe operating unit, physical ceiling.
 PROVIDERS = {
+    ("buffers", "private"): ("device-lock", 0, 1048576),
     ("buffers", "scanout"): ("display", 0, 4 * 1024 * 1024),
     ("buffers", "render"): ("ui-render", 3, 512),
     ("buffers", "https"): ("management-https", 1, 1024),
@@ -77,7 +78,7 @@ def validate_resources(resources, selected=None, board=None):
                 require(provider, "unknown buffer provider")
             if provider:
                 module, baseline, cap = provider
-                require(not category.get("members") and baseline <= floor and limit <= cap and
+                require((name == "private" or not category.get("members")) and baseline <= floor and limit <= cap and
                         (selected is None or module in selected or (name == "ota" and "ota-stream" in selected)),
                         "invalid or unavailable service budget")
                 if name == "scanout" and selected is not None:
@@ -101,7 +102,10 @@ def validate_resources(resources, selected=None, board=None):
             for tool, rule in members.items():
                 require(slug(tool) and tool not in seen, "invalid or duplicate resource member")
                 lo, hi = validate_rule(rule, unit, False)
-                if tool_slots:
+                if (pool, name) == ("buffers", "private"):
+                    require(tool in {"vault", "idwallet"} and (selected is None or tool in selected),
+                            "private members require selected Vault or IDWallet")
+                elif tool_slots:
                     require(tool.startswith("tool-") and tool[5:].isascii() and tool[5:].isdigit(),
                             "use tool-<numeric id> for individual slots")
                     require(0 < len(tool[5:]) <= 5 and 1 <= int(tool[5:]) <= 65535 and

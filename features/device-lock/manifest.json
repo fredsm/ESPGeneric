@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "device-lock",
+  "kind": "feature",
+  "component": "eg_lock",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "ui-managers",
+    "storage"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_lock_init"
+  ]
+}

@@ -1,0 +1,62 @@
+swipe up
+pick 70
+pick 42
+secret syntheticphrase
+secret syntheticphrase
+seedvault
+pick 44
+pick 48
+secret file
+pick 53
+pick 53
+pick 53
+pick 53
+pick 53
+pick 53
+pick 90
+pick 57
+entries 101
+pick 45
+pick 91
+pick 91
+secret syntheticphrase
+exported
+pick 91
+pick 91
+secret syntheticphrase
+exported
+tap 1
+pick 44
+pick 48
+secret mock
+pick 49
+secret synthetic
+pick 53
+pick 53
+pick 53
+pick 52
+secret maps
+pick 54
+pick 54
+pick 57
+entries 102
+pick 45
+pick 92
+tap 1
+inject 7
+pick 89
+backupfault 1
+pick 63
+pick 63
+secret syntheticphrase
+unpublished
+backupfault 2
+pick 63
+pick 63
+secret syntheticphrase
+unpublished
+orphan
+pick 63
+pick 63
+secret syntheticphrase
+checkbackup

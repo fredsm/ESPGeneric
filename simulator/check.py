@@ -121,6 +121,30 @@ def persistence(exe, dest):
 def check(exe, dest, compare, desktop):
     dest.mkdir(exist_ok=True, parents=True)
     persistence(exe, dest)
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        root = Path(tmp)
+        def private_run(text):
+            (root / "test.txt").write_text(text)
+            run = subprocess.run([exe, "--state", "--size", "240x320", "--replay", "test.txt"],
+                                 cwd=root, capture_output=True, timeout=60)
+            if run.returncode:
+                raise RuntimeError("Private restart regression", run.stderr[-200:])
+            if b"demosecret" in run.stdout + run.stderr or (root / "forbidden.ppm").exists():
+                raise ValueError("Private data leaked")
+        private_run((ROOT / "private.txt").read_text())
+        for file in root.glob("eg-private-*.bin"):
+            if any(marker in file.read_bytes() for marker in (b"syntheticphrase", b"demosecret", b"248613", b"Library")):
+                raise ValueError("Cleartext record")
+        unlock = "locked 1\npick 18\nsecret 248613\nlocked 0\n"
+        private_run(unlock + "swipe up\npick 70\npick 40\nsecret syntheticphrase\nentries 101\ntap 1\n"
+                    "pick 71\npick 40\nsecret 248613\nentries 3\ninject 3\nlocked 1\n")
+        private_run("locked 1\npick 18\nsecret 999999\nlocked 1\n")
+        book = root / "eg-private-0.bin"
+        blob = book.read_bytes()
+        book.write_bytes(blob[:-1])
+        private_run("locked 1\npick 18\nsecret 248613\nlocked 1\n")
+    print("Protected restart, capture denial and tamper checks passed", flush=True)
     report = {}
     for size, ram in PROFILES:
         for backend in (["packet", "lvgl"] if compare and size != "128x64" else ["packet"]):
@@ -157,6 +181,16 @@ def check(exe, dest, compare, desktop):
                                    env=dict(os.environ, SDL_VIDEODRIVER="dummy", EG_GPS_KEY=key.hex()))
                 feed.unlink()
                 print("Signed external provider, authentication failure and expiry passed")
+            if size == "240x320" and backend == "packet":
+                audit = run("--replay", str(ROOT / "security.txt"))
+                if "grants=10000" not in audit:
+                    raise ValueError("Grant regression")
+                (out / "security.log").write_text(audit)
+                run("--replay", str(ROOT / "private-files.txt"))
+            mixed = run("--replay", str(ROOT / "private-workload.txt"))
+            if "Private cycles=7 " not in mixed or "lost=0 input_drops=0" not in mixed or "gaps=0" not in mixed:
+                raise ValueError(mixed)
+            (out / "private-workload.log").write_text(mixed)
             stress = run("--stress", "1000")
             if "manager_actions=10000 drops=0 owners=0" not in stress:
                 raise ValueError(stress)
@@ -200,6 +234,12 @@ def check(exe, dest, compare, desktop):
             for scene in ("health", "memory", "pressure-ram", "tasks", "events", "crashes", "report",
                           "volumes", "files", "text", "hex", "copied", "progress", "cancelled"):
                 images[scene] = png(out / (scene+".ppm"))
+            secure = run("--replay", str(ROOT / "private.txt"))
+            (out / "private.log").write_text(secure)
+            if (out / "forbidden.ppm").exists() or ",expect,home" not in secure:
+                raise ValueError("Private screen leak or unlock failure")
+            for name18 in ("vault", "wallet"):
+                images[name18] = png(out / (name18 + ".ppm"))
             workload = run("--replay", str(ROOT / "gps-workload.txt"))
             (out / "gps-workload.log").write_text(workload)
             if "GPS concurrent bytes=8192" not in workload or "lost=0 input_drops=0" not in workload:

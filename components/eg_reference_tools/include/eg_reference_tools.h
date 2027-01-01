@@ -13,9 +13,21 @@ extern const eg_tool_ops_t eg_ref_view_ops;
 #else
 #define EG_GPS_ENTRY
 #endif
+#define EG_REF_VAULT 12
+#define EG_REF_WALLET 13
+#ifdef EG_VAULT
+#define EG_SAFE_ENTRY ,{.id=EG_REF_VAULT,.name="Vault",.category=EG_TOOL_SYSTEM,.ops=&eg_ref_view_ops}
+#else
+#define EG_SAFE_ENTRY
+#endif
+#ifdef EG_WALLET
+#define EG_CARD_ENTRY ,{.id=EG_REF_WALLET,.name="IDWallet",.category=EG_TOOL_UTILITIES,.ops=&eg_ref_view_ops}
+#else
+#define EG_CARD_ENTRY
+#endif
 #define EG_VIEW_ENTRIES \
     ,{.id=EG_REF_DIAGNOSTICS,.name="Diagnostics",.category=EG_TOOL_SYSTEM,.ops=&eg_ref_view_ops}, \
-    {.id=EG_REF_FILES,.name="File Manager",.category=EG_TOOL_UTILITIES,.ops=&eg_ref_view_ops} EG_GPS_ENTRY
+    {.id=EG_REF_FILES,.name="File Manager",.category=EG_TOOL_UTILITIES,.ops=&eg_ref_view_ops} EG_GPS_ENTRY EG_SAFE_ENTRY EG_CARD_ENTRY
 #define EG_DIAG_MEMBER ,EG_REF_DIAGNOSTICS
 #else
 #define EG_VIEW_ENTRIES

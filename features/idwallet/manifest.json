@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "idwallet",
+  "kind": "feature",
+  "component": "eg_wallet",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "device-lock"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_wallet_encode"
+  ]
+}

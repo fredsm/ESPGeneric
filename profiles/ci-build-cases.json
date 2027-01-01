@@ -4170,6 +4170,36 @@
       "fast": false,
       "fixture": "tests/fixtures/gps-ui-esp32p4.json",
       "publish": false
+    },
+    {
+      "target": "esp32s3",
+      "board": "gps-ui-esp32s3",
+      "variant": "f8r8-octal",
+      "case": "private-ui-fixture",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "backlight-pwm,lcd-rgb,touch-capacitive,storage-flash,gnss-nmea",
+      "features": "gps-offline,idwallet,peripheral-tools,vault",
+      "expect": "addon-manager,backlight-pwm,device-lock,display,display-scanout,gnss-nmea,gps-offline,gps-tools,i2c,idwallet,input,input-gestures,lcd-rgb,peripheral-diagnostics,peripheral-manager,peripheral-tools,power,presentation-power,reference-tools,render-basic,storage,storage-flash,tool-runtime,touch,touch-capacitive,uart,ui-input,ui-keyboard,ui-manager,ui-managers,ui-render,ui-shell,vault",
+      "group": "tools",
+      "fast": false,
+      "fixture": "tests/fixtures/gps-ui-esp32s3.json",
+      "publish": false
+    },
+    {
+      "target": "esp32p4",
+      "board": "gps-ui-esp32p4",
+      "variant": "f16r16-hex",
+      "case": "private-ui-fixture",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "backlight-pwm,lcd-dsi,touch-capacitive,storage-flash,gnss-nmea",
+      "features": "gps-offline,idwallet,peripheral-tools,vault",
+      "expect": "addon-manager,backlight-pwm,device-lock,display,display-scanout,gnss-nmea,gps-offline,gps-tools,i2c,idwallet,input,input-gestures,lcd-dsi,peripheral-diagnostics,peripheral-manager,peripheral-tools,power,presentation-power,reference-tools,render-basic,storage,storage-flash,tool-runtime,touch,touch-capacitive,uart,ui-input,ui-keyboard,ui-manager,ui-managers,ui-render,ui-shell,vault",
+      "group": "tools",
+      "fast": false,
+      "fixture": "tests/fixtures/gps-ui-esp32p4.json",
+      "publish": false
     }
   ]
 }

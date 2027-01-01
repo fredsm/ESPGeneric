@@ -84,6 +84,10 @@ static void choose_tool(eg_shell_t *s,bool next)
 #include "gps_actions.inc"
 #endif
 #endif
+#ifdef EG_LOCK
+#include "private_views.inc"
+#include "private_actions.inc"
+#endif
 static void manager_draw(eg_shell_t *s)
 {
     eg_managers_t *m=MAN(s);
@@ -91,7 +95,11 @@ static void manager_draw(eg_shell_t *s)
     unsigned rows=h<100?2:h<400?4:6;
     if(m->live.keys.large && rows>2)rows--;
     menu_t menu={s,g,bar+g,(h-2*bar-g)/(int)rows,0,rows};
-    const char *title=m->message?m->message:views[m->view];
+    const char *title=m->message?m->message:
+#ifdef EG_LOCK
+        m->view==PRIVATE_VIEW?private_title():
+#endif
+        views[m->view];
     if(m->pressure && !m->message)title="Low memory";
     if(m->confirm)title="Tap again to confirm";
     cell(s,g,g,w-2*g,bar-g,SH_TOP,m->confirm?SH_DANGER:SH_CAPTION,title);
@@ -102,6 +110,10 @@ static void manager_draw(eg_shell_t *s)
     static const char *const filters[]={"All","System","Utilities","Ready","Running","In bundle"};
     static const char *const short_names[]={"Recent","Tools","Settings"};
 #define R(...) row(&menu,__VA_ARGS__)
+#ifdef EG_LOCK
+    if(m->view==PRIVATE_VIEW)private_rows(&menu);
+    else
+#endif
 #ifdef EG_INSPECTOR
 #ifdef EG_GPS
     if(m->view>=GPS_HOME)gps_rows(&menu);
@@ -139,6 +151,9 @@ static void manager_draw(eg_shell_t *s)
         R(EXPORT,SH_BLUE,"Export layout");R(IMPORT,SH_BLUE,"Import to draft");
         break;}
     case SETTINGS:
+#ifdef EG_LOCK
+        R(SECURITY,SH_TEAL,"Security");
+#endif
         if(s->services->writable&((1u<<SH_LIGHT)|(1u<<SH_TIMEOUT)))R(OPEN_DISPLAY,SH_TEAL,"Display");
         R(OPEN_KEYS,SH_CARD,"Input and access");
         if(s->services->writable&(1u<<SH_POWER))R(OPEN_POWER,SH_CARD,"Power");
@@ -257,6 +272,14 @@ static bool dirty(eg_managers_t *m)
 }
 static void manager_leave(eg_shell_t *s,bool home)
 {
+#ifdef EG_LOCK
+    if(private_view(s)){
+        if(!home && !priv.waiting && priv.screen!=PRIV_LIST){private_list(s);MAN(s)->message=NULL;MAN(s)->confirm=0;changed(s);return;}
+        private_reset(s,false);
+        if(home)eg_shell_home(s);else back(s);
+        return;
+    }
+#endif
     eg_managers_t *m=MAN(s);
 #ifdef EG_INSPECTOR
 #ifdef EG_GPS
@@ -282,6 +305,9 @@ static void manager_action(eg_shell_t *s,unsigned action)
         if(s->pages>1)s->page=(s->page+(action==SH_NEXT?1:s->pages-1))%s->pages;
         changed(s);return;
     }
+#ifdef EG_LOCK
+    if(private_view(s)){private_action(s,action,confirmed);return;}
+#endif
 #ifdef EG_INSPECTOR
 #ifdef EG_GPS
     if(m->view>=GPS_HOME){gps_action(s,action,confirmed);return;}

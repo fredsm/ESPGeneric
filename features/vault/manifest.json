@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "vault",
+  "kind": "feature",
+  "component": "eg_vault",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "device-lock"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_vault_use"
+  ]
+}

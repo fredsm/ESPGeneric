@@ -12,3 +12,10 @@
 /.idea/
 __pycache__/
 *.pyc
+
+# Local protected simulator state and plaintext staging files
+eg-private-*.bin
+eg-private-*.bin.tmp
+catima.csv
+vault-in.bin
+vault-out.bin

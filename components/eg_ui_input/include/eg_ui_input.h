@@ -48,6 +48,7 @@ typedef struct {
 #ifdef EG_UI_INPUT_MODAL
     eg_ui_input_modal_t *modal;
     bool in_view;
+    bool shell; /* owner routes raw events, except while a keyboard modal owns input */
 #endif
 } eg_ui_input_t;
 

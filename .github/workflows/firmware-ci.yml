@@ -66,6 +66,11 @@ jobs:
           python3 tools/build.py --list-presets
           python3 tools/build.py --list-configurations
           python3 -m tools.verify_phase13
+      - name: Replay touch shell without SDL or a device
+        run: |
+          cmake -S simulator -B build/preview -DDESKTOP=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/preview --parallel 4
+          python3 simulator/check.py build/preview/esp_preview build/preview/report
 
 
   firmware:

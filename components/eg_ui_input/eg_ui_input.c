@@ -347,6 +347,14 @@ static esp_err_t touch(eg_ui_input_t *r,const eg_ui_status_t *s,const eg_input_e
 
 static esp_err_t route(eg_ui_input_t *r,const eg_ui_status_t *s,const eg_input_event_t *e)
 {
+#ifdef EG_UI_INPUT_MODAL
+    if (r->shell && r->view && !r->modal) {
+        r->in_view=true;
+        esp_err_t result=r->view(r->context,s->current,e);
+        r->in_view=false;
+        return result;
+    }
+#endif
     if (touch_event(e->kind)) return touch(r,s,e);
     if (r->phase==TOUCH_UP) r->phase=TOUCH_IDLE; /* no gesture after intervening event */
 #ifdef EG_UI_INPUT_MODAL

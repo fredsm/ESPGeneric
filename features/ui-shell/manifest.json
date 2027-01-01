@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "ui-shell",
+  "kind": "feature",
+  "component": "eg_shell",
+  "targets": ["esp32s3", "esp32p4"],
+  "modes": ["board-specific", "generic-configurable"],
+  "requires": ["input-gestures", "reference-tools", "ui-keyboard"],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": ["eg_shell_init", "eg_shell_event", "eg_shell_packet"]
+}

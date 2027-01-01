@@ -1,0 +1,38 @@
+"""Bundle an offline Windows preview with dependency notices and launch shortcuts."""
+import argparse
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+from check import PROFILES, ROOT
+
+
+def package(app, sdl, lvgl, output):
+    with ZipFile(output, 'w', compression=ZIP_DEFLATED) as bundle:
+        for name in ('esp_preview.exe', 'SDL2.dll'):
+            bundle.write(app / name, name)
+        for name in ('walkthrough.txt', 'mono.txt', 'README.md', 'CALLISTO-LICENSE.txt'):
+            bundle.write(ROOT / name, name)
+        bundle.write(sdl / 'LICENSE.txt', 'SDL2-LICENSE.txt')
+        if lvgl:
+            bundle.write(lvgl / 'LICENCE.txt', 'LVGL-LICENSE.txt')
+            for font in ('Montserrat', 'FontAwesome', 'FontAwesome5'):
+                for file in (lvgl / 'scripts/built_in_font/font_license' / font).glob('*.txt'):
+                    bundle.write(file, font + '-' + file.name)
+        for size, ram in PROFILES:
+            for compare in ([False, True] if lvgl and size != '128x64' else [False]):
+                label = 'LVGL' if compare else 'Packet'
+                flags = ' --lvgl' if compare else ''
+                bundle.writestr(f'{label} {size}.cmd', '@echo off\r\ncd /d "%~dp0"\r\n'
+                                f'esp_preview.exe --size {size} --psram {ram}{flags}\r\n'
+                                'if errorlevel 1 pause\r\n')
+    with ZipFile(output) as bundle:
+        if bundle.testzip():
+            raise ValueError('Archive integrity check failed')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for field in ('app', 'sdl', 'output'):
+        parser.add_argument(field, type=Path)
+    parser.add_argument('--lvgl', type=Path)
+    args = parser.parse_args()
+    package(args.app, args.sdl, args.lvgl, args.output)

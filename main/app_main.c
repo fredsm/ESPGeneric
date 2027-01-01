@@ -699,12 +699,10 @@ static int32_t board_init(void)
     if (error != ESP_OK) return error;
     const eg_platform_info_t *platform = eg_platform_info();
     const eg_board_info_t *board = eg_board_info();
-    ESP_LOGI(TAG, "Board: %s / %s", board->id, board->variant);
-    ESP_LOGI(TAG, "Configured flash: %u MiB; PSRAM: %u MiB (%s)",
-             (unsigned)board->configured_flash_mb, (unsigned)board->configured_psram_mb,
-             board->psram_mode);
-    ESP_LOGI(TAG, "Silicon capability flags: 0x%" PRIx32, platform->capabilities);
-    if (!board->routing_verified) ESP_LOGI(TAG, "GPIO assignments disabled: routing unverified");
+    ESP_LOGI(TAG, "Board %s/%s flash=%u PSRAM=%u MiB %s silicon=%" PRIx32 "%s",
+             board->id, board->variant, (unsigned)board->configured_flash_mb,
+             (unsigned)board->configured_psram_mb, board->psram_mode, platform->capabilities,
+             board->routing_verified ? "" : " GPIO disabled (unverified)");
     return ESP_OK;
 }
 
@@ -767,8 +765,8 @@ static int32_t resources_init(void)
     eg_capacity_input_t detected;
     bool valid = eg_capacity_probe(&capacity, &detected);
     if (capacity.faults || config.value.boot_report)
-        ESP_LOGI(TAG, "Capacity: flash=%" PRIu32 " PSRAM installed=%d MiB enabled=%u MiB detected=%" PRIu32
-                 " usable internal=%zu PSRAM=%zu flags=0x%x",
+        ESP_LOGI(TAG, "Flash=%" PRIu32 " PSRAM=%d/%u MiB detected=%" PRIu32
+                 " usable=%zu/%zu flags=%x",
                  detected.flash_bytes, (int)detected.installed_mb, (unsigned)detected.enabled_mb,
                  detected.psram_bytes, capacity.internal,
                  capacity.psram, capacity.faults);
@@ -780,8 +778,7 @@ static int32_t resources_init(void)
 #ifdef EG_MEMORY_INTERNAL_ROWS
     if (eg_memory_service_start(&capacity) != EG_GRANT_OK) return ESP_ERR_NO_MEM;
 #endif
-    ESP_LOGI(TAG, "Resource policy: assignable GPIO mask 0x%" PRIx64
-             "; claims %u/%u", resources.policy.gpio,
+    ESP_LOGI(TAG, "GPIO mask=%" PRIx64 " claims=%u/%u", resources.policy.gpio,
              (unsigned)resources.count, (unsigned)EG_RESOURCE_LIMIT);
     return ESP_OK;
 }
@@ -805,19 +802,17 @@ static int32_t capabilities_init(void)
 
 static void report_capabilities(void)
 {
-    ESP_LOGI(TAG, "Capabilities: silicon=0x%" PRIx32 " board=0x%" PRIx32
-             " compiled=0x%" PRIx32 " ready=0x%" PRIx32,
+    ESP_LOGI(TAG, "Caps silicon=%" PRIx32 " board=%" PRIx32
+             " build=%" PRIx32 " ready=%" PRIx32,
              capabilities.silicon, capabilities.board, capabilities.compiled, capabilities.ready);
 }
 
 static void report_memory(const eg_memory_info_t *memory)
 {
-    ESP_LOGI(TAG, "Internal heap: total=%zu free=%zu min=%zu largest=%zu",
-             memory->internal.total, memory->internal.free,
-             memory->internal.minimum_free, memory->internal.largest_free);
-    ESP_LOGI(TAG, "PSRAM heap: total=%zu free=%zu min=%zu largest=%zu",
-             memory->psram.total, memory->psram.free,
-             memory->psram.minimum_free, memory->psram.largest_free);
+    const eg_memory_pool_t *iram=&memory->internal,*psram=&memory->psram;
+    ESP_LOGI(TAG, "Heap total/free/min/largest internal=%zu/%zu/%zu/%zu PSRAM=%zu/%zu/%zu/%zu",
+             iram->total,iram->free,iram->minimum_free,iram->largest_free,
+             psram->total,psram->free,psram->minimum_free,psram->largest_free);
 }
 
 /* Use authoritative lifecycle state, not best-effort event delivery. */
@@ -836,7 +831,7 @@ static void report_runtime(void)
         report_memory(&memory);
     }
     if (capacity.faults & EG_CAPACITY_MISSING)
-        ESP_LOGW(TAG, "PSRAM unavailable, external allocations disabled");
+        ESP_LOGW(TAG, "PSRAM unavailable");
 }
 
 #ifdef EG_BUILD_HAS_DIAGNOSTICS
@@ -1405,7 +1400,7 @@ static void observe(const eg_event_t *event, void *context)
         const char *name = "unknown";
         for (unsigned i = 0; i < sizeof(managers) / sizeof(managers[0]); ++i)
             if (managers[i].id == event->source) name = managers[i].name;
-        ESP_LOGE(TAG, "Manager %s: state %u, error %" PRId32,
+        ESP_LOGE(TAG, "%s state=%u error=%" PRId32,
                  name, (unsigned)event->detail, event->value);
     }
 }
@@ -1952,7 +1947,41 @@ static int32_t automation_console_close(void *ctx){(void)ctx;return ESP_OK;}
 #endif
 #endif
 
-#if defined(EG_BUILD_HAS_UI_RENDER) && !defined(EG_BUILD_HAS_SERIAL_CONSOLE)
+#ifdef EG_BUILD_HAS_UI_SHELL
+#define EG_TOUCH_SHELL
+#include "eg_shell.h"
+static eg_shell_t shell;
+static eg_shell_services_t shell_services;
+static esp_err_t shell_change(void *context,unsigned id)
+{
+    eg_shell_services_t *services=context;
+    (void)services;
+    (void)id;
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+    if(id==SH_LIGHT){
+        eg_presentation_config_t cfg=presentation.settings;
+        cfg.brightness=cfg.brightness>=100?20:cfg.brightness+20;
+        if(cfg.brightness>100)cfg.brightness=100;
+        esp_err_t err=eg_presentation_configure(&presentation,cfg);
+        if(!err)services->value[id]=cfg.brightness;
+        return err;
+    }
+#endif
+#ifdef EG_BUILD_HAS_POWER
+    if(id==SH_POWER){
+        esp_err_t err=eg_power_set_saving(&power,!power.power_saving);
+        if(!err)services->value[id]=power.power_saving;
+        return err;
+    }
+#endif
+    return ESP_ERR_NOT_SUPPORTED;
+}
+#endif
+#if defined(EG_BUILD_HAS_UI_RENDER) && (!defined(EG_BUILD_HAS_SERIAL_CONSOLE) || defined(EG_TOUCH_SHELL))
+static __attribute__((noinline)) void ui_error(const char *operation,esp_err_t error)
+{
+    ESP_LOGW(TAG,"%s failed: %" PRId32,operation,(int32_t)error);
+}
 /* The existing app_main task owns presentation, input and tool deadlines.
  * No additional task, timer, queue or full-screen buffer. */
 #ifdef EG_BUILD_HAS_UI_INPUT
@@ -1979,7 +2008,7 @@ static void ui_reference_launch(ui_reference_session_t *session,const eg_tool_ar
     esp_err_t e=eg_ui_launch(&ui,args,count,eg_system_uptime_us(),&token);
     if(token)session->owned=token;
     session->renderer->action_ready=false; /* require next painted status */
-    if(e)ESP_LOGW(TAG,"UI tool start failed: %" PRId32,(int32_t)e);
+    if(e)ui_error("UI tool start",e);
 }
 #include "keyboard_reference.h"
 static eg_keyboard_layout_request_t ui_keyboard_geometry(uint8_t methods)
@@ -2048,7 +2077,7 @@ static esp_err_t ui_reference_action(void *context,uint16_t tool,const eg_input_
                 .maximum=5,.validate=ui_wait_validate,.initial_mode=EG_KEYBOARD_MODE_DIGITS_ONLY};
             esp_err_t e=eg_keyboard_render_open(session->keys,session->modal,&keyboard,&ui_input,&request,&geometry);
             if(!e)r->action_ready=false;
-            else ESP_LOGW(TAG,"UI keyboard open failed: %" PRId32,(int32_t)e);
+            else ui_error("UI keyboard open",e);
             return ESP_OK;
         }
         ui_reference_launch(session,NULL,0);
@@ -2057,7 +2086,7 @@ static esp_err_t ui_reference_action(void *context,uint16_t tool,const eg_input_
         esp_err_t e=eg_ui_launch(&ui,NULL,0,eg_system_uptime_us(),&token);
         if(token)session->owned=token;
         r->action_ready=false; /* do not replay before next painted status */
-        if(e)ESP_LOGW(TAG,"UI tool start failed: %" PRId32,(int32_t)e);
+        if(e)ui_error("UI tool start",e);
 #endif
     }
     return ESP_OK;
@@ -2111,12 +2140,12 @@ static void ui_stop_controls(uint8_t started)
 {
     (void)started;
     esp_err_t e=eg_ui_input_stop(&ui_input);
-    if(e){ESP_LOGW(TAG,"UI router stop failed: %" PRId32,(int32_t)e);return;}
+    if(e){ui_error("UI router stop",e);return;}
     ui_discard_owned_input();
 #ifdef EG_BUILD_HAS_INPUT_GESTURES
     if(gestures.initialized){
         e=eg_gestures_cancel(&gestures);
-        if(e)ESP_LOGW(TAG,"Gesture stop failed: %" PRId32,(int32_t)e);
+        if(e)ui_error("Gesture stop",e);
         ui_discard_owned_input();
     }
 #endif
@@ -2124,7 +2153,7 @@ static void ui_stop_controls(uint8_t started)
     if(started&UI_STARTED_BUTTONS){
         e=eg_buttons_stop(&buttons);
         if(e==ESP_ERR_NO_MEM){ui_discard_owned_input();e=eg_buttons_stop(&buttons);}
-        if(e)ESP_LOGW(TAG,"Button stop failed: %" PRId32,(int32_t)e);
+        if(e)ui_error("Button stop",e);
         ui_discard_owned_input();
     }
 #endif
@@ -2132,14 +2161,14 @@ static void ui_stop_controls(uint8_t started)
     if(started&UI_STARTED_ROTARY){
         e=eg_rotary_stop(&rotary);
         if(e==ESP_ERR_NO_MEM){ui_discard_owned_input();e=eg_rotary_stop(&rotary);}
-        if(e)ESP_LOGW(TAG,"Encoder stop failed: %" PRId32,(int32_t)e);
+        if(e)ui_error("Encoder stop",e);
         ui_discard_owned_input();
     }
 #endif
 #if defined(EG_BUILD_HAS_INPUT_GESTURES) && !defined(EG_BUILD_HAS_PRESENTATION_POWER)
     if(started&UI_STARTED_TOUCH){
         e=eg_touch_stop(&touch);
-        if(e)ESP_LOGW(TAG,"Touch stop failed: %" PRId32,(int32_t)e);
+        if(e)ui_error("Touch stop",e);
     }
 #endif
 }
@@ -2166,7 +2195,7 @@ static bool ui_run(void)
 #else
     e=eg_display_start(&display);
 #endif
-    if(e){ESP_LOGW(TAG,"UI display start failed: %" PRId32,(int32_t)e);return false;}
+    if(e){ui_error("UI display start",e);return false;}
 #if defined(EG_BUILD_HAS_REFERENCE_TOOLS) && defined(EG_BUILD_HAS_UI_INPUT)
     ui_reference_session_t session={.renderer=&renderer
 #ifdef EG_BUILD_HAS_UI_KEYBOARD
@@ -2176,6 +2205,30 @@ static bool ui_run(void)
     if(ui_input.initialized){
         eg_ui_render_actions(&renderer,true);
         ui_input.view=ui_reference_action;ui_input.context=&session;
+    }
+#endif
+#ifdef EG_TOUCH_SHELL
+    bool interactive=ui_input.initialized && touch.provider &&
+        display.provider->info.width>=128 && display.provider->info.height>=64;
+    if(interactive){
+        shell_services=(eg_shell_services_t){.battery=-1,.history_limit=6,
+            .screens={SH_HOME,SH_FAVORITES,SH_STATUS},.screen_count=3,.double_ms=300};
+        for(unsigned i=0;i<SH_CONTROLS;i++)shell_services.value[i]=-1;
+        shell_services.change=shell_change;
+        shell_services.context=&shell_services;
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+        if(presentation.lamp){
+            shell_services.value[SH_LIGHT]=presentation.settings.brightness;
+            shell_services.writable|=1u<<SH_LIGHT;
+        }
+#endif
+#ifdef EG_BUILD_HAS_POWER
+        if(lifecycle.states[M_POWER]==EG_MANAGER_ACTIVE){
+            shell_services.value[SH_POWER]=power.power_saving;
+            shell_services.writable|=1u<<SH_POWER;
+        }
+#endif
+        eg_shell_init(&shell,&ui_input,&keyboard,&keyboard_modal,&keyboard_renderer,&shell_services);
     }
 #endif
     bool first=true;
@@ -2193,6 +2246,9 @@ static bool ui_run(void)
 #ifdef EG_BUILD_HAS_UI_INPUT
         if(ui_input.active){e=ui_poll_controls(&focus,&polling);if(e)break;}
 #if defined(EG_BUILD_HAS_UI_KEYBOARD) && defined(EG_BUILD_HAS_REFERENCE_TOOLS)
+#ifdef EG_TOUCH_SHELL
+        if(!interactive)
+#endif
         ui_reference_keyboard_result(&session);
 #endif
 #endif
@@ -2211,9 +2267,29 @@ static bool ui_run(void)
 #endif
         if(eg_tools_next_due(&tools)<=now){
             esp_err_t tool_error=eg_tools_pump(&tools,now);
-            if(tool_error)ESP_LOGW(TAG,"Tool step failed: %" PRId32,(int32_t)tool_error);
+            if(tool_error)ui_error("Tool step",tool_error);
         }
 #ifdef EG_BUILD_HAS_UI_KEYBOARD
+#ifdef EG_TOUCH_SHELL
+        if(interactive){
+            eg_shell_update(&shell,now);
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+            if(presentation.lamp && presentation.state==EG_PRESENTATION_VISIBLE){
+                eg_presentation_config_t cfg=presentation.settings;
+                uint8_t desired=shell.sleeping?0:(uint8_t)shell_services.value[SH_LIGHT];
+                if(cfg.brightness!=desired){
+                    cfg.brightness=desired;
+                    e=eg_presentation_configure(&presentation,cfg);
+                    if(e)break;
+                }
+            }
+#endif
+            session.owned=shell.owned;
+        }
+        if(interactive && !ui_input.modal)
+            e=eg_shell_packet(&shell,&display,scratch,sizeof(scratch),&pending);
+        else
+#endif
         e=eg_keyboard_render_step(&keyboard_renderer,&keyboard_modal,&renderer,focus,
             EG_UI_RENDER_PACKET_LIMIT,scratch,sizeof(scratch),&pending);
 #else
@@ -2283,11 +2359,14 @@ static bool ui_run(void)
 #endif
     if(controls_owned)ui_stop_controls(started);
 #ifdef EG_BUILD_HAS_REFERENCE_TOOLS
+#ifdef EG_TOUCH_SHELL
+    ui_input.shell=false;
+#endif
     ui_input.view=NULL;ui_input.context=NULL;
     eg_tool_status_t owned;
     if(session.owned && eg_tools_query(&tools,session.owned,&owned)){
         e=owned.state==EG_TOOL_RUNNING?eg_tools_cancel_run(&tools,session.owned):owned.cleanup_error;
-        if(e)ESP_LOGW(TAG,"UI tool cleanup failed: %" PRId32,(int32_t)e);
+        if(e)ui_error("UI tool cleanup",e);
     }
 #endif
 #endif
@@ -2296,7 +2375,7 @@ static bool ui_run(void)
 #else
     e=eg_display_stop(&display);
 #endif
-    if(e)ESP_LOGW(TAG,"UI display cleanup failed: %" PRId32,(int32_t)e);
+    if(e)ui_error("UI display cleanup",e);
     return true; /* do not silently enter automatic power idle after a session fault */
 }
 #endif
@@ -2393,11 +2472,10 @@ static int32_t panel_session_close(void *ctx)
 void app_main(void)
 {
     const eg_platform_info_t *platform = eg_platform_info();
-    ESP_LOGI(TAG, "ESPGeneric Stage 6 foundation; target %s (%s)",
-             platform->target, platform->architecture);
     eg_config_load(&config);
-    ESP_LOGI(TAG, "Settings schema %u, status %u, error %" PRId32 "; safe requested: %s",
-             (unsigned)EG_CONFIG_SCHEMA, (unsigned)config.status, config.error,
+    ESP_LOGI(TAG, "ESPGeneric %s (%s) schema=%u status=%u error=%" PRId32 " safe=%s",
+             platform->target, platform->architecture, (unsigned)EG_CONFIG_SCHEMA,
+             (unsigned)config.status, config.error,
              eg_config_safe_requested(&config) ? "yes" : "no");
 #ifdef EG_BUILD_HAS_FIRMWARE_UPDATE
     void *trial_guard=NULL;
@@ -2450,7 +2528,7 @@ void app_main(void)
     }
 #endif
     if (mode == EG_BOOT_SAFE) {
-        ESP_LOGE(TAG, "Safe boot: optional activation halted; check manager cleanup states");
+        ESP_LOGE(TAG, "Safe boot: check manager cleanup");
     } else {
         ESP_LOGI(TAG, "Boot %s; free heap: %" PRIu32 " bytes; uptime: %" PRIu64 " us",
                  mode == EG_BOOT_NORMAL ? "complete" : "degraded",
@@ -2463,6 +2541,12 @@ void app_main(void)
     }
 #endif
 #ifdef EG_BUILD_HAS_SERIAL_CONSOLE
+#ifdef EG_TOUCH_SHELL
+    /* A verified touch presentation owns the foreground on a normal boot.
+     * No concurrent console consumer. Safe/degraded boots retain recovery. */
+    if(mode==EG_BOOT_NORMAL && lifecycle.states[M_UI]==EG_MANAGER_ACTIVE &&
+       touch.provider && display.provider && ui_run())return;
+#endif
     /* Explicit build opt-in; usable even after a safe boot. No new task. */
     eg_config_t pending = config.value;
 #ifdef EG_BUILD_HAS_WEB_PANEL

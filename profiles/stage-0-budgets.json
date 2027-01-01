@@ -6655,6 +6655,82 @@
         "bin": 645680,
         "diram": 95854
       }
+    },
+    "esp32s3/ui-shell-fixture": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-rgb",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-keyboard",
+        "ui-manager",
+        "ui-render",
+        "ui-shell"
+      ],
+      "baseline": {
+        "bin": 294304,
+        "diram": 60927,
+        "image": 294195
+      },
+      "limit": {
+        "bin": 302496,
+        "diram": 62975,
+        "image": 302387
+      },
+      "reference_commit": "b041055e471308f0f4b33f5549d8b3a2027f1927",
+      "board": "presentation-full-fixture-esp32s3"
+    },
+    "esp32p4/ui-shell-fixture": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-dsi",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-keyboard",
+        "ui-manager",
+        "ui-render",
+        "ui-shell"
+      ],
+      "baseline": {
+        "bin": 326656,
+        "diram": 86386,
+        "image": 326298
+      },
+      "limit": {
+        "bin": 334848,
+        "diram": 88434,
+        "image": 334490
+      },
+      "reference_commit": "b041055e471308f0f4b33f5549d8b3a2027f1927",
+      "board": "presentation-full-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {

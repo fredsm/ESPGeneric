@@ -1,6 +1,6 @@
 # ESPGeneric | Project handover
 
-2026-12-31 | main | Phase 13 release candidate based on f274088. Phase 13A–13X plan finalized in docs/stage-13.md. 13A offline audit complete in docs/stage-13a.md. 13B–13W complete offline. 13X local review complete. Verify full native CI on the Phase 13 commit before release. See docs/stage-13b.md for owner mapping, scalar grants, time windows and existing exclusive claims. User postponed hardware testing and wants the USB-primary image left installed. Guition alone selects USB Serial/JTAG. The board fingerprint isolates earlier UART builds. VFS hooks require CONFIG_VFS_SUPPORT_IO.
+2027-01-01 | main based on b041055 | Phase 14 offline shell, simulator and LVGL review ready for full native CI. See docs/stage-14-results.md. Phase 13 pushed. Phase 13A–13X plan finalized in docs/stage-13.md. 13A offline audit complete in docs/stage-13a.md. 13B–13W complete offline. 13X local review complete. Resolve the remaining size failures and validate a fresh full CI run before release. See docs/stage-13b.md for owner mapping, scalar grants, time windows and existing exclusive claims. User postponed hardware testing and wants the USB-primary image left installed. Guition alone selects USB Serial/JTAG. The board fingerprint isolates earlier UART builds. VFS hooks require CONFIG_VFS_SUPPORT_IO.
 
 12A complete. COM8 USB Serial/JTAG rechecked with EIM v5.5.2 venv Python and esptool 4.14.0 after temporary disconnect. ESP32-P4 v3.2, 40 MHz crystal, 16 MiB flash, security flags zero, Secure Boot and flash encryption disabled.
 
@@ -10,7 +10,7 @@ ESP-IDF firmware for ESP32-S3 and ESP32-P4. Board profiles, memory configuration
 
 ## Last verified repository state
 
-2026-12-31 | 12C first flash succeeded on main 8de222c. Rechecked both backups, P4 identity/security and artifact budgets. Flashed guition-p4-bringup-rev3 on COM8 at 0x2000, 0x8000 and 0x10000 with esptool. All three write hashes verified. No full erase, C6 writes or settings changes. Four USB resets reached Boot complete and console with 605164 bytes free internal heap, 604248 minimum, 540672 largest block, PSRAM off, settings error 0. No panic, watchdog or spontaneous reset observed including 45 s idle. SDK warnings on eFuse PVT auto-bias and generic Boya flash driver. The Stage 6 foundation banner is hardcoded in main/app_main.c.
+2026-12-31 | 12C first flash succeeded on main 8de222c. Rechecked both backups, P4 identity/security and artifact budgets. Flashed guition-p4-bringup-rev3 on COM8 at 0x2000, 0x8000 and 0x10000 with esptool. All three write hashes verified. No full erase, C6 writes or settings changes. Four USB resets reached Boot complete and console with 605164 bytes free internal heap, 604248 minimum, 540672 largest block, PSRAM off, settings error 0. No panic, watchdog or spontaneous reset observed including 45 s idle. SDK warnings on eFuse PVT auto-bias and generic Boya flash driver. The original image had a Stage 6 banner. Phase 14 shortens the common boot logs.
 
 USB-primary rev3 rebuild under build/guition-jc4880p443c-i-w-y/f16r0-rev3/board-specific-minimal-d5e2e907d4447a7f passed nine artifact hashes, image checks, flash map and budgets (189652 image, 190000 bin, 71198 DIRAM). Reverified backups, target and security, flashed COM8 and verified all three writes. USB and software resets returned to ROM download mode (boot 0x4, SPI boot strap clear). COM8 only seen in download mode after this flash. After operator reconnected without buttons Windows showed no Espressif USB device. Boot and interactive diagnostics on the new build remain unverified.
 
@@ -26,6 +26,10 @@ The generic s3-minimal and p4-minimal builds passed with ESP-IDF v5.5.2. All 18 
 
 ## What to check next
 
+### Phase 14 and next steps
+
+2026-12-31 on main b041055. The optional touch shell, simulator, Callisto behavior adaptations and LVGL comparison are implemented locally. Packet and LVGL passed nine synthetic runs with 10,000 actions each. S3 and P4 shell and keyboard fixtures passed. Keep packet for firmware. LVGL added 74,392 S3 and 74,384 P4 DIRAM bytes in isolated comparison links. Minimal and headless map isolation passed on both. Host suite initially 259/260. Corrected the stale gate-count assertion and passed 27 focused checks. Resolved 272 cases. Nine extracted Windows profiles passed dummy SDL startup. See simulator/README.md and local build/ESPGeneric-Phase14.zip. Pending checks include native zero/32 MiB touch coverage, console recovery and full hosted CI. Next verify the Phase 14 push and resolve remaining Phase 13/14 CI failures, then review the offline preview and use the shell contract for Phase 15 settings, Layout, Tools and Add-on Managers. No flashing or hardware testing through Phase 20. One consolidated return per phase.
+
 ### Phase 13 plan
 
 13J–13L implemented offline on main f274088. See docs/stage-13j-l.md. Startup validates physical flash, PSRAM and heaps. Configured RAM pools use protected reserves, capability-specific allocations, quiescent replacement and owner-verified release. The first consumer is opted-in serial console heap history. No other service buffers migrated.
@@ -36,7 +40,7 @@ The generic s3-minimal and p4-minimal builds passed with ESP-IDF v5.5.2. All 18 
 
 13S–13U implemented offline. See docs/stage-13s-u.md. Added shared heap pressure detection with hysteresis, power-aware refresh and dispatch, bounded initial paint boost, cache and tool accounting, console output and system read operation 23. Pressure is sampled at service boundaries. Internal heap and fragmentation trigger reductions. PSRAM and DMA checks remain separate.
 
-13V–13X local release review in docs/stage-13v-x.md. The Phase 13 push to main selects full native CI (256 + 14 cases, plus matched service pairs). Check the GitHub Actions run for that commit and investigate any failures. Pinned container and hosted dependencies unavailable locally. Deployment remains on hold. Keep all board testing paused.
+13V–13X local release review in docs/stage-13v-x.md. The Phase 13 push to main selects full native CI (256 + 14 cases, plus matched service pairs). GitHub Actions run 53074302596 passed 260 host tests and selected all 270 cases. Final result was seven size failures across keyboard, GPIO and power. Fresh remote validation is pending. Pinned container and hosted dependencies unavailable locally. Deployment remains on hold. Keep all board testing paused.
 
 13A–13I foundations. One exact v3 physical variant per file, optional shared definitions and v2 firmware enablement. Bare Guition ID selects rev3. Legacy early labels map to the rev0-1 board. Rev3 32 MiB HEX remains provisional. Early P4 and Function EV PSRAM remain unknown and disabled. Migrated physical OTA identities change. All 24 lifecycle labels assigned. Track categories and tool operations separately. Firmware configurations own category and individual tool minimums, preferred percentages and hard maximums. Managers arbitrate at runtime from stable usable pools and category targets. Existing dynamic power management remains. No separate policy files. Keep optional accounting out of minimal builds. Physical heap, timing and stack measurements deferred.
 
@@ -50,7 +54,7 @@ The generic s3-minimal and p4-minimal builds passed with ESP-IDF v5.5.2. All 18 
 - 12S–12U offline work, main, 2026-12-31. Both 24-hour simulated trials passed with real power manager and mocked SDK locks, 1440 cycles and 24 induced timeouts each. Shared management payload saves 64 bytes DIRAM. Smaller OTA readback scratch reduced eg_ota_manage_command stack frame from 1072 to 304 bytes. P4 services rebuild passed digests, layout, symbols and budgets (637504 bin, 637114 image, 93742 DIRAM). Temporary host allocation wrappers found zero direct allocator calls inside each workload loop and all 133 tracked digest contexts released per trial. Shared-library internals excluded. The HTTPS downloader is synchronous. Physical power, sleep and wake measurements deferred.
 - 12V–12X offline checks complete on main, 2026-12-31. Preserved 12C artifacts with verified hashes in build/guition-installed-12C. Rebuilt rev3 bring-up differs only in embedded ELF digest and trailing checksum/digest. Added tools.verify_guition to CI. All four Guition profiles including rev0-1 and the separate portrait fixture passed native checks. See docs/stage-12.md for measurements and build/guition-verification.json for the local four-profile report. No deployment approval. Next release gate is clean full native CI on a release commit when online, plus paired SDK integration and deferred board qualification.
 
-User postponed physical testing. Continue offline only, no flash or board access. Separate offline checks from later hardware qualification. Keep board details outside core managers. Defer audio, camera, companion Bluetooth and advanced USB until after Stage 12.
+No flashing or hardware access through Phase 20. After Phase 20 resume qualification only with explicit authorization. Keep board details outside core managers.
 
 ### Verification
 
@@ -76,6 +80,7 @@ User postponed physical testing. Continue offline only, no flash or board access
 
 ## Repository references
 
+- docs/stage-14.md
 - docs/stage-13.md, docs/stage-13a.md, docs/stage-13b.md, docs/stage-13c-f.md, docs/stage-13g-i.md, docs/stage-13j-l.md, docs/stage-13m-o.md, docs/stage-13p-r.md, docs/stage-13s-u.md and docs/stage-13v-x.md
 - docs/stage-12.md
 - docs/board-profiles.md

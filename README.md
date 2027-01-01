@@ -139,6 +139,8 @@ See [board profiles](docs/board-profiles.md), [reference boards](docs/reference-
 
 The [Phase 13 plan](docs/stage-13.md) covers exact board definitions and adaptive runtime resource management for ESP32-S3 and ESP32-P4.
 
+Try the [desktop simulator](simulator/README.md) for touch navigation, Quick Controls, Tools and Recents. The [Phase 14 results](docs/stage-14-results.md) compare the packet renderer with LVGL. See the [roadmap](docs/stage-14.md) for Phases 15–20 and deferred hardware checks.
+
 ## Build and flash
 
 ### 1. Prerequisites

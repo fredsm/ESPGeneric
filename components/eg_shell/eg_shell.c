@@ -1,0 +1,479 @@
+/* Callisto 38e51cb: recent_tools_usage.h, edge_gesture.h and shortcut view
+ * behavior adapted to the ESPGeneric owner loop. See simulator/CALLISTO-LICENSE.txt. */
+#include "eg_shell.h"
+#include "eg_reference_tools.h"
+#include "eg_render_limits.h"
+#include "keyboard_reference.h"
+#include <stdio.h>
+#include <string.h>
+
+#define BIT(i) (UINT64_C(1)<<(i))
+#define ALL_CELLS ((1u<<SH_MAX_CELLS)-1u)
+static const char *const controls[]={"Light","Wi-Fi","Bluetooth","GPS","SD card","Volume",
+    "Rotation","Timeout","Panel","NFC","LoRa","Saving"};
+static const char *const titles[]={"Home","Favorites","System","Tools","Recent","Quick controls","Tool","Options"};
+
+uint32_t eg_shell_color(unsigned style,bool foreground)
+{
+    static const uint32_t palette[][2]={
+        {0x09131f,0xe8f2ff},{0x172c41,0xf4f9ff},{0x55e2bf,0x071e23},
+        {0x24467a,0xe0efff},{0x142032,0xa5bacf},{0x672e40,0xffdedf},
+        {0x09131f,0x68ecd1},{0x09131f,0x93b6de}
+    };
+    return palette[style][foreground];
+}
+static eg_ui_t *ui(eg_shell_t *s){return s->router->ui;}
+static eg_tools_t *tools(eg_shell_t *s){return ui(s)->tools;}
+static const eg_tool_descriptor_t *item(eg_shell_t *s,unsigned i){return eg_tools_at(tools(s),i);}
+static unsigned current(eg_shell_t *s)
+{
+    for(unsigned i=0;i<eg_tools_count(tools(s));i++)if(item(s,i)->id==ui(s)->current)return i;
+    return EG_TOOL_LIMIT;
+}
+static bool ready(eg_shell_t *s,unsigned i)
+{
+    return item(s,i) && eg_tools_availability(tools(s),item(s,i)->id)==EG_TOOL_READY;
+}
+/* Pick the latest entries, then the most frequently used remaining ones.
+ * Preserve stable catalog IDs for lookup. Never retain results or previews. */
+static unsigned recent(eg_shell_t *s,uint8_t *out)
+{
+    unsigned cap=s->services->history_limit;
+    if(cap>6)cap=6;
+    uint64_t seen=s->services->private_tools;
+    unsigned count=0;
+    for(unsigned section=0;section<2;section++){
+        for(unsigned n=0;n<cap;n++){
+            unsigned best=EG_TOOL_LIMIT;
+            for(unsigned i=0;i<eg_tools_count(tools(s));i++){
+                if(!s->hits[i] || (seen&BIT(i)) || !ready(s,i))continue;
+                if(best==EG_TOOL_LIMIT || (!section && s->used[i]>s->used[best]) ||
+                   (section && (s->hits[i]>s->hits[best] ||
+                    (s->hits[i]==s->hits[best] && s->used[i]>s->used[best]))))best=i;
+            }
+            if(best==EG_TOOL_LIMIT)break;
+            seen|=BIT(best);
+            out[count++]=best;
+        }
+    }
+    return count;
+}
+static void cell(eg_shell_t *s,int x,int y,int w,int h,unsigned action,unsigned style,const char *label)
+{
+    if(s->count>=SH_MAX_CELLS || w<1 || h<1)return;
+    eg_shell_cell_t *c=&s->cells[s->count];
+    eg_shell_cell_t old=*c;
+    *c=(eg_shell_cell_t){.box={x,y,w,h},.action=action,.style=style};
+    unsigned n=strlen(label),limit=w/6;
+    if(limit>=sizeof(c->text))limit=sizeof(c->text)-1;
+    if(n>limit)n=limit;
+    memcpy(c->text,label,n);
+    if(n && label[n])c->text[n-1]='.';
+    c->scale=style==SH_CLOCK?4:(s->w>=360 && s->h>=360?3:2);
+    while(c->scale>1 && (6*n*c->scale+4u>(unsigned)w || 8*c->scale+4>h))--c->scale;
+    if(memcmp(&old.box,&c->box,sizeof(c->box)))s->dirty=ALL_CELLS;
+    else if(memcmp(&old,c,sizeof(old)))s->dirty|=1u<<s->count;
+    s->count++;
+}
+static bool running(eg_shell_t *s,unsigned i)
+{
+    eg_tool_status_t t;
+    for(int bg=0;bg<2;bg++)
+        if(eg_tools_status(tools(s),bg,&t) && t.id==item(s,i)->id && t.state==EG_TOOL_RUNNING)return true;
+    return false;
+}
+static void collection(eg_shell_t *s,int y,int height,int gap)
+{
+    uint8_t order[EG_TOOL_LIMIT];
+    unsigned n=0;
+    bool quick=s->route==SH_QUICK;
+    if(quick){
+        for(unsigned i=0;i<SH_CONTROLS;i++)if(s->services->value[i]>=0)order[n++]=i;
+        order[n++]=SH_CONTROLS;
+        order[n++]=SH_CONTROLS+1;
+    }else if(s->route==SH_RECENT)n=recent(s,order);
+    else{
+        for(unsigned i=0;i<eg_tools_count(tools(s));i++)
+            if(s->route==SH_TOOLS || (s->pins&BIT(i)))order[n++]=i;
+    }
+    unsigned cols=(!s->list||quick)&&s->w>=228?(s->w>=620?3:2):1;
+    unsigned rows=height<80?2:height<180?3:4;
+    unsigned cap=cols*rows;
+    s->pages=n?(n+cap-1)/cap:1;
+    if(s->page>=s->pages)s->page=0;
+    if(!n)cell(s,gap,y,s->w-2*gap,height,0,SH_DIM,s->route==SH_FAVORITES?"Hold a tool to pin":"No recent tools");
+    for(unsigned j=0;j<cap && s->page*cap+j<n;j++){
+        unsigned i=order[s->page*cap+j];
+        int w=(s->w-gap)/cols,h=height/rows;
+        int x=gap+(int)(j%cols)*w,top=y+(int)(j/cols)*h;
+        char label[48];
+        unsigned action,style;
+        if(quick){
+            if(i>=SH_CONTROLS){
+                action=i==SH_CONTROLS?SH_LOCK:SH_SLEEP;
+                style=SH_BLUE;
+                snprintf(label,sizeof(label),"%s",i==SH_CONTROLS?"Touch lock":"Screen off");
+            }else{
+                int v=s->services->value[i];
+                bool pending=s->services->pending&BIT(i);
+                action=!pending&&(s->services->writable&BIT(i))?SH_CONTROL+i:0;
+                style=!action?SH_DIM:v?SH_TEAL:SH_CARD;
+                if(pending)snprintf(label,sizeof(label),"%s ...",controls[i]);
+                else if(i==SH_LIGHT||i==SH_VOLUME||i==SH_TIMEOUT)
+                    snprintf(label,sizeof(label),"%s %d%s",controls[i],v,i==SH_TIMEOUT?"s":"%");
+                else snprintf(label,sizeof(label),"%s %s",controls[i],v?"ON":"OFF");
+            }
+        }else{
+            const eg_tool_descriptor_t *d=item(s,i);
+            action=SH_TOOL+i;
+            bool pin=s->pins&BIT(i);
+            style=!ready(s,i)?SH_DIM:pin?SH_BLUE:SH_CARD;
+            const char *prefix=running(s,i)?"> ":pin?"* ":"";
+            if(s->route==SH_RECENT && j+s->page*cap>=s->services->history_limit)prefix="FREQ ";
+            snprintf(label,sizeof(label),"%s%s",prefix,d->name);
+        }
+        cell(s,x,top,w-gap,h-gap,action,style,label);
+    }
+}
+static void detail(eg_shell_t *s,int y,int h,int g)
+{
+    unsigned i=current(s);
+    if(i>=EG_TOOL_LIMIT)return;
+    const eg_tool_descriptor_t *d=item(s,i);
+    int w=s->w-2*g,third=h/3;
+    cell(s,g,y,w,third,0,SH_BASE,d->name);
+    if(s->route==SH_OPTIONS){
+        cell(s,g,y+third,w,third-g,SH_PIN,SH_BLUE,(s->pins&BIT(i))?"Unpin":"Pin favorite");
+        cell(s,g,y+2*third,w,third-g,SH_OPEN,SH_TEAL,"Open");
+        return;
+    }
+    eg_tool_status_t t;
+    bool active=eg_ui_current_run(ui(s),&t) && t.state==EG_TOOL_RUNNING;
+    bool can=ready(s,i) && d->ops;
+    bool wait=d->id==EG_REF_WAIT;
+    char value[32];
+    const char *state=can?(d->category==EG_TOOL_SYSTEM?"System":"Utilities"):"Unavailable";
+    if(t.state==EG_TOOL_COMPLETED){
+        snprintf(value,sizeof(value),"%lu %s",(unsigned long)t.result.value,
+                 d->id==EG_REF_UPTIME?"sec":d->id==EG_REF_FREE_HEAP?"bytes":"");
+        state=wait?"Complete":value;
+    }else if(active)state="Running";
+    else if(t.state==EG_TOOL_CANCELLED)state="Cancelled";
+    else if(t.state==EG_TOOL_FAILED || t.state==EG_TOOL_CLEANUP_FAILED)state="Failed";
+    if(can && d->ops->argument_types[0] && !wait){state="Args required";can=false;}
+    cell(s,g,y+third,w,third,0,SH_CAPTION,state);
+    cell(s,g,y+2*third,w,third-g,active||can?SH_RUN:0,active?SH_DANGER:can?SH_TEAL:SH_DIM,
+         active?"Cancel":!can?"Unavailable":wait?"Input":"Run");
+}
+static void compose(eg_shell_t *s)
+{
+    int w=s->w,h=s->h,g=h<100?1:w<300?5:9;
+    int bar=h<100?12:h/9>62?62:h/9;
+    int body=h-2*bar-g;
+    s->count=0;s->painting=0;s->x=s->y=0;s->pages=1;
+    cell(s,0,0,w,h,0,SH_BASE,"");
+    if(s->sleeping)return;
+    if(s->locked){
+        cell(s,g,h/3,w-2*g,h/3,SH_LOCK,SH_BLUE,"Hold to unlock");
+        return;
+    }
+    char info[36];
+    unsigned route=s->route;
+    const char *heading=titles[route];
+    if(s->failed)heading="Action failed";
+    else if(s->services->pressure)heading="Low memory";
+    else if(route==SH_HOME && s->services->battery>=0){
+        snprintf(info,sizeof(info),"ESP  /  %s%d%%",s->services->charging?"+":"",s->services->battery);
+        heading=info;
+    }
+    cell(s,g,g,w-2*g,bar-g,route==SH_HOME?SH_CONTROLS_OPEN:SH_TOP,SH_CAPTION,heading);
+    if(route==SH_HOME || route==SH_STATUS){
+        unsigned min=s->services->wall_clock?s->services->minutes:(unsigned)(s->now/60000000u);
+        if(route==SH_HOME)snprintf(info,sizeof(info),"%02u:%02u",min/60%24,min%60);
+        else snprintf(info,sizeof(info),"%u tools",(unsigned)eg_tools_count(tools(s)));
+        cell(s,g,bar,w-2*g,body/2,0,SH_CLOCK,info);
+        cell(s,g,bar+body/2,w-2*g,body/4,0,SH_CAPTION,route==SH_STATUS?
+            (s->services->pressure?"Memory pressure":"Device status"):s->services->wall_clock?"Local time":"Uptime");
+        cell(s,g,bar+body*3/4,w-2*g,body/4-g,SH_CONTROLS_OPEN,SH_CARD,"Quick controls");
+    }else if(route==SH_DETAIL || route==SH_OPTIONS)detail(s,bar+g,body,g);
+    else collection(s,bar+g,body,g);
+    int half=(w-g)/2;
+    if(route==SH_HOME){
+        cell(s,g,h-bar,half-g,bar-g,SH_HISTORY,SH_BLUE,"Recent");
+        cell(s,g+half,h-bar,half-g,bar-g,SH_DRAWER,SH_TEAL,"Tools");
+    }else{
+        cell(s,g,h-bar,half-g,bar-g,SH_BACK,SH_CARD,"< Back");
+        unsigned a=route==SH_TOOLS?SH_LAYOUT:route==SH_RECENT?SH_CLEAR:SH_TOP;
+        const char *label=a==SH_LAYOUT?(s->list?"Grid":"List"):a==SH_CLEAR?"Clear":"Home";
+        if(s->pages>1){
+            snprintf(info,sizeof(info),"%u/%u >",s->page+1,s->pages);
+            cell(s,g+half,h-bar,half/2-g,bar-g,SH_NEXT,SH_BLUE,info);
+            half+=half/2;
+        }
+        cell(s,g+half,h-bar,w-half-2*g,bar-g,a,SH_TEAL,label);
+    }
+}
+
+void eg_shell_refresh(eg_shell_t *s)
+{
+    unsigned old=s->count;
+    compose(s);
+    if(old!=s->count || s->editing)s->dirty=ALL_CELLS;
+}
+static void changed(eg_shell_t *s)
+{
+    s->contact=0;
+    s->click_due=0;
+    s->key=0;
+    s->failed=false;
+    s->router->stale=s->router->input->count;
+    eg_shell_refresh(s);
+}
+void eg_shell_home(eg_shell_t *s)
+{
+    if(s->router->modal || s->locked || s->sleeping)return;
+    eg_ui_home(ui(s));
+    s->route=SH_HOME;s->depth=s->page=0;
+    changed(s);
+}
+static void push(eg_shell_t *s,unsigned route)
+{
+    if(s->route==route)return;
+    if(s->depth==5){
+        memmove(s->stack,s->stack+1,4*sizeof(*s->stack));
+        s->depth--;
+    }
+    s->stack[s->depth++]=(eg_shell_route_t){s->route,s->page};
+    s->route=route;s->page=0;
+    changed(s);
+}
+static void back(eg_shell_t *s)
+{
+    if(!s->depth){eg_shell_home(s);return;}
+    if(s->route==SH_DETAIL || s->route==SH_OPTIONS)eg_ui_back(ui(s));
+    eg_shell_route_t r=s->stack[--s->depth];
+    s->route=r.route;s->page=r.page;
+    changed(s);
+}
+static void record(eg_shell_t *s,unsigned i)
+{
+    if(s->services->private_tools&BIT(i))return;
+    if(s->hits[i]!=UINT16_MAX)s->hits[i]++;
+    s->used[i]=++s->sequence;
+}
+static esp_err_t validate(void *ctx,const char *text,uint16_t n)
+{
+    (void)ctx;
+    return eg_reference_wait_value(text,n)?ESP_OK:ESP_ERR_INVALID_ARG;
+}
+static esp_err_t launch(eg_shell_t *s,uint32_t ms)
+{
+    eg_tool_argument_t arg={.type=EG_TOOL_VALUE_U32,.value.number=ms};
+    uint32_t token=0;
+    esp_err_t e=eg_ui_launch(ui(s),ms?&arg:NULL,ms?1:0,s->now,&token);
+    if(token)s->owned=token;
+    return e;
+}
+static esp_err_t run(eg_shell_t *s)
+{
+    eg_tool_status_t t;
+    if(eg_ui_current_run(ui(s),&t) && t.state==EG_TOOL_RUNNING)
+        return s->owned==t.token?eg_tools_cancel_run(tools(s),s->owned):ESP_ERR_INVALID_STATE;
+    if(ui(s)->current!=EG_REF_WAIT)return launch(s,0);
+    eg_keyboard_layout_request_t view={.viewport={.width=s->w,.height=s->h},
+        .font_width=6,.font_height=8,.input_methods=EG_KEYBOARD_TOUCH};
+    eg_keyboard_request_t request={.workspace=s->work,.destination=s->value,
+        .workspace_capacity=sizeof(s->work),.destination_capacity=sizeof(s->value),
+        .maximum=5,.validate=validate,.initial_mode=EG_KEYBOARD_MODE_DIGITS_ONLY};
+    esp_err_t e=eg_keyboard_render_open(s->keys,s->modal,s->keyboard,s->router,&request,&view);
+    s->editing=!e;
+    return e;
+}
+void eg_shell_display(eg_shell_t *s,bool awake)
+{
+    if(s->router->modal)return;
+    s->sleeping=!awake;
+    changed(s);
+}
+static void act(eg_shell_t *s,unsigned a,bool hold)
+{
+    esp_err_t e=ESP_OK;
+    s->failed=false;
+    if(s->locked){
+        if(a==SH_LOCK && hold){s->locked=false;changed(s);}
+        return;
+    }
+    if(hold && a<SH_TOOL)return;
+    if(a>=SH_TOOL){
+        unsigned i=a-SH_TOOL;
+        if(!item(s,i))return;
+        if(ui(s)->current==item(s,i)->id){
+            while(s->depth && s->route!=SH_DETAIL && s->route!=SH_OPTIONS)back(s);
+            return;
+        }
+        if(!eg_ui_open(ui(s),item(s,i)->id)){
+            if(!hold)record(s,i);
+            push(s,hold?SH_OPTIONS:SH_DETAIL);
+        }
+        return;
+    }
+    if(a>=SH_CONTROL){
+        unsigned i=a-SH_CONTROL;
+        if(i>=SH_CONTROLS || !(s->services->writable&BIT(i)) ||
+           (s->services->pending&BIT(i)) || !s->services->change)return;
+        e=s->services->change(s->services->context,i);
+    }else switch(a){
+        case SH_TOP:eg_shell_home(s);return;
+        case SH_BACK:back(s);return;
+        case SH_DRAWER:push(s,SH_TOOLS);return;
+        case SH_CONTROLS_OPEN:push(s,SH_QUICK);return;
+        case SH_HISTORY:push(s,SH_RECENT);return;
+        case SH_NEXT:s->page=(s->page+1)%s->pages;break;
+        case SH_PREV:if(s->page)s->page--;break;
+        case SH_LOCK:s->locked=true;break;
+        case SH_SLEEP:eg_shell_display(s,false);return;
+        case SH_CLEAR:memset(s->hits,0,sizeof(s->hits));memset(s->used,0,sizeof(s->used));s->sequence=0;break;
+        case SH_LAYOUT:s->list=!s->list;s->page=0;break;
+        case SH_RUN:e=run(s);break;
+        case SH_OPEN:s->route=SH_DETAIL;record(s,current(s));break;
+        case SH_PIN:s->pins^=BIT(current(s));back(s);return;
+        default:return;
+    }
+    changed(s);
+    if(e){s->failed=true;eg_shell_refresh(s);}
+}
+void eg_shell_update(eg_shell_t *s,uint64_t now)
+{
+    uint64_t previous=s->now;
+    s->now=now;
+    if(s->editing && !s->router->modal){
+        s->editing=false;s->dirty=ALL_CELLS;
+        if(s->modal->result==EG_KEYBOARD_MODAL_CONFIRMED){
+            uint32_t ms=eg_reference_wait_value(s->value,strlen(s->value));
+            s->failed=!ms || ui(s)->current!=EG_REF_WAIT || launch(s,ms);
+        }
+        memset(s->value,0,sizeof(s->value));
+        eg_shell_refresh(s);
+    }
+    if(s->router->modal || s->sleeping || s->locked)return;
+    if(s->click_due && now>=s->click_due){
+        s->click_due=0;
+        push(s,SH_RECENT);
+    }
+    if(s->route==SH_FAVORITES || s->route==SH_STATUS){
+        bool found=false;
+        for(unsigned i=0;i<s->services->screen_count && i<3;i++)
+            if(s->services->screens[i]==s->route)found=true;
+        if(!found)eg_shell_home(s);
+    }
+    if(s->route==SH_DETAIL){
+        eg_tool_status_t t;
+        eg_ui_current_run(ui(s),&t);
+        if(t.state!=s->run_state){s->run_state=t.state;eg_shell_refresh(s);}
+    }
+    if(s->route==SH_HOME && previous/60000000!=now/60000000)eg_shell_refresh(s);
+}
+void eg_shell_init(eg_shell_t *s,eg_ui_input_t *router,eg_keyboard_t *keyboard,
+                   eg_keyboard_modal_t *modal,eg_keyboard_render_t *keys,eg_shell_services_t *services)
+{
+    *s=(eg_shell_t){.router=router,.keyboard=keyboard,.modal=modal,.keys=keys,.services=services,
+        .w=router->ui->display->provider->info.width,.h=router->ui->display->provider->info.height};
+    router->shell=true;router->context=s;router->view=eg_shell_event;
+    eg_shell_home(s);
+}
+static unsigned hit(eg_shell_t *s,unsigned x,unsigned y)
+{
+    for(unsigned i=1;i<s->count;i++){
+        eg_display_region_t b=s->cells[i].box;
+        if(x>=b.x && x-b.x<b.width && y>=b.y && y-b.y<b.height)return s->cells[i].action;
+    }
+    return 0;
+}
+static void horizontal(eg_shell_t *s,int step)
+{
+    eg_shell_services_t *cfg=s->services;
+    int n=cfg->screen_count;
+    if(n<1 || n>3)return;
+    int i=0;
+    while(i<n && cfg->screens[i]!=s->route)i++;
+    unsigned next=cfg->screens[(i+n+step)%n];
+    s->route=next<=SH_STATUS?next:SH_HOME;
+    s->page=0;changed(s);
+}
+esp_err_t eg_shell_event(void *context,uint16_t tool,const eg_input_event_t *e)
+{
+    (void)tool;
+    eg_shell_t *s=context;
+    if(s->router->modal)return ESP_OK;
+    if(e->source!=EG_INPUT_TOUCH){
+        if(!s->services->button || e->value!=s->services->button)return ESP_OK;
+        if(e->kind==EG_INPUT_PRESS){
+            if(s->sleeping)eg_shell_display(s,true);
+            else if(!s->locked)s->key=1;
+        }else if(s->key && e->kind==EG_INPUT_LONG_PRESS)eg_shell_home(s);
+        else if(s->key && e->kind==EG_INPUT_RELEASE){
+            s->key=0;
+            if(s->click_due && s->now<s->click_due)eg_shell_display(s,false);
+            else s->click_due=s->now+1000u*s->services->double_ms;
+        }
+        return ESP_OK;
+    }
+    if(e->kind==EG_INPUT_TOUCH_DOWN){
+        if(s->sleeping){eg_shell_display(s,true);return ESP_OK;}
+        s->origin=hit(s,e->x,e->y);
+        s->start_x=e->x;s->start_y=e->y;s->contact=1;
+        return ESP_OK;
+    }
+    if(e->kind==EG_INPUT_TOUCH_CANCEL){s->contact=0;return ESP_OK;}
+    if(e->kind==EG_INPUT_TOUCH_MOVE)return ESP_OK;
+    if(e->kind==EG_INPUT_TOUCH_UP){s->contact=s->contact==1?2:0;return ESP_OK;}
+    if(s->contact!=2)return ESP_OK;
+    s->contact=0;
+    if(e->kind==EG_INPUT_TAP || e->kind==EG_INPUT_TOUCH_HOLD){
+        if(s->origin==hit(s,e->x,e->y))act(s,s->origin,e->kind==EG_INPUT_TOUCH_HOLD);
+        return ESP_OK;
+    }
+    if(s->locked)return ESP_OK;
+    bool root=s->route<=SH_STATUS;
+    bool up=e->kind==EG_INPUT_SWIPE_UP,down=e->kind==EG_INPUT_SWIPE_DOWN;
+    bool right=e->kind==EG_INPUT_SWIPE_RIGHT,left=e->kind==EG_INPUT_SWIPE_LEFT;
+    if(root){
+        if(left||right)horizontal(s,left?1:-1);
+        else if(up||down)push(s,up?SH_TOOLS:SH_QUICK);
+    }else if(right && s->start_x<s->w/10)back(s);
+    else if(s->route==SH_QUICK && up)back(s);
+    else if(s->route==SH_TOOLS || s->route==SH_RECENT){
+        if(down && !s->page)back(s);
+        else if(down || right)act(s,SH_PREV,false);
+        else if(left || (up && s->page+1<s->pages))act(s,SH_NEXT,false);
+    }else if(s->route==SH_QUICK){
+        if(left||right)act(s,left?SH_NEXT:SH_PREV,false);
+    }else if(down && s->start_y<s->h/10 && s->start_x>=s->w/4 && s->start_x<3*s->w/4)push(s,SH_QUICK);
+    else if(up && s->start_y>=s->h-s->h/10 && s->start_x>=s->w/8 && s->start_x<7*s->w/8)push(s,SH_TOOLS);
+    return ESP_OK;
+}
+static uint32_t color(unsigned style,bool ink,unsigned format)
+{
+    uint32_t rgb=eg_shell_color(style,ink);
+    if(format==EG_DISPLAY_MONO1)return ink!=(style==SH_TEAL);
+    if(format==EG_DISPLAY_RGB565)return ((rgb>>8)&0xf800)|((rgb>>5)&0x7e0)|((rgb>>3)&31);
+    return rgb;
+}
+esp_err_t eg_shell_packet(eg_shell_t *s,eg_display_t *display,void *scratch,size_t capacity,bool *pending)
+{
+    uint8_t budget=EG_UI_RENDER_PACKET_LIMIT;
+    size_t bytes=eg_render_limits(&budget);
+    if(bytes>capacity)bytes=capacity;
+    unsigned f=display->provider->info.format;
+    while(budget-- && s->painting<s->count){
+        if(!(s->dirty&(1u<<s->painting))){s->painting++;continue;}
+        eg_shell_cell_t *c=&s->cells[s->painting];
+        esp_err_t e=eg_render_keyboard_packet(display,&c->box,c->text,strlen(c->text),c->scale,
+            color(c->style,true,f),color(c->style,false,f),0,0,scratch,bytes,&s->x,&s->y);
+        if(e)return e;
+        if(s->y==c->box.height){s->painting++;s->x=s->y=0;}
+    }
+    *pending=s->painting<s->count;
+    if(!*pending)s->dirty=0;
+    return ESP_OK;
+}

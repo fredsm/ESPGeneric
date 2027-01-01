@@ -79,6 +79,14 @@ typedef struct {
     uint8_t order[EG_STORAGE_VOLUME_LIMIT], count, mounted;
     bool initialized, running, busy;
 } eg_storage_t;
+#ifdef EG_INSPECTOR
+/* The single UI owner observes only its bound service. No per-registry cost. */
+typedef struct {
+    eg_storage_t *service;
+    uint32_t generation[EG_STORAGE_VOLUME_LIMIT],revision;
+} eg_storage_watch_t;
+extern eg_storage_watch_t *eg_storage_watch;
+#endif
 
 /* Empty registry is valid; no callbacks or mount during init.
  * The compiled software capability must exist and not already be ready. */

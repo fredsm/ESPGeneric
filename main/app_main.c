@@ -778,6 +778,10 @@ static int32_t resources_init(void)
 #endif
     eg_capacity_input_t detected;
     bool valid = eg_capacity_probe(&capacity, &detected);
+#ifdef EG_INSPECTOR
+    inspector.installed=(unsigned)detected.installed_mb;
+    inspector.enabled=detected.enabled_mb;
+#endif
     if (capacity.faults || config.value.boot_report)
         ESP_LOGI(TAG, "Flash=%" PRIu32 " PSRAM=%d/%u MiB detected=%" PRIu32
                  " usable=%zu/%zu flags=%x",
@@ -2265,6 +2269,10 @@ static bool ui_run(void)
         for(unsigned i=0;i<SH_CONTROLS;i++)shell_services.value[i]=-1;
 #ifdef EG_BUILD_HAS_UI_MANAGERS
         shell_services.manager=&ui_managers;
+#ifdef EG_INSPECTOR
+        inspector_start();
+        shell_services.inspector=&inspector;
+#endif
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
         ui_managers.live.display=(mg_display_t){.brightness=presentation.settings.brightness,
             .timeout=presentation.settings.timeout_seconds};

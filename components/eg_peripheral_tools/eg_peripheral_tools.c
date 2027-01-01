@@ -371,7 +371,7 @@ static const eg_tool_descriptor_t catalog[]={
     {.id=EG_REF_GNSS_STATUS,.name="GNSS Status",.category=EG_TOOL_SENSORS,.required=EG_CAP_PERIPHERALS,.ops=&gnss_ops},
 #endif
 };
-static const uint16_t diag_ids[]={EG_REF_UPTIME,EG_REF_FREE_HEAP},utility_ids[]={EG_REF_WAIT};
+static const uint16_t diag_ids[]={EG_REF_UPTIME,EG_REF_FREE_HEAP EG_DIAG_MEMBER},utility_ids[]={EG_REF_WAIT};
 static const uint16_t sensor_ids[]={EG_REF_PERIPHERAL_STATUS,
 #ifdef PT_SENSOR
     EG_REF_SENSOR_READING,
@@ -387,7 +387,7 @@ static const uint16_t sensor_ids[]={EG_REF_PERIPHERAL_STATUS,
 #endif
 };
 static const eg_addon_descriptor_t addons[]={
-    {.id=0,.name="Diagnostics",.tools=diag_ids,.count=2},
+    {.id=0,.name="Diagnostics",.tools=diag_ids,.count=sizeof(diag_ids)/sizeof(*diag_ids)},
     {.id=1,.name="Utilities",.tools=utility_ids,.count=1},
     {.id=2,.name="Peripherals",.tools=sensor_ids,.count=sizeof(sensor_ids)/sizeof(sensor_ids[0])}
 };

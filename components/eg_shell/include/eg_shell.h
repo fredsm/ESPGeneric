@@ -2,6 +2,9 @@
 #include "eg_keyboard_render.h"
 #ifdef EG_MANAGERS
 #include "eg_managers.h"
+#ifdef EG_INSPECTOR
+#include "eg_inspector.h"
+#endif
 #endif
 
 /* Owned by the UI task. Control availability is supplied by services. */
@@ -21,6 +24,9 @@ typedef struct {
 typedef struct {
 #ifdef EG_MANAGERS
     eg_managers_t *manager;
+#ifdef EG_INSPECTOR
+    eg_inspector_t *inspector;
+#endif
 #endif
     int16_t value[SH_CONTROLS]; /* -1 unavailable */
     int16_t battery;

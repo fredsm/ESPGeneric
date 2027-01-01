@@ -1,11 +1,18 @@
 /* Runs only in the firmware owner task. No publisher is trusted by default. */
 #include "eg_manager_store.h"
+#ifdef EG_INSPECTOR
+#include "inspector_adapter.inc"
+#endif
 static eg_managers_t ui_managers;
 static esp_err_t manager_service(unsigned k,const mg_state_t *v);
 static esp_err_t manager_store(unsigned k,bool write,void *p,size_t bytes)
 {
     if(write && !eg_config_writable(&config))return ESP_ERR_INVALID_STATE;
+#ifdef EG_INSPECTOR
+    if(k==MG_EXPORT)return eg_inspector_exchange(&inspector,write,p,bytes);
+#else
     if(k==MG_EXPORT)return ESP_ERR_NOT_SUPPORTED;
+#endif
     if(k<MG_BUNDLES)return eg_manager_store(k,write,p,bytes);
     if(!write)return ESP_ERR_NOT_FOUND; /* Already loaded by the owning services. */
     eg_config_save_result_t r=EG_SAVE_BLOCKED;

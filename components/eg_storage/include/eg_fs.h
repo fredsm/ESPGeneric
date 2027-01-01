@@ -63,6 +63,9 @@ typedef struct eg_fs_ops {
     esp_err_t (*mkdir)(void *, const char *);
     esp_err_t (*remove)(void *, const char *);
     esp_err_t (*rename)(void *, const char *, const char *);
+#ifdef EG_INSPECTOR
+    esp_err_t (*space)(void *, uint64_t *total, uint64_t *available, uint64_t *writable);
+#endif
 } eg_fs_ops_t;
 
 /* Four combined file/directory slots. Tokens are not reused within the

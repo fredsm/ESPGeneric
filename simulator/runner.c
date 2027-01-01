@@ -52,6 +52,8 @@ static unsigned active,failures;
 static FILE *media;
 static const char *routes[]={"home","favorites","status","tools","recent","quick","detail","options","manage"};
 #include "manager_host.inc"
+#include "volumes.inc"
+static size_t sim_grant(bool low){return low?64:psram?512:128;}
 
 void eg_memory_snapshot(eg_memory_info_t *m)
 {
@@ -78,11 +80,21 @@ void inject(unsigned k)
         case 5:change(NULL,SH_BT);break;
         case 6:change(NULL,SH_GPS);break;
         case 7:
-            if(media){fclose(media);media=NULL;}
+            if(media){
+                eg_inspector_stop(&inspector);
+                if(eg_storage_status(&volumes,2)->state==EG_VOLUME_MOUNTED)eg_storage_unmount(&volumes,2);
+                disks[1].online=false;
+                fclose(media);media=NULL;
+            }
             else {media=tmpfile();if(media)fputs("synthetic media",media);}
+            if(media){seed_disk(1);assert(!eg_storage_mount(&volumes,2,true));}
             device.value[SH_SD]=media!=NULL;
             break;
-        case 8:device.pressure=!device.pressure;break;
+        case 8:
+            device.pressure=!device.pressure;
+            inspector.reason=device.pressure?3:0;
+            if(!device.pressure)inspector.recoveries++;
+            break;
         case 9:fault=true;break;
         case 10:demo_editor(false);break;
         case 11:demo_editor(true);break;
@@ -143,11 +155,18 @@ static void init(unsigned w,unsigned h)
     static const eg_tool_binding_t binding={.admit=admit,.retire=retire,.events=&events,
         .enabled=policy,.policy_revision=&managers.revision,.foreground_owner=16,.background_owner=17,.background=&bg};
     eg_events_init(&events);
-    assert(eg_capabilities_init(&caps,0,0,EG_CAP_TOOLS|EG_CAP_DISPLAY|EG_CAP_UI|EG_CAP_INPUT|EG_CAP_KEYBOARD|EG_CAP_TOUCH));
+    assert(eg_capabilities_init(&caps,0,0,EG_CAP_STORAGE|EG_CAP_TOOLS|EG_CAP_DISPLAY|EG_CAP_UI|EG_CAP_INPUT|EG_CAP_KEYBOARD|EG_CAP_TOUCH));
     size_t n;const eg_tool_descriptor_t *d=eg_reference_tools(&n);
     assert(eg_tools_init(&tools,d,n,&caps));
     const eg_addon_descriptor_t *groups=eg_reference_addons(&n);
     assert(!eg_addons_init(&addons,&tools,&preferences,groups,n));
+    setup_disks();
+    inspector=(eg_inspector_t){.fs=&volumes,.events=&events,.installed=psram,.enabled=psram,.exchange=1,
+        .transfer_min=64,.transfer_max=512,.percent=psram?13:3,.grant=sim_grant,
+        .monitored=true,.tracked={32768,0},.owners={2,0},
+        .build="Desktop fixture",.reset=1,.stack=3072,.log={1,6,2,{4,5}}};
+    device.inspector=&inspector;
+    assert(eg_events_subscribe(&events,EG_EVENT_ANY,eg_inspector_event,&inspector));
     load_managers();
     assert(!eg_tools_bind(&tools,&binding));
     assert(!eg_display_init(&display,&panel,&caps,&events) && !eg_input_init(&input,&caps,&events));
@@ -170,6 +189,8 @@ static void shutdown_ui(void)
     assert(!eg_ui_input_shutdown(&router) && !eg_keyboard_shutdown(&keyboard));
     assert(!eg_ui_shutdown(&ui) && !eg_input_shutdown(&input) && eg_tools_shutdown(&tools));
     assert(!eg_display_shutdown(&display));
+    eg_inspector_stop(&inspector);
+    assert(!eg_storage_shutdown(&volumes));
     if(media)fclose(media);
 #ifdef EG_COMPARE
     if(compare)candidate_stop();
@@ -459,6 +480,7 @@ static void stress(unsigned cycles)
     assert(shell.sequence==cycles && !shell.depth && !active && !input.rejected);
     printf("stress=%u launches=%u drops=%u owners=%u\n",count,shell.sequence,input.rejected,active);
 }
+#include "inspector_test.inc"
 static void replay(const char *name)
 {
     FILE *script=fopen(name,"r");assert(script);
@@ -477,6 +499,7 @@ static void replay(const char *name)
         else if(!strcmp(op,"sleep"))assert(shell.sleeping==!!n);
         else if(!strcmp(op,"list"))assert(shell.list==!!n);
         else if(!strcmp(op,"profile"))assert(!strcmp(managers.live.profiles.slot[0].name,arg));
+        else if(!strcmp(op,"inspector"))inspector_test();
         else if(!strcmp(op,"pick"))pick(n);
         else if(!strcmp(op,"tap"))tap(n,false);
         else if(!strcmp(op,"hold"))tap(n,true);

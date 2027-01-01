@@ -5,6 +5,9 @@ _Static_assert(EG_STORAGE_VOLUME_LIMIT == 2, "Stage 2 foundation volume limit");
 _Static_assert(sizeof(eg_storage_t) <= 96, "storage registry must remain compact");
 #endif
 
+#ifdef EG_INSPECTOR
+eg_storage_watch_t *eg_storage_watch;
+#endif
 size_t eg_storage_find(const eg_storage_t *s, uint8_t id)
 {
     if (s && s->initialized)
@@ -103,6 +106,9 @@ esp_err_t eg_storage_mount(eg_storage_t *s, uint8_t id, bool writable)
     *v = (eg_volume_status_t){.state=EG_VOLUME_MOUNTING};
     v->error = p->ops->mount(p->context, writable);
     if (v->error == ESP_OK) {
+#ifdef EG_INSPECTOR
+        if(eg_storage_watch && eg_storage_watch->service==s)eg_storage_watch->generation[i]++;
+#endif
         v->state = EG_VOLUME_MOUNTED;
         v->writable = writable;
         s->order[s->mounted++] = (uint8_t)i;

@@ -135,6 +135,13 @@ def check(exe, dest, compare, desktop):
                 images[scene] = png(out / (scene+".ppm"))
             if backend == "lvgl" and routes(manager_trace) != routes((dest / packet / "managers.log").read_text()):
                 raise ValueError(f"Manager route divergence on {size}")
+            inspection = run("--replay", str(ROOT / "inspector.txt"))
+            (out / "inspector.log").write_text(inspection)
+            if "transfer and failure checks passed" not in inspection:
+                raise ValueError(inspection)
+            for scene in ("health", "memory", "pressure-ram", "tasks", "events", "crashes", "report",
+                          "volumes", "files", "text", "hex", "copied", "progress", "cancelled"):
+                images[scene] = png(out / (scene+".ppm"))
             benchmark = out / "benchmark.txt"
             benchmark.write_text("swipe down\ntap 33\nswipe up\nswipe up\nswipe down\n"*22)
             trace = run("--replay", str(benchmark))

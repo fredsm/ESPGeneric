@@ -1,2 +1,7 @@
+idf_build_get_property(eg_build_dir BUILD_DIR)
+include("${eg_build_dir}/generated/composition/selection.cmake")
 idf_component_register(SRCS "eg_reference_tools.c" INCLUDE_DIRS "include" REQUIRES eg_addons eg_memory)
+if("eg_managers" IN_LIST EG_SELECTED_COMPONENTS AND "eg_storage" IN_LIST EG_SELECTED_COMPONENTS)
+    target_compile_definitions(${COMPONENT_LIB} PUBLIC EG_INSPECTOR=1)
+endif()
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-u eg_reference_tools" "-u eg_reference_addons")

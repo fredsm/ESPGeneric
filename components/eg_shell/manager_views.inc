@@ -9,7 +9,11 @@ enum { OPEN_LAYOUT=128,OPEN_SETTINGS,OPEN_TOOLS,OPEN_ADDONS,OPEN_PROFILES,OPEN_D
        SLOT=165,COPY,LOAD,RENAME,DELETE_SLOT,BRIGHT=170,TIMEOUT,DOUBLE,SHORT,LARGE,SAVING,
        FILTER=180,TOGGLE,OPEN_RUN,GROUP,BUNDLE,INSPECT=190,INSTALL,ROLLBACK,REMOVE };
 static const char *const views[]={"Manage","Layout Manager","Settings","Tools Manager","Add-on Manager",
-    "Profiles","Display","Input","Power","Packages","Device"};
+    "Profiles","Display","Input","Power","Packages","Device"
+#ifdef EG_INSPECTOR
+    ,"Diagnostics","Memory Details","Tasks & Resources","Events","Crash History","Report","File Manager","Browse","Details","Preview","Transfer"
+#endif
+};
 static const char *const availability[]={"Unavailable","Not compiled","Unsupported","Not configured",
     "No provider","Inactive","Ready","Disabled"};
 static void manager_apply(eg_shell_t *s)
@@ -68,6 +72,11 @@ static void choose_tool(eg_shell_t *s,bool next)
         if(match(s,j)){m->selected=item(s,j)->id;break;}
     }
 }
+#ifdef EG_INSPECTOR
+#include <limits.h>
+#include "inspector_views.inc"
+#include "inspector_actions.inc"
+#endif
 static void manager_draw(eg_shell_t *s)
 {
     eg_managers_t *m=MAN(s);
@@ -86,6 +95,10 @@ static void manager_draw(eg_shell_t *s)
     static const char *const filters[]={"All","System","Utilities","Ready","Running","In bundle"};
     static const char *const short_names[]={"Recent","Tools","Settings"};
 #define R(...) row(&menu,__VA_ARGS__)
+#ifdef EG_INSPECTOR
+    if(m->view>=HEALTH)inspect_draw(&menu);
+    else
+#endif
     switch(m->view){
     case HUB:
         for(int i=1;i<=4;i++)R(OPEN_LAYOUT+i-1,i==1?SH_TEAL:SH_CARD,"%s",views[i]);
@@ -108,6 +121,10 @@ static void manager_draw(eg_shell_t *s)
             R(HIDE,SH_CARD,"%s",e && (e->flags&MG_HIDE)?"Show shortcut":"Hide shortcut");
             R(FIRST,SH_CARD,"Move to front");
         }
+#ifdef EG_INSPECTOR
+        R(LAYOUT_DISK,SH_CARD,"Media %s",IX(s)->exchange?"SD":"Internal");
+        R(LAYOUT_SLOT,SH_CARD,"File layout%u.eg",IX(s)->slot+1);
+#endif
         R(EXPORT,SH_BLUE,"Export layout");R(IMPORT,SH_BLUE,"Import to draft");
         break;}
     case SETTINGS:
@@ -230,6 +247,9 @@ static bool dirty(eg_managers_t *m)
 static void manager_leave(eg_shell_t *s,bool home)
 {
     eg_managers_t *m=MAN(s);
+#ifdef EG_INSPECTOR
+    if(m->view>=HEALTH && !home){inspect_back(s);return;}
+#endif
     unsigned target=home?GO_HOME:DISCARD;
     if(dirty(m) && m->confirm!=target){m->confirm=target;changed(s);return;}
     eg_managers_cancel(m);
@@ -248,6 +268,11 @@ static void manager_action(eg_shell_t *s,unsigned action)
         if(s->pages>1)s->page=(s->page+(action==SH_NEXT?1:s->pages-1))%s->pages;
         changed(s);return;
     }
+#ifdef EG_INSPECTOR
+    if(m->view>=HEALTH){inspect_action(s,action,confirmed);return;}
+    if(action==LAYOUT_DISK){IX(s)->exchange^=1;changed(s);return;}
+    if(action==LAYOUT_SLOT){IX(s)->slot=(IX(s)->slot+1)%3;changed(s);return;}
+#endif
     if(!confirmed && (action==RESET || action==DELETE_SLOT || action==INSTALL ||
         action==REMOVE || action==ROLLBACK || (action==COPY && m->draft.profiles.slot[m->slot].name[0]) ||
         (dirty(m) && (action==OPEN_CARDS || action==OPEN_RUN || action==LOAD || action==IMPORT)))){
@@ -349,6 +374,9 @@ static void manager_action(eg_shell_t *s,unsigned action)
         uint16_t id=m->selected;
         if(eg_tools_availability(tools(s),id)!=EG_TOOL_READY){err=ESP_ERR_INVALID_STATE;break;}
         eg_managers_cancel(m);eg_shell_home(s);
+#ifdef EG_INSPECTOR
+        if(inspect_launch(s,id))return;
+#endif
         if(!eg_ui_open(ui(s),id)){record(s,current(s));push(s,SH_DETAIL);}
         return;}
     case INSPECT:err=eg_managers_inspect(m);break;

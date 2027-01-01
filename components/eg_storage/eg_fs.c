@@ -173,6 +173,10 @@ static esp_err_t open_path(eg_storage_t *s, uint8_t owner, uint8_t id, const cha
         err = ESP_ERR_INVALID_STATE;
         eg_storage_quarantine(s, i, err, err);
     } else *token = h->token;
+#ifdef EG_INSPECTOR
+    if(!err && (mode&EG_FS_OPEN_WRITE) && eg_storage_watch && eg_storage_watch->service==s)
+        eg_storage_watch->revision++;
+#endif
     s->busy = false;
     return err;
 }
@@ -219,6 +223,9 @@ static esp_err_t transfer(eg_storage_t *s, uint8_t owner, eg_fs_handle_t token, 
     esp_err_t err = writing ? p->filesystem->write(p->context, h->native, tx, length, done)
                             : p->filesystem->read(p->context, h->native, rx, length, done);
     s->busy = false;
+#ifdef EG_INSPECTOR
+    if(writing && eg_storage_watch && eg_storage_watch->service==s)eg_storage_watch->revision++;
+#endif
     if (*done > length) { *done = 0; err = ESP_ERR_INVALID_STATE; }
     return err;
 }
@@ -310,6 +317,9 @@ static esp_err_t mutate(eg_storage_t *s, uint8_t id, const char *path, const cha
     case REMOVE: err = p->filesystem->remove(p->context, path); break;
     default: err = p->filesystem->rename(p->context, path, to); break;
     }
+#ifdef EG_INSPECTOR
+    if(!err && eg_storage_watch && eg_storage_watch->service==s)eg_storage_watch->revision++;
+#endif
     s->busy = false;
     return err;
 }

@@ -83,6 +83,9 @@ static bool running(eg_shell_t *s,unsigned i)
     return false;
 }
 #ifdef EG_MANAGERS
+#ifdef EG_INSPECTOR
+#include "file_jobs.inc"
+#endif
 #define MAN(s) ((s)->services->manager)
 static void manager_draw(eg_shell_t *);
 static void manager_apply(eg_shell_t *);
@@ -239,6 +242,11 @@ static void compose(eg_shell_t *s)
         cell(s,g,bar,w-2*g,body/2,0,SH_CLOCK,info);
         cell(s,g,bar+body/2,w-2*g,body/4,0,SH_CAPTION,route==SH_STATUS?
             (s->services->pressure?"Memory pressure":"Device status"):s->services->wall_clock?"Local time":"Uptime");
+#ifdef EG_INSPECTOR
+        if(s->services->inspector->stage)
+            cell(s,g,bar+body*3/4,w-2*g,body/4-g,17,SH_TEAL,"File transfer");
+        else
+#endif
         cell(s,g,bar+body*3/4,w-2*g,body/4-g,SH_CONTROLS_OPEN,SH_CARD,"Quick controls");
     }else if(route==SH_DETAIL || route==SH_OPTIONS)detail(s,bar+g,body,g);
     else collection(s,bar+g,body,g);
@@ -359,6 +367,9 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
     }
     if(hold && a<SH_TOOL)return;
 #ifdef EG_MANAGERS
+#ifdef EG_INSPECTOR
+    if(a==17){inspect_launch(s,EG_REF_FILES);return;}
+#endif
     if(s->route==SH_MANAGE || a==15 || a==16){
         if(!hold && a)manager_action(s,a);
         return;
@@ -367,6 +378,9 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
     if(a>=SH_TOOL){
         unsigned i=a-SH_TOOL;
         if(!item(s,i))return;
+#ifdef EG_INSPECTOR
+        if(!hold && inspect_launch(s,item(s,i)->id))return;
+#endif
         if(ui(s)->current==item(s,i)->id){
             while(s->depth && s->route!=SH_DETAIL && s->route!=SH_OPTIONS)back(s);
             return;
@@ -400,7 +414,14 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
 #endif
             break;
         case SH_RUN:e=run(s);break;
-        case SH_OPEN:s->route=SH_DETAIL;record(s,current(s));break;
+        case SH_OPEN:
+#ifdef EG_INSPECTOR
+            if(ui(s)->current==EG_REF_DIAGNOSTICS || ui(s)->current==EG_REF_FILES){
+                uint16_t id=ui(s)->current;
+                back(s);inspect_launch(s,id);return;
+            }
+#endif
+            s->route=SH_DETAIL;record(s,current(s));break;
         case SH_PIN:
 #ifdef EG_MANAGERS
         {
@@ -423,6 +444,12 @@ void eg_shell_update(eg_shell_t *s,uint64_t now)
 #ifdef EG_MANAGERS
     eg_managers_t *m=MAN(s);
     m->pressure=s->services->pressure;
+#ifdef EG_INSPECTOR
+    inspect_poll(s);
+    if(s->naming && IX(s)->editor && !s->router->modal){
+        s->naming=false;s->dirty=ALL_CELLS;inspect_name(s);
+    }
+#endif
     if(s->naming && !s->router->modal){
         s->naming=false;
         if(s->modal->result==EG_KEYBOARD_MODAL_CONFIRMED)
@@ -477,6 +504,12 @@ void eg_shell_init(eg_shell_t *s,eg_ui_input_t *router,eg_keyboard_t *keyboard,
 {
     *s=(eg_shell_t){.router=router,.keyboard=keyboard,.modal=modal,.keys=keys,.services=services,
         .w=router->ui->display->provider->info.width,.h=router->ui->display->provider->info.height};
+#ifdef EG_INSPECTOR
+    eg_inspector_t *x=IX(s);
+    x->watch.service=x->fs;
+    for(unsigned i=0;i<x->fs->count;i++)x->watch.generation[i]=1;
+    eg_storage_watch=&x->watch;
+#endif
     router->shell=true;router->context=s;router->view=eg_shell_event;
     eg_shell_home(s);
 #ifdef EG_MANAGERS

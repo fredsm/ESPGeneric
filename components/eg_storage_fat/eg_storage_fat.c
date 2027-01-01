@@ -385,7 +385,36 @@ static esp_err_t rename_path(void *ctx, const char *from, const char *to)
     return err ? err : map_error(ctx, f_rename(src, dst));
 }
 
+#ifdef EG_INSPECTOR
+static esp_err_t inspect_space(void *context,uint64_t *total,uint64_t *available,uint64_t *writable)
+{
+    eg_fat_volume_t *c=context;
+    char drive[3];
+    drive_name(c,drive);
+    FATFS *fs=NULL;
+    DWORD clusters=0;
+    esp_err_t e=map_error(c,f_getfree(drive,&clusters,&fs));
+    if(e)return e;
+    if(!fs || fs!=c->fs || fs->n_fatent<2 || clusters>fs->n_fatent-2)return ESP_ERR_INVALID_STATE;
+    uint64_t size=(uint64_t)fs->csize*FF_MAX_SS;
+    *total=(fs->n_fatent-2)*size;
+    *available=clusters*size;
+    uint64_t limit=*total,used=limit-*available;
+#ifdef EG_STORAGE_RESERVE
+    limit=limit>EG_STORAGE_RESERVE?limit-EG_STORAGE_RESERVE:0;
+#ifdef EG_LIMIT_VOLUME_MAX
+    uint64_t quota=EG_WORK_TARGET(VOLUME,limit,EG_RESOURCE_BYTES);
+    if(quota<limit)limit=quota;
+#endif
+#endif
+    *writable=c->writable && limit>used?limit-used:0;
+    return ESP_OK;
+}
+#endif
 const eg_fs_ops_t eg_fat_fs_ops = {
+#ifdef EG_INSPECTOR
+    .space=inspect_space,
+#endif
     .file_open=file_open, .file_close=file_close, .read=file_read, .write=file_write,
     .seek=file_seek, .dir_open=dir_open, .dir_close=dir_close, .dir_next=dir_next,
     .stat=stat_path, .mkdir=mkdir_path, .remove=remove_path, .rename=rename_path

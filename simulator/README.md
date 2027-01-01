@@ -19,7 +19,7 @@ Open the Tools drawer and tap **Manage** in the header. Quick Controls also has 
 4. **Tools Manager** cycles filters and tools. Choice shows your draft. Live shows effective availability. Open tool uses the current policy. Try disabling Uptime, then disabling and re-enabling Diagnostics in **Add-on Manager**. The separate Uptime choice survives.
 5. **Add-on Manager** switches between built-in groups. The Packages view offers a signed offline display card. Inspect, review, then tap Install twice. Inspect again for v2. Try Update, Roll back and Remove. Supply a different local test card with `--card <path>`. Only cards signed by the fixture signer are accepted. The private key is not shipped.
 
-**Storage and fault injection.** Interactive Windows sessions create eg-preview-0.bin through eg-preview-8.bin as needed alongside the executable when run via the shortcuts. Keep the folder writable. F6 toggles a simulated interrupted write, F7 corrupts the next sample signature while enabled and F8 toggles a small write quota. Press the key again to clear a fault. Use the SD present switch before a layout import or export. Export replaces eg-preview-8.bin. Import only stages the layout. Apply or Save explicitly.
+**Storage and fault injection.** Interactive Windows sessions create eg-preview-0.bin through eg-preview-7.bin as needed alongside the executable when run via the shortcuts. Keep the folder writable. F6 toggles a simulated interrupted write, F7 corrupts the next sample signature while enabled and F8 toggles a small write quota. Press the key again to clear a fault. Use the SD present switch for SD exchanges. Layouts now use the simulated User folder. The desktop still reads eg-preview-8.bin as a fallback for SD slot 1. Import only stages the layout. Apply or Save explicitly.
 
 For a Callisto layout, run `python import_layout.py layout.txt` to review skipped entries first. Add `--output eg-preview-8.bin` to create an exchange file in an empty slot. The converter accepts the three reference tool names, supported Home targets, vertical swipe pair, grid, Quick Control ordering, favorites and hidden tools. Watch-only destinations have no generic counterpart yet. Imported files cannot change execution permissions.
 
@@ -47,3 +47,14 @@ python simulator/check.py build/preview/esp_preview build/preview/report
 ```
 
 Append .exe on Windows. With a desktop comparison binary add `--desktop --compare` to check.py. This runs SDL through its dummy driver. For one replay run `esp_preview.exe --replay walkthrough.txt` in a writable folder. Capture names are overwritten. Use only trusted scripts. Trace fields are step, operation, route, transferred bytes and elapsed microseconds. Only the benchmark omits screenshot writes from timings. See docs/stage-14-results.md in the repository for measurements, scope and limitations.
+
+## Phase 16 walkthrough
+
+1. Swipe up and choose Diagnostics. Use the footer page control or swipe to see more rows. Open Memory Details, set a baseline, inject memory pressure, then sample again. Check free memory, the largest block and the change since the baseline. Clear pressure before continuing.
+2. In Tasks & Resources, compare the transfer budget and the buffer cap. Events shows recent bus activity. Crash History starts with two synthetic records. The diagnostic report preview lists every field written to diagnostics.txt.
+3. Enable SD in the simulator controls. Open File Manager from Tools. Choose Internal storage, then hello.txt for a text or hex preview. Back returns to the entry actions. Choose Copy to, SD card, then Copy here twice to confirm. Check the result and reopen the copy.
+4. Try sample.bin for a longer transfer. Pressure pauses copying. Return Home and use File transfer to reattach. Cancel or disconnect simulated SD to check that the source survives. Reconnecting gives a fresh card. Neither disk maps to host folders. The desktop disks are discarded on exit.
+5. Create a folder, open it and create a file. On 128x64, cycle the current letter and add it. Page forward to erase or save. On larger profiles use the existing touch keyboard. Deletion requires confirmation and only empty directories can be deleted.
+6. In Layout Manager choose Internal or SD and a file slot before exporting. To export a saved profile, load it as a draft first. Import reads a draft for review. Existing files are never replaced. Rename or delete the old export explicitly to reuse a slot.
+
+Use the bundled inspector.txt replay in a writable directory for deterministic captures and fault checks. It runs entirely against synthetic data. Input and rendering tests use the same dispatcher as interactive sessions.

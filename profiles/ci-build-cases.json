@@ -4080,6 +4080,36 @@
       "fast": false,
       "fixture": "tests/fixtures/presentation-full-fixture-esp32p4.json",
       "publish": false
+    },
+    {
+      "target": "esp32s3",
+      "board": "presentation-full-fixture-esp32s3",
+      "variant": "f8r8-octal",
+      "case": "ui-managers-fixture",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "backlight-pwm,lcd-rgb,touch-capacitive",
+      "features": "ui-managers,tool-console",
+      "expect": "addon-manager,backlight-pwm,display,display-scanout,i2c,input,input-gestures,lcd-rgb,power,presentation-power,reference-tools,render-basic,serial-console,tool-console,tool-runtime,touch,touch-capacitive,ui-input,ui-keyboard,ui-manager,ui-managers,ui-render,ui-shell",
+      "group": "tools",
+      "fast": false,
+      "fixture": "tests/fixtures/presentation-full-fixture-esp32s3.json",
+      "publish": false
+    },
+    {
+      "target": "esp32p4",
+      "board": "presentation-full-fixture-esp32p4",
+      "variant": "f16r16-hex",
+      "case": "ui-managers-fixture",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "backlight-pwm,lcd-dsi,touch-capacitive",
+      "features": "ui-managers,tool-console",
+      "expect": "addon-manager,backlight-pwm,display,display-scanout,i2c,input,input-gestures,lcd-dsi,power,presentation-power,reference-tools,render-basic,serial-console,tool-console,tool-runtime,touch,touch-capacitive,ui-input,ui-keyboard,ui-manager,ui-managers,ui-render,ui-shell",
+      "group": "tools",
+      "fast": false,
+      "fixture": "tests/fixtures/presentation-full-fixture-esp32p4.json",
+      "publish": false
     }
   ]
 }

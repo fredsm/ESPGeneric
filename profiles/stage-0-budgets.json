@@ -6731,6 +6731,88 @@
       },
       "reference_commit": "b041055e471308f0f4b33f5549d8b3a2027f1927",
       "board": "presentation-full-fixture-esp32p4"
+    },
+    "esp32s3/ui-managers-fixture": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-rgb",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "serial-console",
+        "tool-console",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-keyboard",
+        "ui-manager",
+        "ui-managers",
+        "ui-render",
+        "ui-shell"
+      ],
+      "baseline": {
+        "bin": 326320,
+        "diram": 66567,
+        "image": 326199
+      },
+      "limit": {
+        "bin": 334512,
+        "diram": 68615,
+        "image": 334391
+      },
+      "reference_commit": "0f93bf8f36bc377a4fbd49b7acf3b70fe45a9d03",
+      "board": "presentation-full-fixture-esp32s3"
+    },
+    "esp32p4/ui-managers-fixture": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-dsi",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "serial-console",
+        "tool-console",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "ui-input",
+        "ui-keyboard",
+        "ui-manager",
+        "ui-managers",
+        "ui-render",
+        "ui-shell"
+      ],
+      "baseline": {
+        "bin": 364432,
+        "diram": 93214,
+        "image": 364078
+      },
+      "limit": {
+        "bin": 372624,
+        "diram": 95262,
+        "image": 372270
+      },
+      "reference_commit": "0f93bf8f36bc377a4fbd49b7acf3b70fe45a9d03",
+      "board": "presentation-full-fixture-esp32p4"
     }
   },
   "stage2_storage_reference": {

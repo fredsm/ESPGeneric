@@ -30,7 +30,56 @@ def png(path):
     return hashlib.sha256(data).hexdigest()
 
 
+def persistence(exe, dest):
+    """Independent process restarts, torn write, missing media, invalid policy."""
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=dest) as directory:
+        out = Path(directory)
+        script = out / "session.txt"
+
+        def run(lines):
+            script.write_text(lines)
+            result = subprocess.run([str(exe), "--state", "--replay", str(script)], cwd=out,
+                                    capture_output=True, text=True, timeout=120)
+            if result.returncode:
+                raise RuntimeError((lines, result.stderr[-300:]))
+            return result.stdout
+
+        start = "swipe up\ntap 15\n"
+        run(start + "pick 130\npick 181\npick 140\nblocked 1\n")
+        run("blocked 1\nallowed 2\n")
+        run(start + "pick 130\npick 181\ninject 12\npick 140\nblocked 1\n")
+        run("blocked 1\n")
+        run(start + "pick 128\npick 155\npick 140\n")
+        run("list 1\n")
+        run(start + "pick 128\npick 155\npick 141\nlist 0\n")
+        run("list 1\n")
+        run(start + "pick 132\npick 166\npick 168\nexpect keyboard\nkey a\nkey !\npick 140\n")
+        run("profile a\n")
+        run(start + "pick 129\npick 133\npick 170\ntap 1\ntap 1\nlight 80\n")
+        run(start + "pick 129\npick 133\npick 170\npick 140\n")
+        run("light 90\ntick 32000\nsleep 1\nclick 20\nsleep 0\nexpect home\n")
+        package = start + "pick 131\npick 136\npick 190\n"
+        run(package + "pick 191\npick 191\nversion 1\n")
+        run(package + "inject 12\npick 191\npick 191\nversion 1\n")
+        run("version 1\n")
+        run(package + "pick 191\npick 191\nversion 2\n")
+        run("version 2\n")
+        run(package + "pick 192\npick 192\nversion 1\n")
+        run("version 1\n")
+        run(package + "pick 193\npick 193\nversion 0\n")
+        run("version 0\n")
+        blob = out / "eg-preview-1.bin"
+        blob.write_bytes(b"bad")
+        run("blocked 1\nblocked 2\n")
+        if blob.read_bytes() != b"bad":
+            raise ValueError("Corrupt policy overwritten during boot")
+        print("Persistence, rollback and fail-closed checks passed", flush=True)
+
+
 def check(exe, dest, compare, desktop):
+    dest.mkdir(exist_ok=True, parents=True)
+    persistence(exe, dest)
     report = {}
     for size, ram in PROFILES:
         for backend in (["packet", "lvgl"] if compare and size != "128x64" else ["packet"]):
@@ -51,12 +100,18 @@ def check(exe, dest, compare, desktop):
             if desktop:
                 run("--smoke")
             stress = run("--stress", "1000")
+            if "manager_actions=10000 drops=0 owners=0" not in stress:
+                raise ValueError(stress)
             if "stress=10000 launches=1000 drops=0 owners=0" not in stress:
                 raise ValueError(stress)
             replay = ROOT / ("mono.txt" if size == "128x64" else "walkthrough.txt")
             raw = run("--replay", str(replay))
             (out / "trace.txt").write_text(raw)
-            images = {p.stem: png(p) for p in sorted(out.glob("*.ppm"))}
+            scenes = [out / line.split()[1] for line in replay.read_text().splitlines()
+                      if line.startswith("save ") and "masked" not in line]
+            images = {p.stem: png(p) for p in scenes}
+            if (out / "masked.ppm").exists():
+                raise ValueError("Masked capture leaked")
             if "masked" in images or "faults=1" not in raw:
                 raise ValueError(f"Privacy or display recovery failure on {name}")
             if "home" not in images or len(set(images.values())) != len(images):
@@ -72,8 +127,14 @@ def check(exe, dest, compare, desktop):
                         raise ValueError(f"Shared keyboard divergence on {size}")
             if size == "480x800":
                 run("--replay", str(replay))
-                if images != {p.stem: png(p) for p in sorted(out.glob("*.ppm"))}:
+                if images != {p.stem: png(p) for p in scenes}:
                     raise ValueError("nondeterministic frames")
+            manager_trace = run("--replay", str(ROOT / "managers.txt"))
+            (out / "managers.log").write_text(manager_trace)
+            for scene in ("manage", "layout", "settings", "display", "catalog", "bundles", "inspect", "card", "device"):
+                images[scene] = png(out / (scene+".ppm"))
+            if backend == "lvgl" and routes(manager_trace) != routes((dest / packet / "managers.log").read_text()):
+                raise ValueError(f"Manager route divergence on {size}")
             benchmark = out / "benchmark.txt"
             benchmark.write_text("swipe down\ntap 33\nswipe up\nswipe up\nswipe down\n"*22)
             trace = run("--replay", str(benchmark))

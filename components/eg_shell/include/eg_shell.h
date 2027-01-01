@@ -1,8 +1,11 @@
 #pragma once
 #include "eg_keyboard_render.h"
+#ifdef EG_MANAGERS
+#include "eg_managers.h"
+#endif
 
 /* Owned by the UI task. Control availability is supplied by services. */
-enum { SH_HOME, SH_FAVORITES, SH_STATUS, SH_TOOLS, SH_RECENT, SH_QUICK, SH_DETAIL, SH_OPTIONS };
+enum { SH_HOME, SH_FAVORITES, SH_STATUS, SH_TOOLS, SH_RECENT, SH_QUICK, SH_DETAIL, SH_OPTIONS, SH_MANAGE };
 enum { SH_LIGHT, SH_WIFI, SH_BT, SH_GPS, SH_SD, SH_VOLUME, SH_ROTATE, SH_TIMEOUT,
        SH_PANEL, SH_NFC, SH_LORA, SH_POWER, SH_CONTROLS };
 enum { SH_BASE, SH_CARD, SH_TEAL, SH_BLUE, SH_DIM, SH_DANGER, SH_CLOCK, SH_CAPTION };
@@ -16,6 +19,9 @@ typedef struct {
     uint8_t action,style,scale;
 } eg_shell_cell_t;
 typedef struct {
+#ifdef EG_MANAGERS
+    eg_managers_t *manager;
+#endif
     int16_t value[SH_CONTROLS]; /* -1 unavailable */
     int16_t battery;
     bool charging,pressure;
@@ -43,6 +49,12 @@ typedef struct {
     uint8_t count,depth,route,page,pages,index,origin,contact,key,run_state,painting;
     bool list,sleeping,locked,failed,editing;
     char work[6],value[6];
+#ifdef EG_MANAGERS
+    char rename[12],name[12];
+    bool naming;
+    uint32_t revision;
+    uint64_t last_input;
+#endif
 } eg_shell_t;
 void eg_shell_init(eg_shell_t *,eg_ui_input_t *,eg_keyboard_t *,eg_keyboard_modal_t *,
                    eg_keyboard_render_t *,eg_shell_services_t *);

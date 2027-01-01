@@ -5,11 +5,16 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from check import PROFILES, ROOT
 
 
-def package(app, sdl, lvgl, output):
+def package(app, sdl, lvgl, output, crypto_license):
     with ZipFile(output, 'w', compression=ZIP_DEFLATED) as bundle:
         for name in ('esp_preview.exe', 'SDL2.dll'):
             bundle.write(app / name, name)
-        for name in ('walkthrough.txt', 'mono.txt', 'README.md', 'CALLISTO-LICENSE.txt'):
+        libraries = list(app.glob("libcrypto-*-x64.dll"))
+        if len(libraries) != 1:
+            raise ValueError("Expected a single OpenSSL runtime")
+        bundle.write(libraries[0], libraries[0].name)
+        bundle.write(crypto_license, "OPENSSL-LICENSE.txt")
+        for name in ('walkthrough.txt', 'mono.txt', 'managers.txt', 'import_layout.py', 'README.md', 'CALLISTO-LICENSE.txt'):
             bundle.write(ROOT / name, name)
         bundle.write(sdl / 'LICENSE.txt', 'SDL2-LICENSE.txt')
         if lvgl:
@@ -34,5 +39,6 @@ if __name__ == '__main__':
     for field in ('app', 'sdl', 'output'):
         parser.add_argument(field, type=Path)
     parser.add_argument('--lvgl', type=Path)
+    parser.add_argument('--crypto-license', type=Path, required=True)
     args = parser.parse_args()
-    package(args.app, args.sdl, args.lvgl, args.output)
+    package(args.app, args.sdl, args.lvgl, args.output, args.crypto_license)

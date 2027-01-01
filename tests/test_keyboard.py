@@ -43,7 +43,8 @@ class KeyboardTests(unittest.TestCase):
         self.assertIn("esp32p4/portrait-sd-fixture", set(map(key, selected)))
         for target in ("esp32s3", "esp32p4"):
             self.assertIn(target + "/ui-shell-fixture", set(map(key, selected)))
-        self.assertEqual(len(selected), 17)
+            self.assertIn(target + "/ui-managers-fixture", set(map(key, selected)))
+        self.assertEqual(len(selected), 19)
 
     def test_runtime(self):
         cc = shutil.which(os.environ.get("CC", "cc"))

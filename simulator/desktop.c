@@ -78,6 +78,9 @@ void desktop(bool smoke)
                 if(e.key.keysym.sym==SDLK_ESCAPE)eg_shell_home(&shell);
                 if(e.key.keysym.sym==SDLK_SPACE){button(true);key=true;}
                 if(e.key.keysym.sym==SDLK_F4)inject(3);
+                if(e.key.keysym.sym==SDLK_F6)inject(12);
+                if(e.key.keysym.sym==SDLK_F7)inject(13);
+                if(e.key.keysym.sym==SDLK_F8)inject(14);
                 if(e.key.keysym.sym==SDLK_F2)snapshot("preview.ppm");
             }
             if(e.type==SDL_KEYUP && e.key.keysym.sym==SDLK_SPACE && key){button(false);key=false;}

@@ -612,8 +612,15 @@ static eg_tool_slot_t background_tool;
 static eg_addons_t addons;
 static eg_tool_prefs_state_t saved_tool_prefs;
 static eg_tool_prefs_t tool_prefs;
+#ifdef EG_BUILD_HAS_UI_MANAGERS
+#include "eg_managers.h"
+#include "manager_adapter.inc"
+static bool tool_enabled(void *context,uint16_t id)
+{(void)context;return eg_managers_allowed(&ui_managers,id);}
+#else
 static bool tool_enabled(void *context,uint16_t id)
 {(void)context;return eg_addons_tool_enabled(&addons,id);}
+#endif
 #endif
 static eg_tool_services_t tool_services={
     .resources=&resources,
@@ -634,7 +641,11 @@ static const eg_tool_binding_t tool_binding={
     .activity=eg_tool_services_activity,
 #endif
 #ifdef EG_BUILD_HAS_ADDON_MANAGER
+#ifdef EG_BUILD_HAS_UI_MANAGERS
+    .enabled=tool_enabled,.policy_revision=&ui_managers.revision,
+#else
     .enabled=tool_enabled,.policy_revision=&tool_prefs.disabled_addons,
+#endif
 #endif
     .foreground_owner=M_TOOLS,.background_owner=M_TOOL_BACKGROUND_OWNER
 };
@@ -662,6 +673,9 @@ static int32_t tools_init(void)
     groups=eg_reference_addons(&group_count);
 #endif
     err=eg_addons_init(&addons,&tools,&tool_prefs,groups,group_count);
+#ifdef EG_BUILD_HAS_UI_MANAGERS
+    if(!err)manager_start();
+#endif
 #endif
     if(!err)err=eg_tools_bind(&tools,&tool_binding);
     if (err) {
@@ -1952,12 +1966,47 @@ static int32_t automation_console_close(void *ctx){(void)ctx;return ESP_OK;}
 #include "eg_shell.h"
 static eg_shell_t shell;
 static eg_shell_services_t shell_services;
+#ifdef EG_BUILD_HAS_UI_MANAGERS
+static esp_err_t manager_service(unsigned k,const mg_state_t *v)
+{
+    (void)k;(void)v;
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+    if(k==MG_DISPLAY){
+        eg_presentation_config_t cfg=presentation.settings;
+        cfg.brightness=v->display.brightness;cfg.timeout_seconds=v->display.timeout;
+        esp_err_t e=eg_presentation_configure(&presentation,cfg);
+        if(!e){
+            shell_services.value[SH_LIGHT]=cfg.brightness;
+            shell_services.value[SH_TIMEOUT]=cfg.timeout_seconds;
+        }
+        return e;
+    }
+#endif
+#ifdef EG_BUILD_HAS_POWER
+    if(k==MG_POWER){
+        esp_err_t e=eg_power_set_saving(&power,v->saving!=0);
+        if(!e)shell_services.value[SH_POWER]=power.power_saving;
+        return e;
+    }
+#endif
+    return ESP_ERR_NOT_SUPPORTED;
+}
+#endif
 static esp_err_t shell_change(void *context,unsigned id)
 {
     eg_shell_services_t *services=context;
     (void)services;
     (void)id;
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
+#ifdef EG_BUILD_HAS_UI_MANAGERS
+    if(id==SH_TIMEOUT){
+        eg_presentation_config_t cfg=presentation.settings;
+        cfg.timeout_seconds=cfg.timeout_seconds==30?60:30;
+        esp_err_t e=eg_presentation_configure(&presentation,cfg);
+        if(!e)services->value[id]=cfg.timeout_seconds;
+        return e;
+    }
+#endif
     if(id==SH_LIGHT){
         eg_presentation_config_t cfg=presentation.settings;
         cfg.brightness=cfg.brightness>=100?20:cfg.brightness+20;
@@ -2214,6 +2263,15 @@ static bool ui_run(void)
         shell_services=(eg_shell_services_t){.battery=-1,.history_limit=6,
             .screens={SH_HOME,SH_FAVORITES,SH_STATUS},.screen_count=3,.double_ms=300};
         for(unsigned i=0;i<SH_CONTROLS;i++)shell_services.value[i]=-1;
+#ifdef EG_BUILD_HAS_UI_MANAGERS
+        shell_services.manager=&ui_managers;
+#ifdef EG_BUILD_HAS_PRESENTATION_POWER
+        ui_managers.live.display=(mg_display_t){.brightness=presentation.settings.brightness,
+            .timeout=presentation.settings.timeout_seconds};
+        shell_services.value[SH_TIMEOUT]=presentation.settings.timeout_seconds;
+        shell_services.writable|=1u<<SH_TIMEOUT;
+#endif
+#endif
         shell_services.change=shell_change;
         shell_services.context=&shell_services;
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
@@ -2272,6 +2330,9 @@ static bool ui_run(void)
 #ifdef EG_BUILD_HAS_UI_KEYBOARD
 #ifdef EG_TOUCH_SHELL
         if(interactive){
+#if defined(EG_BUILD_HAS_UI_MANAGERS) && defined(EG_WORK_MONITOR)
+            shell_services.pressure=eg_work_pressure();
+#endif
             eg_shell_update(&shell,now);
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
             if(presentation.lamp && presentation.state==EG_PRESENTATION_VISIBLE){
@@ -2392,7 +2453,35 @@ static bool tools_and_addons_line(char *line,void *context)
 #ifdef EG_BUILD_HAS_AUTOMATION_MANAGEMENT
     if(eg_automation_console_line(line,&management))return true;
 #endif
+#ifdef EG_BUILD_HAS_UI_MANAGERS
+    if(!strcmp(line,"manager status")){
+        printf("Manager revision=%lu blocked=%lx\n",(unsigned long)ui_managers.revision,(unsigned long)ui_managers.blocked);
+        return true;
+    }
+    if(!strncmp(line,"manager tool ",13)){
+        unsigned id=0;
+        const char *p=line+13;
+        while(*p>='0' && *p<='9' && id<=UINT16_MAX)id=id*10u+(*p++-'0');
+        if(!id || id>UINT16_MAX || *p!=' ' || (p[1]!='0' && p[1]!='1') || p[2] ||
+           !eg_tools_find(&tools,id) || ui_managers.editing || !eg_config_writable(&config)){
+            puts("Manager refused");return true;
+        }
+        bool enabled=p[1]=='1';
+        eg_managers_begin(&ui_managers,MG_POLICY);
+        bool change=eg_managers_disabled(&ui_managers.draft.policy,id)==(enabled!=0);
+        bool ok=(!change || eg_managers_toggle(&ui_managers,id)) &&
+            !eg_managers_commit(&ui_managers,ui_managers.expected,true);
+        if(!ok)eg_managers_cancel(&ui_managers);
+        puts(ok?"Manager saved":"Manager refused");return true;
+    }
+    uint32_t mask_before=tool_prefs.disabled_addons;
+    if(eg_addon_console_line(line,&addons,&saved_tool_prefs,&config)){
+        if(mask_before!=tool_prefs.disabled_addons)ui_managers.revision++;
+        return true;
+    }
+#else
     if(eg_addon_console_line(line,&addons,&saved_tool_prefs,&config))return true;
+#endif
     return eg_tool_console_line(line,context);
 }
 #endif

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "ui-managers",
+  "kind": "feature",
+  "component": "eg_managers",
+  "targets": ["esp32s3", "esp32p4"],
+  "modes": ["board-specific", "generic-configurable"],
+  "requires": ["ui-shell"],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": ["eg_managers_init", "eg_managers_commit", "eg_managers_allowed"]
+}

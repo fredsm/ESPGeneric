@@ -9,6 +9,9 @@
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
+/* Never leave an unattended replay waiting at a Windows assertion dialog. */
+#undef assert
+#define assert(expr) do { if(!(expr)){fprintf(stderr,"line %d: %s\n",__LINE__,#expr);exit(3);} } while(0)
 static double clock_us(void){
     LARGE_INTEGER f,t;QueryPerformanceFrequency(&f);QueryPerformanceCounter(&t);
     return (double)t.QuadPart*1000000/f.QuadPart;
@@ -47,7 +50,8 @@ static uint64_t now,pressed;
 static bool compare,fault,held,masked;
 static unsigned active,failures;
 static FILE *media;
-static const char *routes[]={"home","favorites","status","tools","recent","quick","detail","options"};
+static const char *routes[]={"home","favorites","status","tools","recent","quick","detail","options","manage"};
+#include "manager_host.inc"
 
 void eg_memory_snapshot(eg_memory_info_t *m)
 {
@@ -82,6 +86,9 @@ void inject(unsigned k)
         case 9:fault=true;break;
         case 10:demo_editor(false);break;
         case 11:demo_editor(true);break;
+        case 12:write_fault=!write_fault;break;
+        case 13:corrupt=!corrupt;break;
+        case 14:quota=quota==512?8:512;break;
         default:return;
     }
     eg_shell_refresh(&shell);
@@ -129,15 +136,20 @@ static void init(unsigned w,unsigned h)
         device.value[i]=0;
         if(i!=SH_SD)device.writable|=1u<<i;
     }
+    device.value[SH_POWER]=0;device.writable|=1u<<SH_POWER;
     device.value[SH_WIFI]=1;device.value[SH_LIGHT]=80;device.value[SH_TIMEOUT]=30;
     panel=(eg_display_provider_t){.start=ok,.stop=ok,.write=receive,.info={w,h,w==128?EG_DISPLAY_MONO1:EG_DISPLAY_RGB565}};
     glass=(eg_touch_provider_t){ok,ok,read_touch,NULL,w,h};
     static const eg_tool_binding_t binding={.admit=admit,.retire=retire,.events=&events,
-        .foreground_owner=16,.background_owner=17,.background=&bg};
+        .enabled=policy,.policy_revision=&managers.revision,.foreground_owner=16,.background_owner=17,.background=&bg};
     eg_events_init(&events);
     assert(eg_capabilities_init(&caps,0,0,EG_CAP_TOOLS|EG_CAP_DISPLAY|EG_CAP_UI|EG_CAP_INPUT|EG_CAP_KEYBOARD|EG_CAP_TOUCH));
     size_t n;const eg_tool_descriptor_t *d=eg_reference_tools(&n);
-    assert(eg_tools_init(&tools,d,n,&caps) && !eg_tools_bind(&tools,&binding));
+    assert(eg_tools_init(&tools,d,n,&caps));
+    const eg_addon_descriptor_t *groups=eg_reference_addons(&n);
+    assert(!eg_addons_init(&addons,&tools,&preferences,groups,n));
+    load_managers();
+    assert(!eg_tools_bind(&tools,&binding));
     assert(!eg_display_init(&display,&panel,&caps,&events) && !eg_input_init(&input,&caps,&events));
     assert(!eg_ui_init(&ui,&tools,&display) && !eg_ui_input_init(&router,&ui,&input,NULL,NULL,NULL));
     assert(!eg_keyboard_init(&keyboard,&caps,&events) && !eg_ui_render_init(&parent,&ui,&display));
@@ -180,7 +192,7 @@ static void pump(void)
     uint8_t n;
     eg_shell_update(&shell,now);
     assert(!eg_ui_input_pump(&router,EG_INPUT_CAPACITY,&n));
-    if(!router.modal && !shell.editing && modal.result>=EG_KEYBOARD_MODAL_CONFIRMED){
+    if(!router.modal && !shell.editing && !shell.naming && modal.result>=EG_KEYBOARD_MODAL_CONFIRMED){
         masked=false;modal.result=EG_KEYBOARD_MODAL_IDLE;shell.dirty=UINT32_MAX;eg_shell_refresh(&shell);
     }
     if(eg_tools_next_due(&tools)<=now)assert(!eg_tools_pump(&tools,now));
@@ -284,6 +296,118 @@ static void swipe(char dir)
     drag(x,y,dir=='l'?1:dir=='r'?shell.w-2:x,dir=='u'?1:dir=='d'?shell.h-2:y,80);
 }
 static void click(unsigned ms){button(true);advance(ms);button(false);}
+/* Route the same normalized contacts through every page, including mono. */
+static void pick(unsigned action)
+{
+    for(unsigned j=0;j<shell.pages;j++){
+        for(unsigned i=1;i<shell.count;i++)if(shell.cells[i].action==action){
+            tap(action,false);return;
+        }
+        if(shell.pages>1)tap(SH_NEXT,false);
+    }
+    fprintf(stderr,"Action %u unavailable in manager %u\n",action,managers.view);
+    abort();
+}
+static void manager_test(void)
+{
+    assert(!active && !input.rejected);
+    eg_tool_argument_t duration={.type=EG_TOOL_VALUE_U32,.value.number=1000};
+    eg_tool_request_t request={.id=EG_REF_WAIT,.arguments=&duration,.argument_count=1,.background=true};
+    uint32_t token;
+    assert(!eg_tools_invoke(&tools,&request,now,&token));
+    eg_managers_begin(&managers,MG_BUNDLES);
+    managers.draft.bundles|=2;
+    assert(eg_managers_commit(&managers,managers.expected,true)==ESP_ERR_INVALID_STATE);
+    eg_managers_cancel(&managers);
+    eg_managers_begin(&managers,MG_POLICY);
+    assert(eg_managers_toggle(&managers,EG_REF_WAIT));
+    assert(eg_managers_commit(&managers,managers.expected,true)==ESP_ERR_INVALID_STATE);
+    eg_managers_cancel(&managers);
+    assert(eg_manager_busy(&managers,EG_REF_WAIT) && !eg_tools_cancel_run(&tools,token));
+    eg_managers_begin(&managers,MG_LAYOUT);
+    managers.draft.layout.screens[1]=0;
+    assert(eg_managers_commit(&managers,managers.expected,true)==ESP_ERR_INVALID_ARG);
+    eg_managers_cancel(&managers);
+    eg_managers_begin(&managers,MG_BUNDLES);
+    managers.draft.bundles|=UINT32_C(1)<<31;
+    assert(eg_managers_commit(&managers,managers.expected,true)==ESP_ERR_INVALID_STATE);
+    eg_managers_cancel(&managers);
+    for(unsigned id=1;id<=3;id++){
+        eg_managers_begin(&managers,MG_LAYOUT);
+        eg_manager_entry(&managers.draft.layout,id,true)->flags=MG_HIDE;
+        assert(!eg_managers_commit(&managers,managers.expected,false));
+    }
+    advance(1);swipe('u');tap(15,false);assert(shell.route==SH_MANAGE);
+    tap(SH_TOP,false);assert(shell.route==SH_HOME);
+    eg_managers_begin(&managers,MG_LAYOUT);eg_managers_reset(&managers);
+    assert(!eg_managers_commit(&managers,managers.expected,false));
+    advance(1);
+    unsigned old=managers.revision;
+    eg_managers_begin(&managers,MG_POLICY);
+    assert(eg_managers_toggle(&managers,1));
+    assert(eg_managers_commit(&managers,old+1,true)==ESP_ERR_INVALID_STATE);
+    write_fault=true;
+    assert(eg_managers_commit(&managers,old,true));
+    write_fault=false;
+    assert(managers.revision==old && policy(NULL,1));
+    quota=8;assert(eg_managers_commit(&managers,old,true)==ESP_ERR_NO_MEM);
+    quota=512;assert(!eg_managers_commit(&managers,old,true));
+    assert(eg_tools_availability(&tools,1)==EG_TOOL_DISABLED);
+    uint32_t denied=0;
+    assert(eg_tools_invoke(&tools,&(eg_tool_request_t){.id=1},now,&denied)!=ESP_OK && !denied);
+    eg_managers_begin(&managers,MG_BUNDLES);
+    managers.draft.bundles=1;
+    assert(!eg_managers_commit(&managers,managers.revision,true));
+    assert(!policy(NULL,2));
+    eg_managers_begin(&managers,MG_BUNDLES);
+    managers.draft.bundles=0;
+    assert(!eg_managers_commit(&managers,managers.revision,true));
+    assert(!policy(NULL,1) && policy(NULL,2));
+    eg_managers_begin(&managers,MG_POLICY);
+    assert(eg_managers_toggle(&managers,1));
+    assert(!eg_managers_commit(&managers,managers.revision,true));
+    eg_managers_begin(&managers,MG_LAYOUT);
+    eg_manager_entry(&managers.draft.layout,1,true)->flags=MG_HIDE;
+    assert(!eg_managers_commit(&managers,managers.revision,true));
+    assert(eg_tools_availability(&tools,1)==EG_TOOL_READY);
+    load_managers();
+    assert(eg_manager_entry(&managers.live.layout,1,false)->flags==MG_HIDE);
+    eg_managers_begin(&managers,MG_LAYOUT);
+    eg_managers_reset(&managers);
+    assert(!eg_managers_commit(&managers,managers.revision,true));
+    corrupt=true;assert(eg_managers_inspect(&managers));corrupt=false;
+    assert(!eg_managers_inspect(&managers));
+    managers.expected=managers.revision;
+    assert(!eg_managers_package(&managers,MG_INSTALL));
+    assert(!eg_managers_inspect(&managers));
+    managers.expected=managers.revision;
+    write_fault=true;assert(eg_managers_package(&managers,MG_INSTALL));write_fault=false;
+    load_managers();assert(managers.live.package.active.version==1);
+    assert(!eg_managers_inspect(&managers));
+    managers.expected=managers.revision;
+    assert(!eg_managers_package(&managers,MG_INSTALL));
+    assert(managers.live.package.active.version==2);
+    managers.expected=managers.revision;
+    assert(!eg_managers_package(&managers,MG_ROLLBACK));
+    assert(managers.live.package.active.version==1);
+    managers.expected=managers.revision;
+    assert(!eg_managers_package(&managers,MG_REMOVE));
+    load_managers();assert(!managers.live.package.active.version);
+    advance(1);
+    for(unsigned i=0;i<500;i++){
+        swipe('u');tap(15,false);pick(128);pick(155);pick(140);
+        assert(shell.list==(bool)((i+1)%2));
+        pick(130);pick(181);pick(140);assert(eg_managers_disabled(&managers.live.policy,1)==!(i%2));
+        pick(131);pick(184);pick(140);assert(policy(NULL,2)==(bool)(i%2) && policy(NULL,1)==(bool)(i%2));
+        pick(129);pick(134);pick(174);pick(140);tap(SH_BACK,false);
+        tap(SH_BACK,false);swipe('d');assert(shell.route==SH_HOME);
+        inject(8);advance(1);inject(8);advance(1);
+        if(i%10==0)paint();
+    }
+    assert(!active && !input.rejected && !shell.depth);
+    printf("manager_actions=10000 drops=0 owners=0\n");
+}
+
 static void boundaries(void)
 {
     pointer(true,shell.w*3/4,shell.h-5);
@@ -293,8 +417,7 @@ static void boundaries(void)
     assert(shell.route==SH_HOME);
     device.screen_count=3;
     swipe('d');
-    while(shell.page+1<shell.pages)tap(SH_NEXT,false);
-    tap(SH_LOCK,false);click(35);advance(350);swipe('u');
+    pick(SH_LOCK);click(35);advance(350);swipe('u');
     assert(shell.locked && shell.route==SH_QUICK);
     tap(SH_LOCK,true);assert(!shell.locked);
     swipe('u');
@@ -347,7 +470,15 @@ static void replay(const char *name)
         unsigned n=(unsigned)atoi(arg);
         double start=clock_us();
         unsigned long long before=transferred;
-        if(!strcmp(op,"tap"))tap(n,false);
+        if(!strcmp(op,"blocked"))assert(!policy(NULL,n));
+        else if(!strcmp(op,"allowed"))assert(policy(NULL,n));
+        else if(!strcmp(op,"light"))assert(device.value[SH_LIGHT]==(int)n);
+        else if(!strcmp(op,"version"))assert(managers.live.package.active.version==n);
+        else if(!strcmp(op,"sleep"))assert(shell.sleeping==!!n);
+        else if(!strcmp(op,"list"))assert(shell.list==!!n);
+        else if(!strcmp(op,"profile"))assert(!strcmp(managers.live.profiles.slot[0].name,arg));
+        else if(!strcmp(op,"pick"))pick(n);
+        else if(!strcmp(op,"tap"))tap(n,false);
         else if(!strcmp(op,"hold"))tap(n,true);
         else if(!strcmp(op,"swipe"))swipe(*arg);
         else if(!strcmp(op,"key"))type_key(*arg);
@@ -375,6 +506,8 @@ int main(int argc,char **argv)
         else if(!strcmp(argv[i],"--psram") && i+1<argc)psram=atoi(argv[++i]);
         else if(!strcmp(argv[i],"--replay") && i+1<argc)file=argv[++i];
         else if(!strcmp(argv[i],"--stress") && i+1<argc)cycles=atoi(argv[++i]);
+        else if(!strcmp(argv[i],"--state"))persist=true;
+        else if(!strcmp(argv[i],"--card") && i+1<argc)card_file=argv[++i];
         else if(!strcmp(argv[i],"--lvgl"))compare=true;
         else if(!strcmp(argv[i],"--smoke"))smoke=true;
         else return 2;
@@ -383,10 +516,12 @@ int main(int argc,char **argv)
 #ifndef EG_COMPARE
     if(compare)return 2;
 #endif
+    if(!file && !cycles && !smoke)persist=true;
     init(w,h);
+    now=1;advance(0);
     printf("geometry=%ux%u psram_mib=%u shell=%zu scratch=%zu\n",w,h,psram,sizeof(shell),sizeof(scratch));
     paint();
-    if(cycles)stress(cycles);
+    if(cycles){stress(cycles);if(cycles==1000 && !persist)manager_test();}
     if(file)replay(file);
     else if(!cycles){
 #ifdef EG_DESKTOP

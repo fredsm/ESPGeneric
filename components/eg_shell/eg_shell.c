@@ -82,22 +82,58 @@ static bool running(eg_shell_t *s,unsigned i)
         if(eg_tools_status(tools(s),bg,&t) && t.id==item(s,i)->id && t.state==EG_TOOL_RUNNING)return true;
     return false;
 }
+#ifdef EG_MANAGERS
+#define MAN(s) ((s)->services->manager)
+static void manager_draw(eg_shell_t *);
+static void manager_apply(eg_shell_t *);
+static void manager_action(eg_shell_t *,unsigned);
+static void manager_leave(eg_shell_t *,bool);
+static bool hidden(eg_shell_t *s,unsigned i)
+{
+    mg_entry_t *e=eg_manager_entry(&MAN(s)->live.layout,item(s,i)->id,false);
+    return e && (e->flags&MG_HIDE);
+}
+#endif
 static void collection(eg_shell_t *s,int y,int height,int gap)
 {
     uint8_t order[EG_TOOL_LIMIT];
     unsigned n=0;
     bool quick=s->route==SH_QUICK;
     if(quick){
-        for(unsigned i=0;i<SH_CONTROLS;i++)if(s->services->value[i]>=0)order[n++]=i;
+        for(unsigned j=0;j<SH_CONTROLS;j++){
+            unsigned i=j;
+#ifdef EG_MANAGERS
+            i=MAN(s)->live.layout.controls[j];
+#endif
+            if(s->services->value[i]>=0)order[n++]=i;
+        }
         order[n++]=SH_CONTROLS;
         order[n++]=SH_CONTROLS+1;
     }else if(s->route==SH_RECENT)n=recent(s,order);
     else{
+#ifdef EG_MANAGERS
+        const mg_layout_t *layout=&MAN(s)->live.layout;
+        for(unsigned j=0;j<=MG_ENTRIES;j++)
+            for(unsigned i=0;i<eg_tools_count(tools(s));i++){
+                if(hidden(s,i) || (s->route!=SH_TOOLS && !(s->pins&BIT(i))))continue;
+                if(j<MG_ENTRIES?layout->order[j].id==item(s,i)->id:
+                   !memchr(order,i,n))order[n++]=i;
+            }
+#else
         for(unsigned i=0;i<eg_tools_count(tools(s));i++)
             if(s->route==SH_TOOLS || (s->pins&BIT(i)))order[n++]=i;
+#endif
     }
     unsigned cols=(!s->list||quick)&&s->w>=228?(s->w>=620?3:2):1;
     unsigned rows=height<80?2:height<180?3:4;
+#ifdef EG_MANAGERS
+    if(!quick && !s->list){
+        mg_layout_t *l=&MAN(s)->live.layout;
+        if(l->cols && cols>l->cols)cols=l->cols;
+        if(l->rows && rows>l->rows)rows=l->rows;
+        if(MAN(s)->live.keys.large)cols=1;
+    }
+#endif
     unsigned cap=cols*rows;
     s->pages=n?(n+cap-1)/cap:1;
     if(s->page>=s->pages)s->page=0;
@@ -179,6 +215,9 @@ static void compose(eg_shell_t *s)
     }
     char info[36];
     unsigned route=s->route;
+#ifdef EG_MANAGERS
+    if(route==SH_MANAGE){manager_draw(s);return;}
+#endif
     const char *heading=titles[route];
     if(s->failed)heading="Action failed";
     else if(s->services->pressure)heading="Low memory";
@@ -186,6 +225,12 @@ static void compose(eg_shell_t *s)
         snprintf(info,sizeof(info),"ESP  /  %s%d%%",s->services->charging?"+":"",s->services->battery);
         heading=info;
     }
+#ifdef EG_MANAGERS
+    if(route==SH_TOOLS || route==SH_QUICK){
+        cell(s,g,g,w/2-g,bar-g,SH_TOP,SH_CAPTION,route==SH_TOOLS?"Tools":"Controls");
+        cell(s,w/2+g,g,w/2-2*g,bar-g,route==SH_TOOLS?15:16,SH_BLUE,route==SH_TOOLS?"Manage":"Settings");
+    }else
+#endif
     cell(s,g,g,w-2*g,bar-g,route==SH_HOME?SH_CONTROLS_OPEN:SH_TOP,SH_CAPTION,heading);
     if(route==SH_HOME || route==SH_STATUS){
         unsigned min=s->services->wall_clock?s->services->minutes:(unsigned)(s->now/60000000u);
@@ -232,6 +277,9 @@ static void changed(eg_shell_t *s)
 void eg_shell_home(eg_shell_t *s)
 {
     if(s->router->modal || s->locked || s->sleeping)return;
+#ifdef EG_MANAGERS
+    if(s->route==SH_MANAGE && MAN(s)->editing){manager_leave(s,true);return;}
+#endif
     eg_ui_home(ui(s));
     s->route=SH_HOME;s->depth=s->page=0;
     changed(s);
@@ -292,9 +340,15 @@ static esp_err_t run(eg_shell_t *s)
 void eg_shell_display(eg_shell_t *s,bool awake)
 {
     if(s->router->modal)return;
+#ifdef EG_MANAGERS
+    s->last_input=s->now;
+#endif
     s->sleeping=!awake;
     changed(s);
 }
+#ifdef EG_MANAGERS
+#include "manager_views.inc"
+#endif
 static void act(eg_shell_t *s,unsigned a,bool hold)
 {
     esp_err_t e=ESP_OK;
@@ -304,6 +358,12 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
         return;
     }
     if(hold && a<SH_TOOL)return;
+#ifdef EG_MANAGERS
+    if(s->route==SH_MANAGE || a==15 || a==16){
+        if(!hold && a)manager_action(s,a);
+        return;
+    }
+#endif
     if(a>=SH_TOOL){
         unsigned i=a-SH_TOOL;
         if(!item(s,i))return;
@@ -333,10 +393,24 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
         case SH_LOCK:s->locked=true;break;
         case SH_SLEEP:eg_shell_display(s,false);return;
         case SH_CLEAR:memset(s->hits,0,sizeof(s->hits));memset(s->used,0,sizeof(s->used));s->sequence=0;break;
-        case SH_LAYOUT:s->list=!s->list;s->page=0;break;
+        case SH_LAYOUT:s->list=!s->list;s->page=0;
+#ifdef EG_MANAGERS
+            MAN(s)->live.layout.list=s->list;
+            MAN(s)->revision++;
+#endif
+            break;
         case SH_RUN:e=run(s);break;
         case SH_OPEN:s->route=SH_DETAIL;record(s,current(s));break;
-        case SH_PIN:s->pins^=BIT(current(s));back(s);return;
+        case SH_PIN:
+#ifdef EG_MANAGERS
+        {
+            mg_entry_t *entry=eg_manager_entry(&MAN(s)->live.layout,ui(s)->current,true);
+            if(!entry){s->failed=true;eg_shell_refresh(s);return;}
+            entry->flags^=MG_PIN;
+            MAN(s)->revision++;
+        }
+#endif
+        s->pins^=BIT(current(s));back(s);return;
         default:return;
     }
     changed(s);
@@ -346,6 +420,17 @@ void eg_shell_update(eg_shell_t *s,uint64_t now)
 {
     uint64_t previous=s->now;
     s->now=now;
+#ifdef EG_MANAGERS
+    eg_managers_t *m=MAN(s);
+    m->pressure=s->services->pressure;
+    if(s->naming && !s->router->modal){
+        s->naming=false;
+        if(s->modal->result==EG_KEYBOARD_MODAL_CONFIRMED)
+            memcpy(m->draft.profiles.slot[m->slot].name,s->name,sizeof(s->name));
+        s->dirty=ALL_CELLS;eg_shell_refresh(s);
+    }
+    if(s->revision!=m->revision){manager_apply(s);eg_shell_refresh(s);}
+#endif
     if(s->editing && !s->router->modal){
         s->editing=false;s->dirty=ALL_CELLS;
         if(s->modal->result==EG_KEYBOARD_MODAL_CONFIRMED){
@@ -355,9 +440,23 @@ void eg_shell_update(eg_shell_t *s,uint64_t now)
         memset(s->value,0,sizeof(s->value));
         eg_shell_refresh(s);
     }
+#ifdef EG_MANAGERS
+    int timeout=s->services->value[SH_TIMEOUT];
+    if(!s->last_input || s->router->modal || s->sleeping || s->contact || s->key)
+        s->last_input=now;
+    if(timeout>0 && now>s->last_input && now-s->last_input>=(uint64_t)timeout*1000000u &&
+       !s->router->modal && !s->sleeping){
+        eg_shell_display(s,false);return;
+    }
+#endif
     if(s->router->modal || s->sleeping || s->locked)return;
     if(s->click_due && now>=s->click_due){
         s->click_due=0;
+#ifdef EG_MANAGERS
+        if(s->route==SH_MANAGE)return;
+        if(m->live.keys.short_action==1){push(s,SH_TOOLS);return;}
+        if(m->live.keys.short_action==2){manager_action(s,16);return;}
+#endif
         push(s,SH_RECENT);
     }
     if(s->route==SH_FAVORITES || s->route==SH_STATUS){
@@ -380,6 +479,11 @@ void eg_shell_init(eg_shell_t *s,eg_ui_input_t *router,eg_keyboard_t *keyboard,
         .w=router->ui->display->provider->info.width,.h=router->ui->display->provider->info.height};
     router->shell=true;router->context=s;router->view=eg_shell_event;
     eg_shell_home(s);
+#ifdef EG_MANAGERS
+    manager_apply(s);
+    s->route=MAN(s)->live.layout.start;
+    eg_shell_refresh(s);
+#endif
 }
 static unsigned hit(eg_shell_t *s,unsigned x,unsigned y)
 {
@@ -405,6 +509,9 @@ esp_err_t eg_shell_event(void *context,uint16_t tool,const eg_input_event_t *e)
     (void)tool;
     eg_shell_t *s=context;
     if(s->router->modal)return ESP_OK;
+#ifdef EG_MANAGERS
+    s->last_input=s->now;
+#endif
     if(e->source!=EG_INPUT_TOUCH){
         if(!s->services->button || e->value!=s->services->button)return ESP_OK;
         if(e->kind==EG_INPUT_PRESS){
@@ -437,6 +544,16 @@ esp_err_t eg_shell_event(void *context,uint16_t tool,const eg_input_event_t *e)
     bool root=s->route<=SH_STATUS;
     bool up=e->kind==EG_INPUT_SWIPE_UP,down=e->kind==EG_INPUT_SWIPE_DOWN;
     bool right=e->kind==EG_INPUT_SWIPE_RIGHT,left=e->kind==EG_INPUT_SWIPE_LEFT;
+#ifdef EG_MANAGERS
+    if(s->route==SH_MANAGE){
+        if(right && s->start_x<s->w/10)manager_leave(s,false);
+        else if(left || up)manager_action(s,SH_NEXT);
+        else if(right || down)manager_action(s,SH_PREV);
+        return ESP_OK;
+    }
+    if(root && MAN(s)->live.layout.swap){bool t=up;up=down;down=t;}
+    if(root && MAN(s)->live.layout.reverse){bool t=left;left=right;right=t;}
+#endif
     if(root){
         if(left||right)horizontal(s,left?1:-1);
         else if(up||down)push(s,up?SH_TOOLS:SH_QUICK);

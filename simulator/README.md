@@ -9,9 +9,25 @@ Extract the Windows x64 archive and double-click **Packet 480x800.cmd** or **esp
 - Use the second window for simulated battery, charging, brightness, display, radio states, GPS fix, disposable SD presence, memory pressure, a failed display write, and two keyboard demos. The action key also accepts a mouse hold. These controls never call device drivers. Rotation and timeout are sample settings only. Choose portrait or landscape at launch.
 - The 128x64 profile tests mono fallback and paging. PSRAM sizes inform synthetic memory readings. They do not impose OS memory limits. The synthetic clock starts at 08:42. No saved preferences or actual personal data are needed.
 
+## Phase 15 walkthrough
+
+Open the Tools drawer and tap **Manage** in the header. Quick Controls also has a **Settings** shortcut. Swipe up or left for the next page, use the page button, or swipe down or right to go back one page. The heading is a Home shortcut. Repeat an action when prompted to confirm. Cancel discards a draft. Save persists one scope. Apply for session is on the last page of an editor. Each launch reads preferences from the current working folder. Use separate writable folders for independent instances.
+
+1. **Layout Manager** cycles the Home screen stack, start screen, grid, list mode and gesture directions. Cycle the first Quick Control or select a tool with the arrow to pin, hide or move it to the front. Save, then reopen Tools. Hidden tools remain available to authorized callers. The Manage button is protected.
+2. **Saved layouts** has three slots. Copy the current layout, rename it with the keyboard and save. Load a saved copy into the editor to review before applying. To duplicate a saved layout, apply it, then copy the current layout to another slot. On very small displays use the default slot names when the keyboard cannot fit.
+3. **Settings** lets you preview brightness, choose standby, set power saving and change supported input options. Tap a row to cycle values. Test standby by choosing five seconds and saving. Wake with one press. Device details show synthetic heap values, compiled inventory and preference status.
+4. **Tools Manager** cycles filters and tools. Choice shows your draft. Live shows effective availability. Open tool uses the current policy. Try disabling Uptime, then disabling and re-enabling Diagnostics in **Add-on Manager**. The separate Uptime choice survives.
+5. **Add-on Manager** switches between built-in groups. The Packages view offers a signed offline display card. Inspect, review, then tap Install twice. Inspect again for v2. Try Update, Roll back and Remove. Supply a different local test card with `--card <path>`. Only cards signed by the fixture signer are accepted. The private key is not shipped.
+
+**Storage and fault injection.** Interactive Windows sessions create eg-preview-0.bin through eg-preview-8.bin as needed alongside the executable when run via the shortcuts. Keep the folder writable. F6 toggles a simulated interrupted write, F7 corrupts the next sample signature while enabled and F8 toggles a small write quota. Press the key again to clear a fault. Use the SD present switch before a layout import or export. Export replaces eg-preview-8.bin. Import only stages the layout. Apply or Save explicitly.
+
+For a Callisto layout, run `python import_layout.py layout.txt` to review skipped entries first. Add `--output eg-preview-8.bin` to create an exchange file in an empty slot. The converter accepts the three reference tool names, supported Home targets, vertical swipe pair, grid, Quick Control ordering, favorites and hidden tools. Watch-only destinations have no generic counterpart yet. Imported files cannot change execution permissions.
+
+For deterministic testing, run `esp_preview.exe --replay managers.txt` from an extracted folder. Scripted sessions use disposable RAM unless `--state` is specified. Run untrusted layouts only through the data importer. Replay scripts are developer input.
+
 ## Build from the repository root
 
-Use CMake 3.20+, Ninja, GCC, Python 3 and the SDL2 development package. On Windows the examples use MSYS2 UCRT64 and an unpacked SDL2 2.32.10 MinGW package. The packet build is independent of Callisto and LVGL.
+Use CMake 3.20+, Ninja, GCC, Python 3, OpenSSL with Ed25519 support and the SDL2 development package. On Windows the examples use MSYS2 UCRT64 and an unpacked SDL2 2.32.10 MinGW package and the matching UCRT64 OpenSSL package. The packet build is independent of Callisto and LVGL.
 
 ```powershell
 $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
@@ -20,7 +36,7 @@ cmake --build build/desktop14
 .\build\desktop14\esp_preview.exe --size 410x502 --psram 8
 ```
 
-For both backends configure a separate build directory with the extra option `-DLVGL_SOURCE=<absolute path to LVGL 9.5.0>`. Run that binary with `--lvgl` for the comparison. The optional path is local and no dependency is fetched. To package that build run `python simulator/package.py build/sim build/SDL2-2.32.10 build/ESPGeneric-Phase14.zip --lvgl <LVGL-directory>`.
+For both backends configure a separate build directory with the extra option `-DLVGL_SOURCE=<absolute path to LVGL 9.5.0>`. Run that binary with `--lvgl` for the comparison. The optional path is local and no dependency is fetched. To package that build run `python simulator/package.py build/sim build/SDL2-2.32.10 build/ESPGeneric-Phase15.zip --lvgl <LVGL-directory> --crypto-license <OpenSSL-license-file>`.
 
 ## Automated replay
 

@@ -53,6 +53,7 @@ static FILE *media;
 static const char *routes[]={"home","favorites","status","tools","recent","quick","detail","options","manage"};
 #include "manager_host.inc"
 #include "volumes.inc"
+#include "gps_host.inc"
 static size_t sim_grant(bool low){return low?64:psram?512:128;}
 
 void eg_memory_snapshot(eg_memory_info_t *m)
@@ -78,7 +79,7 @@ void inject(unsigned k)
         case 3:eg_shell_display(&shell,shell.sleeping);break;
         case 4:change(NULL,SH_WIFI);break;
         case 5:change(NULL,SH_BT);break;
-        case 6:change(NULL,SH_GPS);break;
+        case 6:gps_scenario(eg_gps.scenario+1);break;
         case 7:
             if(media){
                 eg_inspector_stop(&inspector);
@@ -160,6 +161,8 @@ static void init(unsigned w,unsigned h)
     assert(eg_tools_init(&tools,d,n,&caps));
     const eg_addon_descriptor_t *groups=eg_reference_addons(&n);
     assert(!eg_addons_init(&addons,&tools,&preferences,groups,n));
+    eg_gps.store=sim_gps_store;eg_gps.fetch=external_fixture;eg_gps.scene=gps_scenario;eg_gps.power=sim_gps_power;eg_gps.read=sim_gps_read;eg_gps.simulated=true;
+    eg_gps.device="Simulator";
     setup_disks();
     inspector=(eg_inspector_t){.fs=&volumes,.events=&events,.installed=psram,.enabled=psram,.exchange=1,
         .transfer_min=64,.transfer_max=512,.percent=psram?13:3,.grant=sim_grant,
@@ -189,6 +192,7 @@ static void shutdown_ui(void)
     assert(!eg_ui_input_shutdown(&router) && !eg_keyboard_shutdown(&keyboard));
     assert(!eg_ui_shutdown(&ui) && !eg_input_shutdown(&input) && eg_tools_shutdown(&tools));
     assert(!eg_display_shutdown(&display));
+    eg_gps_off();assert(starts==stops);
     eg_inspector_stop(&inspector);
     assert(!eg_storage_shutdown(&volumes));
     if(media)fclose(media);
@@ -222,6 +226,7 @@ static void pump(void)
 }
 void advance(unsigned ms)
 {
+    while(ms>100 && eg_gps.clients){now+=100000;ms-=100;eg_gps_poll(now);}
     now+=(uint64_t)ms*1000;
     device.minutes=(522+now/60000000)%1440;
     if(pressed && now>=pressed && now-pressed>=650000 && !held){
@@ -259,7 +264,8 @@ void paint(void)
         pending=false;
         if(router.modal)e=eg_keyboard_render_step(&keys,&modal,&parent,0,16,scratch,sizeof(scratch),&pending);
 #ifdef EG_COMPARE
-        else if(compare){candidate_draw(&display);shell.dirty=0;}
+        /* GPS_MAP_VIEW (24) and GPS_SKY (33) use the packet canvas. */
+        else if(compare && !(shell.route==SH_MANAGE && (managers.view==24 || managers.view==33) && !shell.page)){candidate_draw(&display);shell.dirty=0;}
 #endif
         else e=eg_shell_packet(&shell,&display,scratch,device.pressure?128:sizeof(scratch),&pending);
         if(e){
@@ -481,6 +487,42 @@ static void stress(unsigned cycles)
     printf("stress=%u launches=%u drops=%u owners=%u\n",count,shell.sequence,input.rejected,active);
 }
 #include "inspector_test.inc"
+/* Exercise the shared file owner and shell while the GPS logger is active.
+ * Connection events represent host traffic, with no device or network I/O. */
+static void gps_workload(void)
+{
+    gps_scenario(2);inject(7);
+    swipe('u');pick(69);pick(85);
+    pick(100);pick(100);pick(100); /* 5 -> 15 -> 30 -> 1 second */
+    pick(97);advance(1200);
+    assert(eg_gps.clients==GPS_LOG && eg_gps.saved>0 && eg_gps.interval==1);
+    eg_shell_home(&shell);swipe('u');pick(68);select_sample(false);
+    assert(inspector.stage);inject(8);
+    tap(2,false);swipe('u');pick(69);pick(82);
+    unsigned steps=0,peak=0;
+    uint64_t bytes=transferred;
+    double start=clock_us();
+    while(inspector.stage || steps<140){
+        assert(++steps<450);
+        assert(eg_events_post(&events,(eg_event_t){.type=EG_EVENT_CONNECTION_STATE,.detail=steps%2}));
+        if(!(steps%8))inject(4);
+        if(steps==34)inject(8);
+        if(!(steps%20)){pick(108);paint();}
+        if(steps==60 || steps==70)inject(3);
+        advance(50);
+        unsigned pending=eg_gps.count-eg_gps.saved;
+        if(pending>peak)peak=pending;
+    }
+    advance(200);
+    node_t *a=lookup(disks,"User/sample.bin"),*b=lookup(disks+1,"User/sample.bin");
+    assert(a && b && a->n==8192 && b->n==a->n && !memcmp(a->bytes,b->bytes,a->n));
+    assert(peak && eg_gps.count>=7 && eg_gps.saved==eg_gps.count && !eg_gps.paused && !eg_gps.gaps);
+    assert(!eg_fs_owner_has_handles(&volumes,IX_OWNER));
+    tap(1,false);pick(85);pick(99);
+    assert(!eg_gps.clients && starts==stops);
+    printf("GPS concurrent bytes=8192 steps=%u samples=%u peak_pending=%u display_bytes=%llu elapsed_us=%.1f gaps=0\n",
+        steps,eg_gps.saved,peak,(unsigned long long)(transferred-bytes),clock_us()-start);
+}
 static void replay(const char *name)
 {
     FILE *script=fopen(name,"r");assert(script);
@@ -500,6 +542,53 @@ static void replay(const char *name)
         else if(!strcmp(op,"list"))assert(shell.list==!!n);
         else if(!strcmp(op,"profile"))assert(!strcmp(managers.live.profiles.slot[0].name,arg));
         else if(!strcmp(op,"inspector"))inspector_test();
+        else if(!strcmp(op,"gpswork"))gps_workload();
+        else if(!strcmp(op,"gpscheck")){
+            assert(eg_gps_qualified() && eg_gps.stream.bad && eg_gps.stream.count==8);
+            assert(eg_gps.track[0].alt==12300);
+            assert(eg_gps.count>=3 && eg_gps.pack_count && eg_gps.history);
+            assert(eg_gps.car.utc.year && eg_gps.places[0].point.utc.year);
+            assert(lookup(disks,"User/track.gpx") && !eg_fs_owner_has_handles(&volumes,IX_OWNER));
+            assert(eg_gps.clients==GPS_MANUAL && starts==1 && !stops);
+            printf("GPS verified %u points %u bytes\n",eg_gps.count,(unsigned)sizeof(eg_gps));
+        }
+        else if(!strcmp(op,"overload")){
+            assert(!eg_gps.gaps && eg_gps_qualified());
+            gps_scenario(4);
+            now+=EG_GNSS_POLL_MAX_GAP_US+1;
+            eg_gps_poll(now);
+            assert(eg_gps.gaps==1 && !eg_gps_qualified());
+            gps_scenario(1);
+            advance(1100);
+            assert(eg_gps_qualified() && eg_gps.gaps==1);
+            puts("GPS nominal gaps=0 injected=1 recovered=1");
+        }
+        else if(!strcmp(op,"torn")){
+            node_t *file=lookup(disks,"User/track.egt");
+            assert(file && file->n>4 && eg_gps.count==4);
+            file->n--;
+        }
+        else if(!strcmp(op,"prefix")){
+            assert(eg_gps.count==3 && !eg_gps.clients);
+            assert(lookup(disks,"User/track.egt")->n==4+4*(sizeof(gps_point_t)+4)-1);
+        }
+        else if(!strcmp(op,"corruptpack")){
+            node_t *file=lookup(disks,"User/map.egm");
+            assert(file);file->bytes[0]=0;
+        }
+        else if(!strcmp(op,"retained"))assert(eg_gps.pack_count && !strcmp(eg_gps.credit,"Synthetic grid"));
+        else if(!strcmp(op,"logging")){
+            assert(eg_gps.clients==GPS_LOG && eg_gps.saved>=n && !eg_gps.paused);
+        }
+        else if(!strcmp(op,"interrupted")){
+            assert(eg_gps.paused && eg_gps.dirty && eg_gps.count>eg_gps.saved);
+            assert(!eg_fs_owner_has_handles(&volumes,IX_OWNER));
+            if(media)assert(!lookup(disks+1,"User/track.egt"));
+            puts("GPS interrupted write detected, unsaved samples retained");
+        }
+        else if(!strcmp(op,"balanced"))assert(!eg_gps.clients && starts==stops);
+        else if(!strcmp(op,"remote"))assert(eg_gps_qualified() && eg_gps.external==!!n);
+        else if(!strcmp(op,"scenario"))gps_scenario(n);
         else if(!strcmp(op,"pick"))pick(n);
         else if(!strcmp(op,"tap"))tap(n,false);
         else if(!strcmp(op,"hold"))tap(n,true);

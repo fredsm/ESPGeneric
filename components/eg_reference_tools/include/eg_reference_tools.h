@@ -7,9 +7,15 @@ enum {EG_REF_UPTIME=1,EG_REF_FREE_HEAP=2,EG_REF_WAIT=3};
 enum {EG_REF_DIAGNOSTICS=9, EG_REF_FILES=10};
 #ifdef EG_INSPECTOR
 extern const eg_tool_ops_t eg_ref_view_ops;
+#ifdef EG_GPS
+#define EG_REF_GPS 11
+#define EG_GPS_ENTRY ,{.id=EG_REF_GPS,.name="GPS",.category=EG_TOOL_SYSTEM,.ops=&eg_ref_view_ops}
+#else
+#define EG_GPS_ENTRY
+#endif
 #define EG_VIEW_ENTRIES \
     ,{.id=EG_REF_DIAGNOSTICS,.name="Diagnostics",.category=EG_TOOL_SYSTEM,.ops=&eg_ref_view_ops}, \
-    {.id=EG_REF_FILES,.name="File Manager",.category=EG_TOOL_UTILITIES,.ops=&eg_ref_view_ops}
+    {.id=EG_REF_FILES,.name="File Manager",.category=EG_TOOL_UTILITIES,.ops=&eg_ref_view_ops} EG_GPS_ENTRY
 #define EG_DIAG_MEMBER ,EG_REF_DIAGNOSTICS
 #else
 #define EG_VIEW_ENTRIES

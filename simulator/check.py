@@ -45,6 +45,22 @@ def persistence(exe, dest):
                 raise RuntimeError((lines, result.stderr[-300:]))
             return result.stdout
 
+        gps = "swipe up\npick 69\n"
+        record = out / "eg-preview-9.bin"
+        run(gps + "pick 80\ntick 4100\npick 80\nbalanced\n")
+        if record.exists():
+            raise ValueError("Private acquisition persisted GPS data")
+        run(gps + "pick 80\ntick 4100\npick 86\npick 93\n")
+        saved = record.read_bytes()
+        run(gps + "pick 86\nbalanced\npick 95\ntap 1\ntick 500\nbalanced\n")
+        run(gps + "pick 86\ninject 12\npick 94\npick 94\n")
+        if record.read_bytes() != saved:
+            raise ValueError("Interrupted GPS save changed parking")
+        run(gps + "pick 86\npick 95\ntap 1\ntick 500\nbalanced\n")
+        run(gps + "pick 86\npick 94\npick 94\n")
+        if record.read_bytes() == saved:
+            raise ValueError("Confirmed parking clear failed")
+
         start = "swipe up\ntap 15\n"
         run(start + "pick 130\npick 181\npick 140\nblocked 1\n")
         run("blocked 1\nallowed 2\n")
@@ -142,6 +158,22 @@ def check(exe, dest, compare, desktop):
             for scene in ("health", "memory", "pressure-ram", "tasks", "events", "crashes", "report",
                           "volumes", "files", "text", "hex", "copied", "progress", "cancelled"):
                 images[scene] = png(out / (scene+".ppm"))
+            workload = run("--replay", str(ROOT / "gps-workload.txt"))
+            (out / "gps-workload.log").write_text(workload)
+            if "GPS concurrent bytes=8192" not in workload:
+                raise ValueError(workload)
+            gps_trace = run("--replay", str(ROOT / "gps.txt"))
+            (out / "gps.log").write_text(gps_trace)
+            if "GPS verified" not in gps_trace:
+                raise ValueError(gps_trace)
+            for scene in ("gps", "fix", "satellites", "sky", "history", "parked", "find",
+                          "point", "map", "recording", "playback", "recovered", "route", "stale",
+                          "package-failure", "interrupted"):
+                images[scene] = png(out / (scene+".ppm"))
+            if backend == "lvgl":
+                for canvas in ("map", "sky"):
+                    if images[canvas] != report["packet-" + size]["images"][canvas]:
+                        raise ValueError(f"GPS canvas mismatch on {size} {canvas}")
             benchmark = out / "benchmark.txt"
             benchmark.write_text("swipe down\ntap 33\nswipe up\nswipe up\nswipe down\n"*22)
             trace = run("--replay", str(benchmark))

@@ -38,6 +38,14 @@ static void inspect_open(eg_shell_t *s,unsigned v)
 }
 static bool inspect_launch(eg_shell_t *s,uint16_t id)
 {
+#ifdef EG_GPS
+    if(id==EG_REF_GPS){
+        if(!inspect_allowed(s,id))return true;
+        for(unsigned i=0;i<eg_tools_count(tools(s));i++)if(item(s,i)->id==id)record(s,i);
+        eg_managers_cancel(MAN(s));MAN(s)->view=HUB;
+        push(s,SH_MANAGE);inspect_open(s,22);return true;
+    }
+#endif
     if(id!=EG_REF_DIAGNOSTICS && id!=EG_REF_FILES)return false;
     if(!inspect_allowed(s,id))return true;
     for(unsigned i=0;i<eg_tools_count(tools(s));i++)if(item(s,i)->id==id)record(s,i);
@@ -120,6 +128,11 @@ static void inspect_draw(menu_t *menu)
             I(0,SH_DIM,"RAM -%u  %u B",i,x->history[(x->samples-1-i)%IX_HISTORY]);
         break;
     case TASKS:{
+#ifdef EG_GPS
+        I(0,SH_BLUE,"GPS clients 0x%x",eg_gps.clients);
+        I(0,SH_CARD,"GPS gaps %u",eg_gps.gaps);
+        I(0,SH_CARD,"GPS state %u B",(unsigned)sizeof(eg_gps));
+#endif
         eg_tool_status_t t;
         for(unsigned i=0;i<2;i++){
             bool found=eg_tools_status(tools(s),i!=0,&t);

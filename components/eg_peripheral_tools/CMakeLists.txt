@@ -1,7 +1,7 @@
 idf_build_get_property(eg_build_dir BUILD_DIR)
 include("${eg_build_dir}/generated/composition/selection.cmake")
 set(providers "")
-foreach(provider eg_gpio eg_adc_native eg_pulse_native eg_sht31 eg_bme280 eg_bh1750 eg_lis3dh eg_mpu6050 eg_ina219 eg_ds18b20 eg_mcp23017 eg_gnss eg_i2c)
+foreach(provider eg_gpio eg_adc_native eg_pulse_native eg_sht31 eg_bme280 eg_bh1750 eg_lis3dh eg_mpu6050 eg_ina219 eg_ds18b20 eg_mcp23017 eg_gnss eg_gps eg_i2c)
     if(provider IN_LIST EG_SELECTED_COMPONENTS)
         list(APPEND providers "${provider}")
     endif()

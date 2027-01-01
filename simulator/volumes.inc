@@ -40,7 +40,7 @@ static esp_err_t open_node(void *c,const char *path,uint8_t mode,uintptr_t *out)
     if(!f && (mode&EG_FS_OPEN_CREATE))f=add_node(d,path,false);
     if(!f || f->dir!=(mode==0))return ESP_ERR_NOT_FOUND;
     for(int i=0;i<4;i++)if(!d->cursors[i].file){
-        d->cursors[i]=(cursor_t){f,0};*out=(uintptr_t)&d->cursors[i];return ESP_OK;
+        d->cursors[i]=(cursor_t){f,(mode&EG_FS_OPEN_APPEND)?f->n:0};*out=(uintptr_t)&d->cursors[i];return ESP_OK;
     }
     return ESP_ERR_NO_MEM;
 }

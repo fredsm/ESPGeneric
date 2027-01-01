@@ -14,7 +14,7 @@ def package(app, sdl, lvgl, output, crypto_license):
             raise ValueError("Expected a single OpenSSL runtime")
         bundle.write(libraries[0], libraries[0].name)
         bundle.write(crypto_license, "OPENSSL-LICENSE.txt")
-        for name in ('walkthrough.txt', 'mono.txt', 'managers.txt', 'inspector.txt', 'import_layout.py', 'README.md', 'CALLISTO-LICENSE.txt'):
+        for name in ('walkthrough.txt', 'mono.txt', 'managers.txt', 'inspector.txt', 'gps.txt', 'gps-workload.txt', 'import_layout.py', 'README.md', 'CALLISTO-LICENSE.txt'):
             bundle.write(ROOT / name, name)
         bundle.write(sdl / 'LICENSE.txt', 'SDL2-LICENSE.txt')
         if lvgl:

@@ -85,6 +85,10 @@ static bool running(eg_shell_t *s,unsigned i)
 #ifdef EG_MANAGERS
 #ifdef EG_INSPECTOR
 #include "file_jobs.inc"
+#ifdef EG_GPS
+#include "eg_gps.h"
+static const char *fix_label(void);
+#endif
 #endif
 #define MAN(s) ((s)->services->manager)
 static void manager_draw(eg_shell_t *);
@@ -160,6 +164,9 @@ static void collection(eg_shell_t *s,int y,int height,int gap)
                 if(pending)snprintf(label,sizeof(label),"%s ...",controls[i]);
                 else if(i==SH_LIGHT||i==SH_VOLUME||i==SH_TIMEOUT)
                     snprintf(label,sizeof(label),"%s %d%s",controls[i],v,i==SH_TIMEOUT?"s":"%");
+                #ifdef EG_GPS
+                else if(i==SH_GPS)snprintf(label,sizeof(label),"GPS %s",fix_label());
+#endif
                 else snprintf(label,sizeof(label),"%s %s",controls[i],v?"ON":"OFF");
             }
         }else{
@@ -368,6 +375,15 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
     if(hold && a<SH_TOOL)return;
 #ifdef EG_MANAGERS
 #ifdef EG_INSPECTOR
+#ifdef EG_GPS
+    if(a==SH_CONTROL+SH_GPS){
+        if(inspect_allowed(s,EG_REF_GPS)){
+            if(eg_gps.clients&GPS_LOG)inspect_launch(s,EG_REF_GPS);
+            else gps_action(s,GP_TOGGLE,true);
+        }
+        return;
+    }
+#endif
     if(a==17){inspect_launch(s,EG_REF_FILES);return;}
 #endif
     if(s->route==SH_MANAGE || a==15 || a==16){
@@ -416,7 +432,11 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
         case SH_RUN:e=run(s);break;
         case SH_OPEN:
 #ifdef EG_INSPECTOR
-            if(ui(s)->current==EG_REF_DIAGNOSTICS || ui(s)->current==EG_REF_FILES){
+            if(ui(s)->current==EG_REF_DIAGNOSTICS || ui(s)->current==EG_REF_FILES
+#ifdef EG_GPS
+               || ui(s)->current==EG_REF_GPS
+#endif
+            ){
                 uint16_t id=ui(s)->current;
                 back(s);inspect_launch(s,id);return;
             }
@@ -446,6 +466,9 @@ void eg_shell_update(eg_shell_t *s,uint64_t now)
     m->pressure=s->services->pressure;
 #ifdef EG_INSPECTOR
     inspect_poll(s);
+#ifdef EG_GPS
+    gps_tick(s);
+#endif
     if(s->naming && IX(s)->editor && !s->router->modal){
         s->naming=false;s->dirty=ALL_CELLS;inspect_name(s);
     }
@@ -513,6 +536,9 @@ void eg_shell_init(eg_shell_t *s,eg_ui_input_t *router,eg_keyboard_t *keyboard,
     router->shell=true;router->context=s;router->view=eg_shell_event;
     eg_shell_home(s);
 #ifdef EG_MANAGERS
+#ifdef EG_GPS
+    gps_restore();
+#endif
     manager_apply(s);
     s->route=MAN(s)->live.layout.start;
     eg_shell_refresh(s);
@@ -609,6 +635,10 @@ static uint32_t color(unsigned style,bool ink,unsigned format)
     if(format==EG_DISPLAY_RGB565)return ((rgb>>8)&0xf800)|((rgb>>5)&0x7e0)|((rgb>>3)&31);
     return rgb;
 }
+#ifdef EG_GPS
+#include <stdlib.h>
+#include "gps_canvas.inc"
+#endif
 esp_err_t eg_shell_packet(eg_shell_t *s,eg_display_t *display,void *scratch,size_t capacity,bool *pending)
 {
     uint8_t budget=EG_UI_RENDER_PACKET_LIMIT;
@@ -618,7 +648,13 @@ esp_err_t eg_shell_packet(eg_shell_t *s,eg_display_t *display,void *scratch,size
     while(budget-- && s->painting<s->count){
         if(!(s->dirty&(1u<<s->painting))){s->painting++;continue;}
         eg_shell_cell_t *c=&s->cells[s->painting];
-        esp_err_t e=eg_render_keyboard_packet(display,&c->box,c->text,strlen(c->text),c->scale,
+        esp_err_t e;
+#ifdef EG_GPS
+        if(s->route==SH_MANAGE && MAN(s)->view>=GPS_HOME && c->action==GP_CANVAS)
+            e=gps_packet(s,display,c->box,scratch,bytes);
+        else
+#endif
+        e=eg_render_keyboard_packet(display,&c->box,c->text,strlen(c->text),c->scale,
             color(c->style,true,f),color(c->style,false,f),0,0,scratch,bytes,&s->x,&s->y);
         if(e)return e;
         if(s->y==c->box.height){s->painting++;s->x=s->y=0;}

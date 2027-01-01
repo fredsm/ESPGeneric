@@ -5,7 +5,7 @@
 /* One versioned blob per manager scope. Never erase or repair on load. */
 int32_t eg_manager_store(unsigned key,bool write,void *data,size_t bytes)
 {
-    static const char *const keys[]={"layout","choices","keys","profiles","package","bootlog"};
+    static const char *const keys[]={"layout","choices","keys","profiles","package","bootlog","gps"};
     if(key>=sizeof(keys)/sizeof(keys[0]) || !data || !bytes || bytes>320)return ESP_ERR_INVALID_ARG;
     esp_err_t e=nvs_flash_init_partition("eg_config");
     if(e)return e;

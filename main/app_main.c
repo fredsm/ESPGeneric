@@ -615,6 +615,9 @@ static eg_tool_prefs_t tool_prefs;
 #ifdef EG_BUILD_HAS_UI_MANAGERS
 #include "eg_managers.h"
 #include "manager_adapter.inc"
+#ifdef EG_GPS
+#include "gps_adapter.inc"
+#endif
 static bool tool_enabled(void *context,uint16_t id)
 {(void)context;return eg_managers_allowed(&ui_managers,id);}
 #else
@@ -1250,6 +1253,9 @@ static int32_t ui_init(void)
 }
 static int32_t ui_stop(void)
 {
+#ifdef EG_GPS
+    eg_gps_off();
+#endif
 #ifdef EG_BUILD_HAS_UI_KEYBOARD
     esp_err_t keyboard_err=eg_keyboard_shutdown(&keyboard);
     if (keyboard_err) return keyboard_err;
@@ -2271,6 +2277,10 @@ static bool ui_run(void)
         shell_services.manager=&ui_managers;
 #ifdef EG_INSPECTOR
         inspector_start();
+#ifdef EG_GPS
+        gps_configure();
+        if(eg_gps.power){shell_services.value[SH_GPS]=0;shell_services.writable|=1u<<SH_GPS;}
+#endif
         shell_services.inspector=&inspector;
 #endif
 #ifdef EG_BUILD_HAS_PRESENTATION_POWER
@@ -2399,6 +2409,9 @@ static bool ui_run(void)
 #endif
         now=eg_system_uptime_us();
         if(pending || polling || events.count || due<=now
+#ifdef EG_GPS
+           || eg_gps.clients
+#endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
            || management_server.active
 #endif

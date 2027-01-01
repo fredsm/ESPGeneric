@@ -9,7 +9,7 @@ static eg_tool_prefs_t preferences;
 static bool persist,write_fault,corrupt;
 static unsigned quota=512;
 static const char *card_file;
-static struct {uint8_t bytes[320]; size_t n;} records[MG_COUNT+1];
+static struct {uint8_t bytes[320]; size_t n;} records[MG_COUNT+2];
 
 static bool verify_card(const mg_card_t *c)
 {
@@ -35,7 +35,7 @@ static bool candidate_card(mg_card_t *c)
 static bool allow_write(unsigned k,size_t n){(void)k;return n<=quota && !device.pressure;}
 static esp_err_t storage(unsigned k,bool write,void *p,size_t n)
 {
-    if(k>MG_COUNT || n>sizeof(records[0].bytes))return ESP_ERR_INVALID_SIZE;
+    if(k>MG_COUNT+1 || n>sizeof(records[0].bytes))return ESP_ERR_INVALID_SIZE;
     if(k==MG_EXPORT){
         esp_err_t e=eg_inspector_exchange(&inspector,write,p,n);
         /* Retain the Phase 15 converter as a read-only SD slot 1 fallback. */

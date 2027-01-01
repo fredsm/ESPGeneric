@@ -44,6 +44,13 @@ static void inspect_action(eg_shell_t *s,unsigned a,bool confirmed)
 {
     eg_managers_t *m=MAN(s);eg_inspector_t *x=IX(s);
     uint8_t id=disk_id(x,x->volume);
+#ifdef EG_GPS
+    if((eg_gps.clients&GPS_LOG) && eg_gps.volume==x->volume &&
+       (a==EJECT_DISK || (m->view==ENTRY && !strcmp(x->path,"User/track.egt") &&
+        (a==NAME_FILE || a==MOVE_FILE || a==DELETE_FILE || a==COPY_FILE)))){
+        m->message="Stop recording first";changed(s);return;
+    }
+#endif
     if(!confirmed && (a==DELETE_FILE || a==EJECT_DISK || a==CLEAR_BOOTS || a==PASTE_FILE ||
         a==EXPORT_FLASH || a==EXPORT_SD || a==DISCARD_TEMP)){
         m->confirm=a;changed(s);return;
@@ -149,7 +156,7 @@ static void inspect_action(eg_shell_t *s,unsigned a,bool confirmed)
 static void inspect_poll(eg_shell_t *s)
 {
     eg_inspector_t *x=IX(s);eg_managers_t *m=MAN(s);
-    bool active=s->route==SH_MANAGE && m->view>=HEALTH;
+    bool active=s->route==SH_MANAGE && m->view>=HEALTH && m->view<=JOB;
     if(active && m->view==JOB && !x->stage){inspect_open(s,VOLUMES);return;}
     if(x->stage){
         if(!eg_managers_allowed(m,EG_REF_FILES))eg_inspector_stop(x);

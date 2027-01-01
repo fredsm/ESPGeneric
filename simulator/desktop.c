@@ -1,6 +1,7 @@
 /* Callisto desktop pattern: independent SDL viewport and device panel.
  * All pointer input, including the script runner, uses the firmware touch path. */
 #include "runner.h"
+#include "eg_gps.h"
 #include <SDL.h>
 #include <assert.h>
 #include <stdio.h>
@@ -20,7 +21,7 @@ static esp_err_t write_panel(void *ctx,const eg_display_region_t *box,const void
 }
 static void control_panel(void)
 {
-    static const char *const labels[]={"Battery","Charging","Brightness","Display","Wi-Fi","Bluetooth","GPS fix",
+    static const char *const labels[]={"Battery","Charging","Brightness","Display","Wi-Fi","Bluetooth","GPS scene",
         "SD present","Pressure","Write fault","Keyboard","Masked","Action key","Home"};
     int values[]={device.battery,device.charging,device.value[SH_LIGHT],!shell.sleeping,device.value[SH_WIFI],
         device.value[SH_BT],device.value[SH_GPS],device.value[SH_SD],device.pressure};
@@ -30,7 +31,9 @@ static void control_panel(void)
     uint8_t bytes[160];
     for(unsigned i=0;i<14;i++){
         char text[30];
-        if(i<9)snprintf(text,sizeof(text),"%-13s %d",labels[i],values[i]);
+        static const char *const scenes[]={"Cold","Still","Drive","Tunnel","Offline","Bad CRC"};
+        if(i==6)snprintf(text,sizeof(text),"GPS scene  %s",scenes[eg_gps.scenario]);
+        else if(i<9)snprintf(text,sizeof(text),"%-13s %d",labels[i],values[i]);
         else snprintf(text,sizeof(text),"%s",labels[i]);
         SDL_Rect b={6,4+22*i,168,20};
         SDL_SetRenderDrawColor(controls,23,44,65,255);SDL_RenderFillRect(controls,&b);

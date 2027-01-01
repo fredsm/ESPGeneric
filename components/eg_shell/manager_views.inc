@@ -12,6 +12,9 @@ static const char *const views[]={"Manage","Layout Manager","Settings","Tools Ma
     "Profiles","Display","Input","Power","Packages","Device"
 #ifdef EG_INSPECTOR
     ,"Diagnostics","Memory Details","Tasks & Resources","Events","Crash History","Report","File Manager","Browse","Details","Preview","Transfer"
+#ifdef EG_GPS
+    ,"GPS","Satellites","Maps","Map Packages","Waypoints","Track Logger","Car Finder","History","Assistance","Receiver","Playback","Satellite sky"
+#endif
 #endif
 };
 static const char *const availability[]={"Unavailable","Not compiled","Unsupported","Not configured",
@@ -76,6 +79,10 @@ static void choose_tool(eg_shell_t *s,bool next)
 #include <limits.h>
 #include "inspector_views.inc"
 #include "inspector_actions.inc"
+#ifdef EG_GPS
+#include "gps_views.inc"
+#include "gps_actions.inc"
+#endif
 #endif
 static void manager_draw(eg_shell_t *s)
 {
@@ -96,6 +103,10 @@ static void manager_draw(eg_shell_t *s)
     static const char *const short_names[]={"Recent","Tools","Settings"};
 #define R(...) row(&menu,__VA_ARGS__)
 #ifdef EG_INSPECTOR
+#ifdef EG_GPS
+    if(m->view>=GPS_HOME)gps_rows(&menu);
+    else
+#endif
     if(m->view>=HEALTH)inspect_draw(&menu);
     else
 #endif
@@ -248,6 +259,9 @@ static void manager_leave(eg_shell_t *s,bool home)
 {
     eg_managers_t *m=MAN(s);
 #ifdef EG_INSPECTOR
+#ifdef EG_GPS
+    if(m->view>=GPS_HOME && !home){gps_back(s);return;}
+#endif
     if(m->view>=HEALTH && !home){inspect_back(s);return;}
 #endif
     unsigned target=home?GO_HOME:DISCARD;
@@ -269,6 +283,9 @@ static void manager_action(eg_shell_t *s,unsigned action)
         changed(s);return;
     }
 #ifdef EG_INSPECTOR
+#ifdef EG_GPS
+    if(m->view>=GPS_HOME){gps_action(s,action,confirmed);return;}
+#endif
     if(m->view>=HEALTH){inspect_action(s,action,confirmed);return;}
     if(action==LAYOUT_DISK){IX(s)->exchange^=1;changed(s);return;}
     if(action==LAYOUT_SLOT){IX(s)->slot=(IX(s)->slot+1)%3;changed(s);return;}

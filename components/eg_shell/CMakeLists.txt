@@ -6,6 +6,9 @@ endif()
 if(managers AND "eg_storage" IN_LIST EG_SELECTED_COMPONENTS)
     set(browser eg_storage)
 endif()
+if("eg_gps" IN_LIST EG_SELECTED_COMPONENTS)
+    list(APPEND browser eg_gps)
+endif()
 idf_component_register(SRCS "eg_shell.c" INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "../../main"
     REQUIRES eg_keyboard eg_reference_tools ${managers} ${browser} PRIV_REQUIRES eg_events)

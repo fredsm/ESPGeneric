@@ -46,6 +46,9 @@
 #endif
 #ifdef EG_BUILD_HAS_GNSS_NMEA
 #include "eg_gnss.h"
+#ifdef EG_GPS
+#include "eg_gps.h"
+#endif
 #endif
 #ifdef EG_BUILD_HAS_I2C
 #include "eg_i2c.h"
@@ -141,6 +144,9 @@ static esp_err_t release(void *ctx,uint8_t owner,eg_tool_exit_t reason)
     (void)ctx;(void)owner;(void)reason;
 #ifdef PT_OPERATION
     esp_err_t e=ESP_OK;
+#if defined(EG_GPS) && defined(EG_BUILD_HAS_GNSS_NMEA)
+    if(ref.mode==PT_GNSS && !ref.session.self)e=eg_gps_request(GPS_STATUS,false,0);
+#endif
     if(!e&&ref.session.self)e=eg_peripheral_close(&ref.session);
     if(e)return e; /* preserve the private context and parent after quarantine */
 #ifdef EG_BUILD_HAS_I2C
@@ -320,8 +326,18 @@ static esp_err_t gnss_step(void *ctx,uint8_t owner,uint64_t now,eg_tool_next_t *
         if(ref.kind)return ESP_ERR_NOT_FOUND;
         next->complete=true;next->result=(eg_tool_result_t){.type=EG_TOOL_VALUE_BOOL};return ESP_OK;
     }
-    esp_err_t e=eg_gnss_poll(&ref.driver.gnss,now);if(e)return e;
-    eg_gnss_fix_t f;e=eg_gnss_snapshot(&ref.driver.gnss,now,&f);
+    eg_gnss_fix_t f;
+    esp_err_t e;
+#ifdef EG_GPS
+    if(!ref.session.self){
+        if(!(eg_gps.clients&GPS_STATUS))return ESP_ERR_INVALID_STATE;
+        eg_gps_poll(now);f=eg_gps.live;e=eg_gps.fresh?ESP_OK:ESP_ERR_NOT_FOUND;
+    }else
+#endif
+    {
+        e=eg_gnss_poll(&ref.driver.gnss,now);if(e)return e;
+        e=eg_gnss_snapshot(&ref.driver.gnss,now,&f);
+    }
     if(e==ESP_ERR_NOT_FOUND){next->due_us=ref.deadline-now<10000?ref.deadline:now+10000;return ESP_OK;}
     if(e)return e;
     int32_t v=0;uint8_t avail=0;
@@ -350,7 +366,12 @@ static esp_err_t gnss_start(void *ctx,uint8_t owner,uint64_t now,const eg_tool_a
     if(!d)return ESP_ERR_NOT_FOUND;
     if(d->kind!=EG_BOARD_UART||strcmp(d->driver,"gnss-nmea"))return ESP_ERR_NOT_SUPPORTED;
     ref.mode=PT_GNSS;ref.kind=(uint8_t)field;ref.deadline=now+5000000;ref.driver.gnss.resources=ref.resources;
-    esp_err_t e=eg_peripheral_open(ref.manager,&ref.session,d->id,owner,&ref.driver.gnss);
+    esp_err_t e;
+#ifdef EG_GPS
+    if(eg_gps.device && !strcmp(d->id,eg_gps.device))e=eg_gps_request(GPS_STATUS,true,now);
+    else
+#endif
+    e=eg_peripheral_open(ref.manager,&ref.session,d->id,owner,&ref.driver.gnss);
     return e?e:gnss_step(ctx,owner,now,next);
 }
 static const eg_tool_ops_t gnss_ops={.start=gnss_start,.step=gnss_step,.stop=release,.argument_types={EG_TOOL_VALUE_TEXT,EG_TOOL_VALUE_U32}};

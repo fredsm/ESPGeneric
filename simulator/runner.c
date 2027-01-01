@@ -304,18 +304,22 @@ static void tap(unsigned action,bool hold)
     }
     fprintf(stderr,"Missing action %u in %s\n",action,routes[shell.route]);abort();
 }
-static void type_key(char ch)
+static void type_key_action(char ch,int action)
 {
     for(unsigned i=0;i<modal.count;i++){
         eg_keyboard_key_t k;
         assert(eg_keyboard_mode_page_at(&modal.layout,(eg_keyboard_mode_t)modal.mode,modal.page,i,&k));
-        if((ch=='!' && k.action==EG_KEYBOARD_KEY_ENTER) ||
-           (ch!='!' && k.action==EG_KEYBOARD_KEY_CHARACTER && k.character==ch)){
+        if(action==(int)k.action && (action!=EG_KEYBOARD_KEY_CHARACTER || k.character==ch)){
             int x=k.rect.x+k.rect.width/2,y=k.rect.y+k.rect.height/2;
             drag(x,y,x,y,25);return;
         }
     }
-    fprintf(stderr,"Missing key in modal\n");abort();
+    fprintf(stderr,"Missing action %d char %d mode %d page %d\n",action,ch,modal.mode,modal.page);
+    abort();
+}
+static void type_key(char ch)
+{
+    type_key_action(ch,ch=='!'?EG_KEYBOARD_KEY_ENTER:EG_KEYBOARD_KEY_CHARACTER);
 }
 static void swipe(char dir)
 {
@@ -586,6 +590,9 @@ static void replay(const char *name)
             if(media)assert(!lookup(disks+1,"User/track.egt"));
             puts("GPS interrupted write detected, unsaved samples retained");
         }
+        else if(!strcmp(op,"place"))assert(!strcmp(eg_gps.places[eg_gps.index].name,arg));
+        else if(!strcmp(op,"group"))assert(eg_gps.group[eg_gps.index]==n);
+        else if(!strcmp(op,"noentry"))assert(!eg_gps.places[eg_gps.index].name[0]);
         else if(!strcmp(op,"balanced"))assert(!eg_gps.clients && starts==stops);
         else if(!strcmp(op,"remote"))assert(eg_gps_qualified() && eg_gps.external==!!n);
         else if(!strcmp(op,"scenario"))gps_scenario(n);
@@ -594,6 +601,12 @@ static void replay(const char *name)
         else if(!strcmp(op,"hold"))tap(n,true);
         else if(!strcmp(op,"swipe"))swipe(*arg);
         else if(!strcmp(op,"key"))type_key(*arg);
+        else if(!strcmp(op,"digits"))type_key_action(0,EG_KEYBOARD_KEY_NUMERIC);
+        else if(!strcmp(op,"symbols"))type_key_action(0,EG_KEYBOARD_KEY_SYMBOLS);
+        else if(!strcmp(op,"manual")){
+            gps_point_t p=eg_gps.places[eg_gps.index].point;
+            assert(p.flags==GPS_MANUAL_POINT && p.lat==10000000 && p.lon==-20000000 && !p.utc.year);
+        }
         else if(!strcmp(op,"click"))click(n);
         else if(!strcmp(op,"tick"))advance(n);
         else if(!strcmp(op,"inject"))inject(n);

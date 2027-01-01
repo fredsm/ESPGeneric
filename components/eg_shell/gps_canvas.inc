@@ -37,7 +37,7 @@ static void gps_prepare(bool sky,int radius)
     scene.world=ldexp(256.,g->zoom);scene.cx=center.lon/3600000000.;scene.cy=mercator(center.lat);
     for(unsigned i=0;i<g->pack_count;i++)gps_mark(g->pack[i].lat,g->pack[i].lon,2,0);
     for(unsigned i=0;i<g->count;i++)gps_mark(g->track[i].lat,g->track[i].lon,3,i==g->cursor?5:2);
-    for(unsigned i=0;i<GPS_PLACES;i++)if(g->places[i].point.utc.year)
+    for(unsigned i=0;i<GPS_PLACES;i++)if(eg_gps_place_valid(&g->places[i].point))
         gps_mark(g->places[i].point.lat,g->places[i].point.lon,4,5);
     if(g->car.utc.year)gps_mark(g->car.lat,g->car.lon,5,6);
     if(g->fresh)gps_mark(g->live.latitude_e7,g->live.longitude_e7,6,6);

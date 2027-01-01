@@ -120,6 +120,25 @@ gps_point_t eg_gps_point(void)
     eg_gnss_fix_t *f=&eg_gps.live;
     return (gps_point_t){f->latitude_e7,f->longitude_e7,f->altitude_mm,f->utc,f->available};
 }
+/* Callisto waypoint_groups permits unknown UTC for hand-entered positions.
+ * Keep these outside the valid live fix and track record domains. */
+bool eg_gps_manual_point(const char *pair,gps_point_t *out)
+{
+    if(!pair || !out)return false;
+    const char *comma=strchr(pair,',');
+    if(!comma || comma==pair || comma-pair>11 || strlen(comma+1)>12)return false;
+    char lat[12]={0};
+    memcpy(lat,pair,comma-pair);
+    int64_t a,b;
+    if(!decimal(lat,7,true,900000000,&a) || !decimal(comma+1,7,true,1800000000,&b))return false;
+    *out=(gps_point_t){.lat=a,.lon=b,.flags=GPS_MANUAL_POINT};
+    return true;
+}
+bool eg_gps_place_valid(const gps_point_t *p)
+{
+    return eg_gps_point_valid(p) || (p->flags==GPS_MANUAL_POINT && !p->utc.year &&
+        p->lat>=-900000000 && p->lat<=900000000 && p->lon>=-1800000000 && p->lon<=1800000000);
+}
 bool eg_gps_point_valid(const gps_point_t *p)
 {
     return p->lat>=-900000000 && p->lat<=900000000 && p->lon>=-1800000000 &&
@@ -138,6 +157,54 @@ double eg_gps_distance(gps_point_t a,gps_point_t b,double *bearing)
     double y=sin(dl)*cos(end),x=cos(lat)*sin(end)-sin(lat)*cos(end)*cos(dl);
     if(bearing)*bearing=fmod(360+atan2(y,x)*57.29577951308232,360);
     return 6371000*atan2(hypot(x,y),sin(lat)*sin(end)+cos(lat)*cos(end)*cos(dl));
+}
+/* Adapted from Callisto src/map_route.cpp, 38e51cb. Keep progress local
+ * to one connected segment. Two bounded passes avoid a cumulative array. */
+static gps_point_t interpolate(gps_point_t a,gps_point_t b,double fraction)
+{
+    double turn=3600000000.;
+    a.lat=(int32_t)(a.lat+((double)b.lat-a.lat)*fraction);
+    a.lon=(int32_t)remainder(a.lon+remainder((double)b.lon-a.lon,turn)*fraction,turn);
+    return a;
+}
+bool eg_gps_progress(const gps_point_t *p,unsigned count,gps_point_t fix,bool reverse,gps_progress_t *r)
+{
+    if(!r || !p || count<2 || count>GPS_MAX_POINTS || !eg_gps_point_valid(&fix))return false;
+    double best=1e100,fraction=0;
+    unsigned i=0;
+    for(unsigned j=1;j<count;j++){
+        gps_point_t a=p[j-1],b=p[j];
+        if(!eg_gps_point_valid(&a) || !eg_gps_point_valid(&b))return false;
+        if(b.flags&128)continue;
+        double scale=fmax(1e-6,cos(((double)a.lat+b.lat)*8.726646259971648e-10));
+        double dx=remainder((double)b.lon-a.lon,3600000000.)*scale,dy=(double)b.lat-a.lat;
+        double x=remainder((double)fix.lon-a.lon,3600000000.)*scale,y=(double)fix.lat-a.lat;
+        double length=dx*dx+dy*dy;
+        if(!length)continue;
+        double t=fmax(0,fmin(1,(x*dx+y*dy)/length));
+        double d=eg_gps_distance(fix,interpolate(a,b,t),NULL);
+        if(d<best){best=d;i=j;fraction=t;}
+    }
+    if(!i)return false;
+    unsigned first=i-1,last=i;
+    while(first && !(p[first].flags&128))first--;
+    while(last+1<count && !(p[last+1].flags&128))last++;
+    double along=0,remaining=0,look=30;
+    gps_point_t target=p[reverse?first:last];
+    for(unsigned j=first+1;j<=last;j++){
+        unsigned k=reverse?last-(j-first-1):j;
+        gps_point_t a=p[reverse?k:k-1],b=p[reverse?k-1:k];
+        double length=eg_gps_distance(a,b,NULL);
+        double part=k==i?(reverse?1-fraction:fraction):((reverse?k>i:k<i)?1:0);
+        along+=part*length;
+        double ahead=(1-part)*length;
+        remaining+=ahead;
+        if(look>0 && ahead>=look)target=interpolate(a,b,part+look/length);
+        look-=ahead;
+    }
+    *r=(gps_progress_t){.segment=i-1,.offset=best,.along=along,.remaining=remaining};
+    eg_gps_distance(fix,target,&r->bearing);
+    return true;
 }
 void eg_gps_poll(uint64_t now)
 {
@@ -159,7 +226,7 @@ void eg_gps_poll(uint64_t now)
     if(!eg_gps_qualified()){g->split=true;g->stationary=0;return;}
     if(!g->first)g->first=now;
     gps_point_t p=eg_gps_point();
-    if(g->history)g->last=p;
+    if(g->history){g->last=p;g->source=g->external?2:1;}
     if(!(g->clients&GPS_LOG) || g->paused)return;
     if(!g->stationary || eg_gps_distance(g->anchor,p,NULL)>3){
         g->anchor=p;g->stationary=now;g->reminder=false;

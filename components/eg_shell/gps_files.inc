@@ -6,28 +6,73 @@ typedef struct {
     gps_place_t places[GPS_PLACES];
     uint8_t history;
 } gps_saved_t;
+typedef struct {
+    gps_saved_t base;
+    uint8_t group[GPS_PLACES],source,reserved;
+    uint32_t checksum;
+} gps_checkpoint_t;
+_Static_assert(sizeof(gps_checkpoint_t)<=320,"GPS checkpoint exceeds manager store");
+static uint32_t gps_checksum(const void *ptr,size_t n)
+{
+    const uint8_t *bytes=ptr;
+    uint32_t sum=17;
+    for(size_t i=0;i<n;i++)sum=sum*33+bytes[i];
+    return sum;
+}
 static void gps_restore(void)
 {
     eg_gps_t *g=&eg_gps;
-    gps_saved_t data={0};
-    if(!g->store || g->store(false,&data,sizeof(data)) || data.version!=1 || data.history>1)return;
-    g->history=data.history;
-    if(g->history && eg_gps_point_valid(&data.last))g->last=data.last;
-    if(eg_gps_point_valid(&data.car))g->car=data.car;
-    for(unsigned i=0;i<GPS_PLACES;i++)if(eg_gps_point_valid(&data.places[i].point) &&
-        memchr(data.places[i].name,0,sizeof(data.places[i].name)))g->places[i]=data.places[i];
+    gps_checkpoint_t record={0};
+    gps_saved_t *data=&record.base;
+    if(!g->store)return;
+    if(g->store(false,&record,sizeof(record))){
+        /* Accept exact v1 length only. Do not write during migration. */
+        if(g->store(false,data,sizeof(*data)) || data->version!=1)return;
+        memset(record.group,0,sizeof(record.group));record.source=0;
+    }else if(data->version!=2 || record.source>2 ||
+             record.checksum!=gps_checksum(&record,offsetof(gps_checkpoint_t,checksum)))return;
+    if(data->history>1)return;
+    g->history=data->history;
+    if(g->history && eg_gps_point_valid(&data->last)){g->last=data->last;g->source=record.source;}
+    if(eg_gps_point_valid(&data->car))g->car=data->car;
+    for(unsigned i=0;i<GPS_PLACES;i++){
+        gps_place_t *p=&data->places[i];
+        if(record.group[i]<GPS_GROUPS && eg_gps_place_valid(&p->point) &&
+           p->name[0] && memchr(p->name,0,sizeof(p->name))){
+            g->places[i]=*p;g->group[i]=record.group[i];
+        }
+    }
 }
 static esp_err_t gps_save(void)
 {
     eg_gps_t *g=&eg_gps;
-    gps_saved_t data={.version=1,.last=g->last,.car=g->car,.history=g->history};
-    memcpy(data.places,g->places,sizeof(data.places));
+    gps_checkpoint_t data={.base={.version=2,.last=g->last,.car=g->car,.history=g->history},
+        .source=g->history?g->source:0};
+    memcpy(data.base.places,g->places,sizeof(data.base.places));
+    memcpy(data.group,g->group,sizeof(data.group));
+    data.checksum=gps_checksum(&data,offsetof(gps_checkpoint_t,checksum));
     return g->store?g->store(true,&data,sizeof(data)):ESP_OK;
+}
+static size_t gps_chunk(eg_inspector_t *x,size_t requested)
+{
+    size_t grant=x->grant?x->grant(eg_gps.low):0;
+    return grant<requested?grant:requested;
+}
+static esp_err_t gps_read_record(eg_inspector_t *x,eg_fs_handle_t h,void *data,size_t n,size_t *done)
+{
+    *done=0;
+    while(*done<n){
+        size_t part=0,chunk=gps_chunk(x,n-*done);
+        if(!chunk || eg_fs_read(x->fs,IX_OWNER,h,(uint8_t*)data+*done,chunk,&part))return ESP_FAIL;
+        if(!part)break;
+        *done+=part;
+    }
+    return ESP_OK;
 }
 static esp_err_t gps_begin_file(eg_inspector_t *x,const char *name,eg_fs_handle_t *h)
 {
     uint8_t id=disk_id(x,eg_gps.volume);
-    if(x->stage || !generation(x,eg_gps.volume))return ESP_ERR_INVALID_STATE;
+    if(x->stage || !gps_chunk(x,1) || !generation(x,eg_gps.volume))return ESP_ERR_INVALID_STATE;
     eg_fs_info_t info;
     if(eg_fs_stat(x->fs,id,IX_ROOT,&info)==ESP_ERR_NOT_FOUND && eg_fs_mkdir(x->fs,id,IX_ROOT))return ESP_FAIL;
     return eg_fs_open(x->fs,IX_OWNER,id,name,IX_CREATE,h);
@@ -36,8 +81,8 @@ static esp_err_t gps_write(eg_inspector_t *x,eg_fs_handle_t h,const void *data,s
 {
     size_t done=0;
     while(done<n){
-        size_t out=0;
-        if(eg_fs_write(x->fs,IX_OWNER,h,(const uint8_t*)data+done,n-done,&out) || !out)return ESP_FAIL;
+        size_t out=0,chunk=gps_chunk(x,n-done);
+        if(!chunk || eg_fs_write(x->fs,IX_OWNER,h,(const uint8_t*)data+done,chunk,&out) || !out)return ESP_FAIL;
         done+=out;
     }
     return ESP_OK;
@@ -45,10 +90,7 @@ static esp_err_t gps_write(eg_inspector_t *x,eg_fs_handle_t h,const void *data,s
 typedef struct {gps_point_t p;uint32_t sum;} gps_record_t;
 static uint32_t point_sum(const gps_point_t *p)
 {
-    const uint8_t *b=(const uint8_t*)p;
-    uint32_t sum=17;
-    for(unsigned i=0;i<sizeof(*p);i++)sum=sum*33+b[i];
-    return sum;
+    return gps_checksum(p,sizeof(*p));
 }
 static uint32_t log_generation;
 static esp_err_t track_sync(eg_inspector_t *x,bool create)
@@ -83,11 +125,11 @@ static esp_err_t track_recover(eg_inspector_t *x)
     eg_gps_t *g=&eg_gps;
     eg_fs_handle_t h;size_t n=0;char magic[4];
     if(x->stage || g->count || eg_fs_open(x->fs,IX_OWNER,disk_id(x,g->volume),TRACK_PATH,EG_FS_OPEN_READ,&h))return ESP_FAIL;
-    esp_err_t e=eg_fs_read(x->fs,IX_OWNER,h,magic,4,&n);
+    esp_err_t e=gps_read_record(x,h,magic,4,&n);
     if(!e && n==4 && !memcmp(magic,"EGT1",4)){
         while(g->count<GPS_MAX_POINTS){
             gps_record_t rec;
-            e=eg_fs_read(x->fs,IX_OWNER,h,&rec,sizeof(rec),&n);
+            e=gps_read_record(x,h,&rec,sizeof(rec),&n);
             if(e || n!=sizeof(rec) || rec.sum!=point_sum(&rec.p) || !eg_gps_point_valid(&rec.p))break;
             g->track[g->count++]=rec.p;
         }
@@ -143,7 +185,8 @@ static esp_err_t track_import(eg_inspector_t *x)
     char *line=(char*)x->data;
     for(;;){
         size_t n=0;
-        if(eg_fs_read(x->fs,IX_OWNER,h,x->verify,sizeof(x->verify),&n))break;
+        size_t chunk=gps_chunk(x,sizeof(x->verify));
+        if(!chunk || eg_fs_read(x->fs,IX_OWNER,h,x->verify,chunk,&n))break;
         if(!n){
             line[len]=0;
             complete=count && !strcmp(line,"</trkseg></trk></gpx>");
@@ -190,7 +233,11 @@ static esp_err_t map_load(eg_inspector_t *x)
     uint8_t id=disk_id(x,g->volume);
     eg_fs_info_t v;
     if(x->stage || eg_fs_stat(x->fs,id,"User/map.egm",&v) || v.size<44 || v.size>220 ||
-       (v.size-28)%8 || exact_io(x,id,"User/map.egm",false,x->data,v.size))return ESP_FAIL;
+       (v.size-28)%8 || v.size>sizeof(x->data))return ESP_FAIL;
+    eg_fs_handle_t h;size_t n=0;
+    if(eg_fs_open(x->fs,IX_OWNER,id,"User/map.egm",EG_FS_OPEN_READ,&h))return ESP_FAIL;
+    esp_err_t err=gps_read_record(x,h,x->data,v.size,&n);
+    if(eg_fs_close(x->fs,IX_OWNER,h) || err || n!=v.size)return ESP_FAIL;
     if(memcmp(x->data,"EGM1",4) || !x->data[4] || x->data[27])return ESP_ERR_INVALID_ARG;
     unsigned count=(unsigned)(v.size-28)/8;
     for(unsigned i=0;i<count;i++){

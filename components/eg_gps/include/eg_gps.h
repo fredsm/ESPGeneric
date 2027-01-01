@@ -3,7 +3,7 @@
 #include "eg_fix.h"
 #include <stddef.h>
 enum { GPS_MANUAL=1, GPS_MAP=2, GPS_FIND=4, GPS_LOG=8, GPS_STATUS=16, GPS_NAV=32 };
-enum { GPS_MAX_POINTS=96, GPS_PLACES=6 };
+enum { GPS_MAX_POINTS=96, GPS_PLACES=6, GPS_MANUAL_POINT=64, GPS_GROUPS=4 };
 typedef struct {
     uint8_t id,elevation,signal;
     uint16_t azimuth;
@@ -34,8 +34,8 @@ typedef struct {
     gps_place_t places[GPS_PLACES];
     struct {int32_t lat,lon;} pack[24];
     unsigned pack_count,speed,saved,suspended;
-    char credit[24],name[16],work[16];
-    bool naming;
+    char credit[24],name[26],work[26];
+    uint8_t editor,group[GPS_PLACES],source,route;
     uint64_t playback_at,checkpoint;
     esp_err_t (*store)(bool write,void *data,size_t size);
     void (*scene)(unsigned);
@@ -56,7 +56,14 @@ void eg_gps_loss(void);
 bool eg_gps_external_json(const char *,size_t,const eg_utc_t *,uint64_t);
 bool eg_gps_qualified(void);
 gps_point_t eg_gps_point(void);
+typedef struct {
+    double along,remaining,offset,bearing;
+    unsigned segment;
+} gps_progress_t;
+bool eg_gps_progress(const gps_point_t *points,unsigned count,gps_point_t fix,bool reverse,gps_progress_t *result);
 double eg_gps_distance(gps_point_t a,gps_point_t b,double *bearing);
+bool eg_gps_manual_point(const char *pair,gps_point_t *out);
+bool eg_gps_place_valid(const gps_point_t *p);
 bool eg_gps_point_valid(const gps_point_t *p);
 uint64_t eg_gps_elapsed(const gps_point_t *a,const gps_point_t *b);
 bool eg_gps_parse_point(const char *lat,const char *lon,const char *ele,const char *utc,gps_point_t *out);

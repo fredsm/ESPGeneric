@@ -57,6 +57,10 @@ pick 122
 pick 90
 pick 123
 save route.ppm
+pick 128
+save forward.ppm
+pick 128
+save reverse.ppm
 tap 1
 tap 1
 scenario 4

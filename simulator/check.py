@@ -61,6 +61,29 @@ def persistence(exe, dest):
         if record.read_bytes() == saved:
             raise ValueError("Confirmed parking clear failed")
 
+        points = gps + "pick 84\n"
+        run(gps + "pick 80\ntick 4100\npick 84\npick 93\n")
+        rename = "pick 118\nexpect keyboard\nkey a\nkey !\ntick 100\n"
+        run(points + rename + "place a\npick 126\ngroup 1\nbalanced\n")
+        run(points + "pick 96\npick 125\nkey a\nkey !\ntick 100\nplace a\ngroup 1\nbalanced\n")
+        good = record.read_bytes()
+        run(points + "inject 12\npick 126\ngroup 1\nplace a\nbalanced\n")
+        if record.read_bytes() != good:
+            raise ValueError("Failed group change modified storage")
+        record.write_bytes(good[:-1] + bytes([good[-1] ^ 1]))
+        run(points + "noentry\nbalanced\n")
+        # v1 ends at the four-byte aligned history field, before v2 metadata.
+        legacy = (1).to_bytes(4, "little") + good[4:-12]
+        record.write_bytes(legacy)
+        run(points + "place a\ngroup 0\nbalanced\n")
+        if record.read_bytes() != legacy:
+            raise ValueError("Passive GPS restore changed a legacy record")
+        run(points + "pick 126\ngroup 1\n")
+        run(points + "place a\ngroup 1\n")
+        empty = points + "pick 96\n"
+        run(empty + "pick 124\nkey a\nkey !\ntick 100\nnoentry\nbalanced\n")
+        run(empty + "pick 124\ndigits\nkey 1\nsymbols\nkey ,\nkey -\ndigits\nkey 2\nkey !\ntick 100\nmanual\nbalanced\n")
+        run(empty + "manual\npick 126\ngroup 1\n" + rename + "manual\npick 127\nplace a\nbalanced\n")
         start = "swipe up\ntap 15\n"
         run(start + "pick 130\npick 181\npick 140\nblocked 1\n")
         run("blocked 1\nallowed 2\n")
@@ -168,7 +191,7 @@ def check(exe, dest, compare, desktop):
                 raise ValueError(gps_trace)
             for scene in ("gps", "fix", "satellites", "sky", "history", "parked", "find",
                           "point", "map", "recording", "playback", "recovered", "route", "stale",
-                          "package-failure", "interrupted"):
+                          "package-failure", "interrupted", "forward", "reverse"):
                 images[scene] = png(out / (scene+".ppm"))
             if backend == "lvgl":
                 for canvas in ("map", "sky"):

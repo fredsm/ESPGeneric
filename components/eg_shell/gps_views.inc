@@ -7,7 +7,9 @@ enum { GP_TOGGLE=80,GP_DETAILS,GP_MAP,GP_PACKS,GP_POINTS,GP_TRACK,GP_CAR,GP_HIST
        GP_ASSIST,GP_SOURCE,GP_PLAY,GP_SKY,GP_SCENE,GP_SAVE,GP_CLEAR,GP_FIND,GP_NEXT,
        GP_START,GP_PAUSE,GP_STOP,GP_INTERVAL,GP_EXPORT,GP_DISK,GP_RETAIN,GP_STEP,
        GP_REWIND,GP_RUN,GP_ZOOM,GP_EAST,GP_WEST,GP_CENTER,GP_CANVAS,GP_LOAD,GP_UNLOAD,
-       GP_RECOVER,GP_NEW,GP_NORTH,GP_SOUTH,GP_NAME,GP_FASTER,GP_BACK,GP_MODE,GP_IMPORT,GP_GUIDE };
+       GP_RECOVER,GP_NEW,GP_NORTH,GP_SOUTH,GP_NAME,GP_FASTER,GP_BACK,GP_MODE,GP_IMPORT,GP_GUIDE,
+       GP_COORD,GP_SEARCH,GP_GROUP,GP_SAME_GROUP,GP_ROUTE_MODE };
+static const char *const group_names[GPS_GROUPS]={"General","Home","Work","Travel"};
 static const char *const scenes[]={"Cold start","Stationary","Driving","Tunnel","Disconnected","Bad checksum"};
 static const char *fix_label(void)
 {
@@ -27,6 +29,7 @@ static void gps_position(menu_t *menu,gps_point_t p)
     char value[20];
     gps_coord(value,sizeof(value),p.lat);row(menu,0,SH_CARD,"Lat %s",value);
     gps_coord(value,sizeof(value),p.lon);row(menu,0,SH_CARD,"Lon %s",value);
+    if(p.flags==GPS_MANUAL_POINT){row(menu,0,SH_DIM,"Manual position");return;}
     row(menu,0,SH_DIM,"%02u:%02u:%02u UTC",p.utc.hour,p.utc.minute,p.utc.second);
 }
 static void guidance(menu_t *menu,gps_point_t destination)
@@ -120,7 +123,15 @@ static void gps_rows(menu_t *menu)
         if(!car)G(GP_NEXT,SH_BLUE,"Place %u / %u",g->index+1,GPS_PLACES);
         if(!car && g->places[g->index].name[0])G(GP_NAME,SH_BLUE,"%s",g->places[g->index].name);
         G(GP_SAVE,SH_TEAL,car?"Save parking":"Save current fix");
-        if(eg_gps_point_valid(&point)){
+        if(!car){
+            G(GP_COORD,SH_BLUE,"Enter lat,lon");
+            G(GP_SEARCH,SH_CARD,"Search by name");
+            if(eg_gps_place_valid(&point)){
+                G(GP_GROUP,SH_BLUE,"Group: %s",group_names[g->group[g->index]]);
+                G(GP_SAME_GROUP,SH_CARD,"Next in group");
+            }
+        }
+        if(eg_gps_place_valid(&point)){
             G(GP_FIND,SH_BLUE,g->following?"End guidance":car?"Find car":"Navigate");
             if(g->following)guidance(menu,point);
             gps_position(menu,point);
@@ -152,8 +163,24 @@ static void gps_rows(menu_t *menu)
     case GPS_PLAY:
         if(g->clients&GPS_NAV){
             G(GP_GUIDE,SH_TEAL,"End route guidance");
-            guidance(menu,g->track[g->cursor]);
-        }else G(GP_GUIDE,SH_BLUE,"Guide to point");
+            if(!g->route)guidance(menu,g->track[g->cursor]);
+            else{
+                gps_progress_t progress;
+                if(!eg_gps_qualified())G(0,SH_DIM,"Waiting for fix");
+                else if(!eg_gps_progress(g->track,g->count,eg_gps_point(),g->route==2,&progress))
+                    G(0,SH_DIM,"No route segment");
+                else{
+                    bool arrived=progress.remaining<=5 && progress.offset<=5;
+                    if(arrived)G(0,SH_TEAL,"Segment complete");
+                    else if(progress.offset>30)G(0,SH_DANGER,"Off route %u m",(unsigned)progress.offset);
+                    else G(0,SH_TEAL,"On route");
+                    G(0,SH_BLUE,"Remaining %u m",(unsigned)progress.remaining);
+                    G(0,SH_CARD,"Along %u m",(unsigned)progress.along);
+                    if(!arrived)G(0,SH_CARD,"Bearing %03u deg",(unsigned)progress.bearing);
+                }
+            }
+        }else G(GP_GUIDE,SH_BLUE,g->route?"Follow track":"Guide to point");
+        if(g->count>1)G(GP_ROUTE_MODE,SH_CARD,"Mode: %s",g->route==2?"Reverse":g->route?"Forward":"Point");
         G(GP_RUN,SH_TEAL,g->playing?"Pause playback":"Play");
         G(GP_STEP,SH_BLUE,"Next %u / %u",g->cursor+1,g->count);
         G(GP_BACK,SH_CARD,"Previous");G(GP_REWIND,SH_CARD,"Rewind");
@@ -163,7 +190,9 @@ static void gps_rows(menu_t *menu)
     case GPS_HISTORY:
         G(GP_RETAIN,SH_BLUE,g->history?"Remember: on":"Remember: off");
         if(eg_gps_point_valid(&g->last)){
-            G(0,SH_DIM,"Last known only");gps_position(menu,g->last);G(GP_CLEAR,SH_DANGER,"Forget position");
+            G(0,SH_DIM,"Last known only");gps_position(menu,g->last);
+            G(0,SH_CARD,"%04u-%02u-%02u",g->last.utc.year,g->last.utc.month,g->last.utc.day);
+            G(0,SH_DIM,"%s",g->source==2?"External":g->source==1?"NMEA":"Source unknown");G(GP_CLEAR,SH_DANGER,"Forget position");
         }else G(0,SH_DIM,"No stored position");
         break;
     case GPS_ASSIST:

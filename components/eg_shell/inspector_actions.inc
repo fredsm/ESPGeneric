@@ -45,8 +45,18 @@ static void inspect_action(eg_shell_t *s,unsigned a,bool confirmed)
     eg_managers_t *m=MAN(s);eg_inspector_t *x=IX(s);
     uint8_t id=disk_id(x,x->volume);
 #ifdef EG_GPS
+#ifdef EG_GEO
+    if(geo.provider && geo.volume==x->volume && (a==EJECT_DISK ||
+       (m->view==ENTRY && (!strncmp(x->path,"User/map.",9) || !strncmp(x->path,"User/tiles",10)) &&
+        (a==NAME_FILE || a==MOVE_FILE || a==DELETE_FILE)))){
+        m->message="Close tile layer";changed(s);return;
+    }
+    const char *record_path=trips[geo.trip];
+#else
+    const char *record_path="User/track.egt";
+#endif
     if((eg_gps.clients&GPS_LOG) && eg_gps.volume==x->volume &&
-       (a==EJECT_DISK || (m->view==ENTRY && !strcmp(x->path,"User/track.egt") &&
+       (a==EJECT_DISK || (m->view==ENTRY && !strcmp(x->path,record_path) &&
         (a==NAME_FILE || a==MOVE_FILE || a==DELETE_FILE || a==COPY_FILE)))){
         m->message="Stop recording first";changed(s);return;
     }

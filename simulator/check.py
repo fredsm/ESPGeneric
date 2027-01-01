@@ -9,6 +9,8 @@ import statistics
 import struct
 import subprocess
 import zlib
+import time
+import gps_bridge
 
 ROOT = Path(__file__).resolve().parent
 PROFILES = (("128x64", 0), ("240x320", 0), ("410x502", 8), ("480x800", 32), ("800x480", 8))
@@ -138,6 +140,23 @@ def check(exe, dest, compare, desktop):
 
             if desktop:
                 run("--smoke")
+            if size == "240x320" and backend == "packet":
+                key = os.urandom(32)
+                feed = out / "synthetic.bin"
+                script = out / "external.txt"
+                for valid in (False, True):
+                    script.write_text("swipe up\npick 69\npick 80\ntick 100\n" +
+                                      ("remote 1\ntick 3200\nexpired" if valid else "rejectfix") +
+                                      "\npick 80\nbalanced\n")
+                    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                    payload = json.dumps(dict(version=1, valid=True, latitude=37.75,
+                                         longitude=-122.4167, accuracy_m=5, timestamp=stamp)).encode()
+                    gps_bridge.publish(feed, key if valid else os.urandom(32), payload)
+                    subprocess.run(cmd + ["--gps-snapshot", feed.name, "--replay", script.name],
+                                   cwd=out, check=True, timeout=20, stdout=subprocess.DEVNULL,
+                                   env=dict(os.environ, SDL_VIDEODRIVER="dummy", EG_GPS_KEY=key.hex()))
+                feed.unlink()
+                print("Signed external provider, authentication failure and expiry passed")
             stress = run("--stress", "1000")
             if "manager_actions=10000 drops=0 owners=0" not in stress:
                 raise ValueError(stress)
@@ -183,8 +202,20 @@ def check(exe, dest, compare, desktop):
                 images[scene] = png(out / (scene+".ppm"))
             workload = run("--replay", str(ROOT / "gps-workload.txt"))
             (out / "gps-workload.log").write_text(workload)
-            if "GPS concurrent bytes=8192" not in workload:
+            if "GPS concurrent bytes=8192" not in workload or "lost=0 input_drops=0" not in workload:
                 raise ValueError(workload)
+            endurance = run("--replay", str(ROOT / "endurance.txt"))
+            (out / "endurance.log").write_text(endurance)
+            if "Shutdown retry and release passed" not in endurance:
+                raise ValueError(endurance)
+            geo = run("--replay", str(ROOT / "geo.txt"))
+            (out / "geo.log").write_text(geo)
+            if "Map rollback, cache release and assistance validation passed" not in geo:
+                raise ValueError(geo)
+            for scene in ("archive", "folder", "vector", "places", "assistance", "timeout"):
+                images[scene] = png(out / (scene + ".ppm"))
+            if images["archive"] != images["folder"] or images["archive"] == images["vector"]:
+                raise ValueError(f"Tile provider output mismatch at {size}")
             gps_trace = run("--replay", str(ROOT / "gps.txt"))
             (out / "gps.log").write_text(gps_trace)
             if "GPS verified" not in gps_trace:

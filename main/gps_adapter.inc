@@ -28,9 +28,30 @@ static esp_err_t gps_store(bool write,void *data,size_t n)
     if(write && !eg_config_writable(&config))return ESP_ERR_INVALID_STATE;
     return eg_manager_store(6,write,data,n);
 }
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+static uint64_t gps_clock_us(uint64_t now)
+{
+    eg_time_status_t status;
+    return !eg_time_status(&system_time,now,&status) && status.valid?status.epoch_us:0;
+}
+static void gps_observe(uint64_t epoch,uint64_t sampled,uint64_t now)
+{
+    eg_time_status_t status;
+    if(eg_time_status(&system_time,now,&status))return;
+    /* Preserve explicit manual time and fresh network synchronization. */
+    if(status.valid && (status.source==EG_TIME_MANUAL ||
+        (status.source==EG_TIME_SNTP && status.age_us<3600000000ULL)))return;
+    const eg_time_sample_t sample={.epoch_us=epoch,.sampled_us=sampled,.source=EG_TIME_GNSS};
+    (void)eg_time_accept(&system_time,&sample,now);
+}
+#endif
 static void gps_configure(void)
 {
     eg_gps.store=gps_store;
+#ifdef EG_BUILD_HAS_SYSTEM_TIME
+    eg_gps.clock_us=gps_clock_us;
+    eg_gps.observe=gps_observe;
+#endif
 #ifdef EG_BUILD_HAS_GNSS_NMEA
     size_t count=0;
     const eg_board_device_t *d=eg_board_devices(&count);

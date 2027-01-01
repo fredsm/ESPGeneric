@@ -2,7 +2,7 @@
  * src/map_geometry.h 38e51cb. All scratch belongs to the shell owner. */
 typedef struct {int16_t x,y;uint8_t color,radius;} gps_marker_t;
 static struct {
-    gps_marker_t marks[GPS_MAX_POINTS+40];
+    gps_marker_t marks[GPS_BASE_POINTS+40];
     unsigned count;
     bool sky;
     double cx,cy,world;
@@ -32,11 +32,20 @@ static void gps_prepare(bool sky,int radius)
         }
         return;
     }
+#ifdef EG_GEO
+    gps_point_t center=map_center();
+#else
     gps_point_t center=g->fresh?eg_gps_point():g->count?g->track[g->cursor]:g->last;
     if(!center.utc.year && g->pack_count){center.lat=g->pack[0].lat;center.lon=g->pack[0].lon;}
+    #endif
     scene.world=ldexp(256.,g->zoom);scene.cx=center.lon/3600000000.;scene.cy=mercator(center.lat);
     for(unsigned i=0;i<g->pack_count;i++)gps_mark(g->pack[i].lat,g->pack[i].lon,2,0);
-    for(unsigned i=0;i<g->count;i++)gps_mark(g->track[i].lat,g->track[i].lon,3,i==g->cursor?5:2);
+    unsigned samples=g->count>GPS_BASE_POINTS?GPS_BASE_POINTS:g->count;
+    for(unsigned j=0;j<samples;j++){
+        unsigned i=samples>1?j*(g->count-1)/(samples-1):0;
+        gps_mark(g->track[i].lat,g->track[i].lon,3,i==g->cursor?5:2);
+    }
+    if(samples<g->count)gps_mark(g->track[g->cursor].lat,g->track[g->cursor].lon,3,5);
     for(unsigned i=0;i<GPS_PLACES;i++)if(eg_gps_place_valid(&g->places[i].point))
         gps_mark(g->places[i].point.lat,g->places[i].point.lon,4,5);
     if(g->car.utc.year)gps_mark(g->car.lat,g->car.lon,5,6);
@@ -76,7 +85,12 @@ static esp_err_t gps_packet(eg_shell_t *s,eg_display_t *d,eg_display_region_t bo
             }else if(abs(dy)<=p.radius && abs(dx)<=p.radius && dx*dx+dy*dy<=p.radius*p.radius)k=p.color;
         }
         uint32_t c=palette[k];
+#ifdef EG_GEO
+        if(!scene.sky && (k<2 || (k==2 && !geo.overlay)))c=geo_pixel(x,y,c);
+        if(format==EG_DISPLAY_MONO1){if(k>=2 || (c&0xff0000)>0x800000)buf[i/8]|=128>>(i%8);}
+#else
         if(format==EG_DISPLAY_MONO1){if(k>=2)buf[i/8]|=128>>(i%8);}
+        #endif
         else if(bpp==2){uint16_t v=((c>>8)&0xf800)|((c>>5)&0x7e0)|((c>>3)&31);memcpy(buf+2*i,&v,2);}
         else{buf[3*i]=c>>16;buf[3*i+1]=c>>8;buf[3*i+2]=c;}
     }

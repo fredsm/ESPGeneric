@@ -8,7 +8,8 @@ static void diagnostics(stream_t *,char **,size_t,uint64_t);
 #define EG_STREAM_DIAGNOSTICS
 #include "../eg_gnss/stream.inc"
 #include "external.inc"
-eg_gps_t eg_gps={.interval=5,.zoom=16};
+eg_gps_t eg_gps={.interval=5,.zoom=16,.track=eg_gps.base,.capacity=GPS_BASE_POINTS,
+    .memory={32768,1048576,20}};
 bool eg_gps_parse_point(const char *lat,const char *lon,const char *ele,const char *utc,gps_point_t *out)
 {
     int64_t a,b,z=0;
@@ -28,6 +29,47 @@ bool eg_gps_parse_point(const char *lat,const char *lon,const char *ele,const ch
     *out=p;return true;
 }
 
+uint64_t eg_gps_epoch_us(const eg_utc_t *t)
+{
+    if(!t || !eg_utc_valid(t))return 0;
+    return ((uint64_t)epoch(t)+946684800)*1000000+t->millisecond*1000;
+}
+int64_t eg_gps_history_age(uint64_t now)
+{
+    eg_gps_t *g=&eg_gps;
+    uint64_t then=eg_gps_epoch_us(&g->last.utc);
+    if(!then || !g->history || !g->clock_us)return -1;
+    uint64_t current=g->clock_us(now);
+    if(!current)return -1;
+    if(current<then){g->last=(gps_point_t){0};g->source=0;return -1;}
+    return (current-then)/1000000;
+}
+/* One authenticated response per call. A private parser prevents sentence
+ * fragments or a partial GGA from mixing with a wired or previous fix. */
+bool eg_gps_external_feed(bool authenticated,bool nmea,const char *data,size_t n,const eg_utc_t *clock,uint64_t now)
+{
+    eg_gps_t *g=&eg_gps;
+    if(!authenticated || !g->clients || !g->mode || !data || !n || n>384 || !clock || !eg_utc_valid(clock)){
+        g->rejected++;return false;
+    }
+    if(!nmea){
+        bool ok=eg_gps_external_json(data,n,clock,now);
+        if(!ok)g->rejected++;
+        return ok;
+    }
+    stream_t batch={.polled=true,.last_poll=now};
+    for(size_t i=0;i<n;i++)consume(&batch,(uint8_t)data[i],now);
+    eg_gnss_fix_t fix;
+    if(batch.bad || batch.length || stream_snapshot(&batch,now,&fix) || !fix.quality || fix.satellites<4){
+        g->rejected++;return false;
+    }
+    uint64_t t=eg_gps_epoch_us(&fix.utc),current=eg_gps_epoch_us(clock);
+    if(!t || t>current || current-t>2000000 || (g->remote.valid && t<=eg_gps_epoch_us(&g->remote.utc))){
+        g->rejected++;return false;
+    }
+    g->remote=fix;g->remote_error=batch.sigma;g->remote_until=now+2000000-(current-t);
+    return true;
+}
 static int number(const char *s,int max)
 {
     int64_t v;
@@ -39,15 +81,17 @@ static void diagnostics(stream_t *s,char **f,size_t n,uint64_t now)
     s->good++;
     if(!strcmp(tag,"GGA") && n>8){
         int64_t d;
+        s->hdop_at=now;
         s->hdop=decimal(f[8],2,false,99999,&d)?(unsigned)d:0;
     }
     if(!strcmp(tag,"GST") && n>=9){
         int64_t a,b;
+        s->sigma_at=now;
         s->sigma=decimal(f[6],2,false,999999,&a)&&decimal(f[7],2,false,999999,&b)?
             (unsigned)hypot((double)a,(double)b):0;
     }
     if(!strcmp(tag,"GSA") && n>=15){
-        s->used=0;
+        s->used_at=now;s->used=0;
         for(unsigned i=3;i<15;i++)if(number(f[i],999)>0)s->used++;
     }
     if(strcmp(tag,"GSV") || n<4)return;
@@ -70,11 +114,32 @@ static void diagnostics(stream_t *s,char **f,size_t n,uint64_t now)
             j--;
         }else s->pending++;
         while(j && s->stage[j-1].signal<cn){s->stage[j]=s->stage[j-1];j--;}
-        s->stage[j]=(gps_sat_t){id,el,cn,az};
+        s->stage[j]=(gps_sat_t){id,el,cn,az,f[0][1],(uint32_t)(now/1000)};
     }
     if(++s->sequence==parts){
-        s->visible=visible;s->count=s->pending;s->sky_at=now;
-        memcpy(s->sky,s->stage,sizeof(s->sky));
+        /* Merge complete per-constellation cycles. A GN aggregate replaces
+         * individual reports instead of being added to them. */
+        unsigned keep=0;
+        for(unsigned k=0;k<s->count;k++){
+            gps_sat_t old=s->sky[k];
+            if(f[0][1]!='N' && old.constellation!='N' && old.constellation!=f[0][1] &&
+               (uint32_t)(now/1000)-old.observed_ms<=5000)s->sky[keep++]=old;
+        }
+        unsigned limit=eg_gps.sat_limit;
+        if(!limit || limit>16)limit=16;
+        if(keep>limit)keep=limit;
+        for(unsigned k=0;k<s->pending;k++){
+            unsigned pos=keep;
+            if(keep==limit){
+                if(s->sky[keep-1].signal>=s->stage[k].signal)continue;
+                pos--;
+            }else keep++;
+            while(pos && s->sky[pos-1].signal<s->stage[k].signal){
+                s->sky[pos]=s->sky[pos-1];pos--;
+            }
+            s->sky[pos]=s->stage[k];
+        }
+        s->visible=visible>(int)keep?(unsigned)visible:keep;s->count=keep;s->sky_at=now;
     }
 }
 void eg_gps_loss(void)
@@ -84,30 +149,59 @@ void eg_gps_loss(void)
     g->stream.used=g->stream.visible=0;g->stream.sigma=g->stream.hdop=0;
     g->remote.valid=false;g->external=false;g->fresh=false;g->split=true;g->stationary=0;
 }
+static esp_err_t remote_power(bool on){(void)on;return ESP_OK;}
+esp_err_t eg_gps_provider(void (*poll)(uint64_t),bool hybrid)
+{
+    eg_gps_t *g=&eg_gps;
+    if(g->clients)return ESP_ERR_INVALID_STATE;
+    if(hybrid && (!poll || !g->read || !g->power || g->power==remote_power))return ESP_ERR_NOT_SUPPORTED;
+    if(g->power==remote_power)g->power=NULL;
+    if(!g->power && poll)g->power=remote_power;
+    g->fetch=poll;g->mode=!poll?0:hybrid?2:1;
+    eg_gps_loss();
+    return ESP_OK;
+}
 esp_err_t eg_gps_request(unsigned client,bool on,uint64_t now)
 {
     eg_gps_t *g=&eg_gps;
+    if(!client || client>63 || (on && (client&(client-1))))return ESP_ERR_INVALID_ARG;
     unsigned mask=on?g->clients|client:g->clients&~client;
     if(mask==g->clients)return ESP_OK;
     if(!mask || !g->clients){
         if(!g->power)return ESP_ERR_NOT_SUPPORTED;
-        esp_err_t e=g->power(on);
+        esp_err_t e=g->mode==1 && g->fetch?ESP_OK:g->power(on);
         if(e)return e;
         g->generation++;eg_gps_loss();
         g->stream=(stream_t){0};g->live=(eg_gnss_fix_t){0};g->start=now;g->first=0;
     }
+    if(on){
+        if(!++g->serial)g->serial++;
+        g->holds[__builtin_ctz(client)]=g->serial;
+    }else for(unsigned i=0;i<6;i++)if(client&(1u<<i))g->holds[i]=0;
     g->clients=mask;
     return ESP_OK;
+}
+uint32_t eg_gps_acquire(unsigned client,uint64_t now)
+{
+    if((client&eg_gps.clients) || eg_gps_request(client,true,now))return 0;
+    return eg_gps.holds[__builtin_ctz(client)];
+}
+bool eg_gps_release(unsigned client,uint32_t token,uint64_t now)
+{
+    if(!token || !client || client>32 || (client&(client-1)) ||
+       eg_gps.holds[__builtin_ctz(client)]!=token)return false;
+    return !eg_gps_request(client,false,now);
 }
 void eg_gps_off(void)
 {
     eg_gps.suspended=0;
-    if(eg_gps_request(eg_gps.clients,false,0))eg_gps.message="Receiver close failed";
+    if(eg_gps.clients && eg_gps_request(eg_gps.clients,false,0))eg_gps.message="Receiver close failed";
     eg_gps.paused=false;eg_gps.following=false;
 }
 void eg_gps_feed(const void *bytes,size_t length,uint64_t now)
 {
     if(!eg_gps.clients || !bytes)return;
+    eg_gps.received+=(unsigned)length;
     const uint8_t *p=bytes;
     for(size_t j=0;j<length;j++)consume(&eg_gps.stream,p[j],now);
 }
@@ -217,7 +311,14 @@ void eg_gps_poll(uint64_t now)
     s->polled=true;s->last_poll=now;
     if(g->read && g->mode!=1)g->read(now);
     if(g->mode && g->fetch)g->fetch(now);
-    if(now-s->sky_at>5000000){s->visible=0;s->count=0;s->used=0;}
+    if(now-s->sigma_at>EG_GNSS_MAX_AGE_US)s->sigma=0;
+    if(now-s->hdop_at>EG_GNSS_MAX_AGE_US)s->hdop=0;
+    if(now-s->used_at>5000000)s->used=0;
+    unsigned live=0;
+    for(unsigned i=0;i<s->count;i++)if((uint32_t)(now/1000)-s->sky[i].observed_ms<=5000)
+        s->sky[live++]=s->sky[i];
+    s->count=live;
+    if(now-s->sky_at>5000000)s->visible=0;
     g->fresh=g->mode!=1 && !stream_snapshot(s,now,&g->live);
     bool remote=g->mode && g->remote.valid && now>=g->remote.sampled_us && now<=g->remote_until &&
         (!g->fresh || g->live.satellites<4 || (g->external && now-g->switched<5000000));
@@ -226,16 +327,21 @@ void eg_gps_poll(uint64_t now)
     if(!eg_gps_qualified()){g->split=true;g->stationary=0;return;}
     if(!g->first)g->first=now;
     gps_point_t p=eg_gps_point();
-    if(g->history){g->last=p;g->source=g->external?2:1;}
+    if(g->sync_time && g->observe && !g->external && !g->simulated && now>=g->sync_due){
+        g->sync_due=now+60000000;
+        g->observe(eg_gps_epoch_us(&p.utc),g->live.sampled_us,now);
+    }
+    if(g->history && (!g->clock_us || !g->clock_us(now) || eg_gps_epoch_us(&p.utc)<=g->clock_us(now))){g->last=p;g->source=g->external?2:1;}
     if(!(g->clients&GPS_LOG) || g->paused)return;
     if(!g->stationary || eg_gps_distance(g->anchor,p,NULL)>3){
         g->anchor=p;g->stationary=now;g->reminder=false;
     }else if(now-g->stationary>=900000000)g->reminder=true;
     if(now<g->due || (g->count && g->previous==g->live.sampled_us))return;
-    if(g->count>=GPS_MAX_POINTS){
+    if(g->count>=g->capacity){
         g->paused=true;g->message="Track full - save";return;
     }
     if(g->split)p.flags|=128;
     g->track[g->count++]=p;g->split=false;g->dirty=true;
+    if(g->count>g->saved && g->count-g->saved>g->queue_peak)g->queue_peak=g->count-g->saved;
     g->previous=g->live.sampled_us;g->due=now+(uint64_t)g->interval*1000000;
 }

@@ -246,7 +246,8 @@ def choose(cases, modules, mode, groups=(), paths=(), changed_cases=(), missing_
         # Keep landscape and portrait keyboard coverage independent of
         # which composition currently has the most enabled modules.
         if "ui-keyboard" in affected:
-            selected.update(key(r) for r in cases if r["case"] in {"ui-keyboard-fixture", "portrait-sd-fixture", "ui-shell-fixture", "ui-managers-fixture"})
+            selected.update(key(r) for r in cases if r["case"] in {"ui-keyboard-fixture", "portrait-sd-fixture", "ui-shell-fixture", "ui-managers-fixture",
+                                                                   "gps-ui-fixture", "gps-offline-fixture"})
         reason = "fast baseline + representative affected modules: " + (", ".join(sorted(affected)) or "none")
     return [r for r in cases if key(r) in selected], mode, reason
 

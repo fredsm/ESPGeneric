@@ -4140,6 +4140,36 @@
       "fast": false,
       "fixture": "tests/fixtures/gps-ui-esp32p4.json",
       "publish": false
+    },
+    {
+      "target": "esp32s3",
+      "board": "gps-ui-esp32s3",
+      "variant": "f8r8-octal",
+      "case": "gps-offline-fixture",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "backlight-pwm,lcd-rgb,touch-capacitive,storage-flash,gnss-nmea",
+      "features": "gps-offline,peripheral-tools",
+      "expect": "addon-manager,backlight-pwm,display,display-scanout,gnss-nmea,gps-offline,gps-tools,i2c,input,input-gestures,lcd-rgb,peripheral-diagnostics,peripheral-manager,peripheral-tools,power,presentation-power,reference-tools,render-basic,storage,storage-flash,tool-runtime,touch,touch-capacitive,uart,ui-input,ui-keyboard,ui-manager,ui-managers,ui-render,ui-shell",
+      "group": "tools",
+      "fast": false,
+      "fixture": "tests/fixtures/gps-ui-esp32s3.json",
+      "publish": false
+    },
+    {
+      "target": "esp32p4",
+      "board": "gps-ui-esp32p4",
+      "variant": "f16r16-hex",
+      "case": "gps-offline-fixture",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "backlight-pwm,lcd-dsi,touch-capacitive,storage-flash,gnss-nmea",
+      "features": "gps-offline,peripheral-tools",
+      "expect": "addon-manager,backlight-pwm,display,display-scanout,gnss-nmea,gps-offline,gps-tools,i2c,input,input-gestures,lcd-dsi,peripheral-diagnostics,peripheral-manager,peripheral-tools,power,presentation-power,reference-tools,render-basic,storage,storage-flash,tool-runtime,touch,touch-capacitive,uart,ui-input,ui-keyboard,ui-manager,ui-managers,ui-render,ui-shell",
+      "group": "tools",
+      "fast": false,
+      "fixture": "tests/fixtures/gps-ui-esp32p4.json",
+      "publish": false
     }
   ]
 }

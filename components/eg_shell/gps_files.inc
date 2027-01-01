@@ -1,5 +1,12 @@
 /* Explicit little-endian desktop/ESP fixtures. No disk structures contain pointers. */
+#ifdef EG_GEO
+static bool geo_space(eg_inspector_t *x,size_t need);
+#define TRACK_PATH trips[geo.trip]
+#define GPX_PATH exports[geo.trip]
+#else
 #define TRACK_PATH "User/track.egt"
+#define GPX_PATH "User/track.gpx"
+#endif
 typedef struct {
     uint32_t version;
     gps_point_t last,car;
@@ -98,6 +105,10 @@ static esp_err_t track_sync(eg_inspector_t *x,bool create)
     eg_gps_t *g=&eg_gps;
     uint8_t id=disk_id(x,g->volume);
     eg_fs_handle_t h;
+#ifdef EG_GEO
+    if((create || g->dirty) && !geo_space(x,create?4+g->capacity*sizeof(gps_record_t):
+        (g->count-g->saved)*sizeof(gps_record_t)))return ESP_ERR_INVALID_STATE;
+#endif
     if(create){
         esp_err_t e=gps_begin_file(x,TRACK_PATH,&h);
         if(e)return e;
@@ -127,12 +138,16 @@ static esp_err_t track_recover(eg_inspector_t *x)
     if(x->stage || g->count || eg_fs_open(x->fs,IX_OWNER,disk_id(x,g->volume),TRACK_PATH,EG_FS_OPEN_READ,&h))return ESP_FAIL;
     esp_err_t e=gps_read_record(x,h,magic,4,&n);
     if(!e && n==4 && !memcmp(magic,"EGT1",4)){
-        while(g->count<GPS_MAX_POINTS){
+        while(g->count<g->capacity){
             gps_record_t rec;
             e=gps_read_record(x,h,&rec,sizeof(rec),&n);
             if(e || n!=sizeof(rec) || rec.sum!=point_sum(&rec.p) || !eg_gps_point_valid(&rec.p))break;
             g->track[g->count++]=rec.p;
         }
+    }
+    if(g->count==g->capacity){
+        uint8_t extra;
+        if(gps_read_record(x,h,&extra,1,&n) || n){g->count=0;e=ESP_ERR_NO_MEM;}
     }
     g->cursor=0;
     if(eg_fs_close(x->fs,IX_OWNER,h) || !g->count)return ESP_FAIL;
@@ -143,7 +158,7 @@ static esp_err_t track_export(eg_inspector_t *x)
     eg_gps_t *g=&eg_gps;
     uint8_t id=disk_id(x,g->volume);
     eg_fs_info_t info;
-    if(eg_fs_stat(x->fs,id,"User/track.gpx",&info)!=ESP_ERR_NOT_FOUND)return ESP_ERR_INVALID_STATE;
+    if(eg_fs_stat(x->fs,id,GPX_PATH,&info)!=ESP_ERR_NOT_FOUND)return ESP_ERR_INVALID_STATE;
     eg_fs_handle_t h;
     if(gps_begin_file(x,IX_ROOT IX_TEMP,&h))return ESP_FAIL;
     const char *head="<gpx version=\"1.1\" creator=\"ESPGeneric\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg>";
@@ -163,7 +178,7 @@ static esp_err_t track_export(eg_inspector_t *x)
     const char *end="</trkseg></trk></gpx>";
     if(!e)e=gps_write(x,h,end,strlen(end));
     if(eg_fs_close(x->fs,IX_OWNER,h))return ESP_FAIL;
-    return e?e:eg_fs_rename(x->fs,id,IX_ROOT IX_TEMP,"User/track.gpx");
+    return e?e:eg_fs_rename(x->fs,id,IX_ROOT IX_TEMP,GPX_PATH);
 }
 /* Read the firmware GPX 1.1 track subset. Parse a bounded point at a time,
  * reject unsupported markup and never replace an active recording. */
@@ -174,12 +189,15 @@ static char *gps_until(char **cursor,const char *delimiter)
     *end=0;*cursor=end+strlen(delimiter);
     return start;
 }
+#ifdef EG_GEO
+#include "geo_places.inc"
+#endif
 static esp_err_t track_import(eg_inspector_t *x)
 {
     eg_gps_t *g=&eg_gps;
     eg_fs_handle_t h;
     if(g->count || (g->clients&GPS_LOG) || x->stage ||
-       eg_fs_open(x->fs,IX_OWNER,disk_id(x,g->volume),"User/track.gpx",EG_FS_OPEN_READ,&h))return ESP_FAIL;
+       eg_fs_open(x->fs,IX_OWNER,disk_id(x,g->volume),GPX_PATH,EG_FS_OPEN_READ,&h))return ESP_FAIL;
     unsigned count=0,len=0;
     bool complete=false;
     char *line=(char*)x->data;
@@ -199,7 +217,7 @@ static esp_err_t track_import(eg_inspector_t *x)
             if(c!='\n'){line[len++]=c;continue;}
             line[len]=0;len=0;
             if(!line[0])continue;
-            if(count==GPS_MAX_POINTS || strchr(line,'&') || strstr(line,"<!"))goto done;
+            if(count==g->capacity || strchr(line,'&') || strstr(line,"<!"))goto done;
             char *p=line;
             if(!count){
                 if(strncmp(p,"<gpx ",5) || !gps_until(&p,"<trk><trkseg>"))goto done;

@@ -1254,6 +1254,7 @@ static int32_t ui_init(void)
 static int32_t ui_stop(void)
 {
 #ifdef EG_GPS
+    if(eg_gps.shutdown && eg_gps.shutdown())return ESP_ERR_INVALID_STATE;
     eg_gps_off();
 #endif
 #ifdef EG_BUILD_HAS_UI_KEYBOARD

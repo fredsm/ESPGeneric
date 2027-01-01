@@ -87,6 +87,9 @@ static bool running(eg_shell_t *s,unsigned i)
 #include "file_jobs.inc"
 #ifdef EG_GPS
 #include "eg_gps.h"
+#ifdef EG_GEO
+#include "geo_state.inc"
+#endif
 static const char *fix_label(void);
 #endif
 #endif
@@ -165,7 +168,7 @@ static void collection(eg_shell_t *s,int y,int height,int gap)
                 else if(i==SH_LIGHT||i==SH_VOLUME||i==SH_TIMEOUT)
                     snprintf(label,sizeof(label),"%s %d%s",controls[i],v,i==SH_TIMEOUT?"s":"%");
                 #ifdef EG_GPS
-                else if(i==SH_GPS)snprintf(label,sizeof(label),"GPS %s",fix_label());
+                else if(i==SH_GPS)snprintf(label,sizeof(label),"GPS %s %u",fix_label(),(unsigned)__builtin_popcount(eg_gps.clients));
 #endif
                 else snprintf(label,sizeof(label),"%s %s",controls[i],v?"ON":"OFF");
             }
@@ -538,6 +541,10 @@ void eg_shell_init(eg_shell_t *s,eg_ui_input_t *router,eg_keyboard_t *keyboard,
 #ifdef EG_MANAGERS
 #ifdef EG_GPS
     gps_restore();
+#ifdef EG_GEO
+    geo.owner=x;eg_gps.shutdown=gps_shutdown;
+    eg_gps.release_map=geo_deactivate;
+#endif
 #endif
     manager_apply(s);
     s->route=MAN(s)->live.layout.start;

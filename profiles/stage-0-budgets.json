@@ -6907,6 +6907,102 @@
       },
       "reference_commit": "a2001ed0bb44e9dd7d152dd26d256977753fd9d3",
       "board": "gps-ui-esp32p4"
+    },
+    "esp32s3/gps-offline-fixture": {
+      "variant": "f8r8-octal",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "gnss-nmea",
+        "gps-offline",
+        "gps-tools",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-rgb",
+        "peripheral-diagnostics",
+        "peripheral-manager",
+        "peripheral-tools",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "storage",
+        "storage-flash",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "uart",
+        "ui-input",
+        "ui-keyboard",
+        "ui-manager",
+        "ui-managers",
+        "ui-render",
+        "ui-shell"
+      ],
+      "baseline": {
+        "image": 472875,
+        "diram": 73735,
+        "bin": 472992
+      },
+      "limit": {
+        "image": 481067,
+        "diram": 75783,
+        "bin": 481184
+      },
+      "reference_commit": "f33adbeab18bfcf40de36ce85202e3dde26304fe",
+      "board": "gps-ui-esp32s3"
+    },
+    "esp32p4/gps-offline-fixture": {
+      "variant": "f16r16-hex",
+      "mode": "generic-configurable",
+      "selected": [
+        "addon-manager",
+        "backlight-pwm",
+        "display",
+        "display-scanout",
+        "gnss-nmea",
+        "gps-offline",
+        "gps-tools",
+        "i2c",
+        "input",
+        "input-gestures",
+        "lcd-dsi",
+        "peripheral-diagnostics",
+        "peripheral-manager",
+        "peripheral-tools",
+        "power",
+        "presentation-power",
+        "reference-tools",
+        "render-basic",
+        "storage",
+        "storage-flash",
+        "tool-runtime",
+        "touch",
+        "touch-capacitive",
+        "uart",
+        "ui-input",
+        "ui-keyboard",
+        "ui-manager",
+        "ui-managers",
+        "ui-render",
+        "ui-shell"
+      ],
+      "baseline": {
+        "image": 532878,
+        "diram": 99712,
+        "bin": 533264
+      },
+      "limit": {
+        "image": 541070,
+        "diram": 101760,
+        "bin": 541456
+      },
+      "reference_commit": "f33adbeab18bfcf40de36ce85202e3dde26304fe",
+      "board": "gps-ui-esp32p4"
     }
   },
   "stage2_storage_reference": {

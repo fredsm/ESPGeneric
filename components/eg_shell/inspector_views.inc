@@ -130,6 +130,14 @@ static void inspect_draw(menu_t *menu)
     case TASKS:{
 #ifdef EG_GPS
         I(0,SH_BLUE,"GPS clients 0x%x",eg_gps.clients);
+#ifdef EG_GEO
+        I(0,SH_CARD,"GPS peak %u B",(unsigned)geo.high);
+        I(0,SH_CARD,"GPS grant %u B",(unsigned)geo.grant);
+        I(0,SH_CARD,"Track RAM %u B",(unsigned)geo.reserved);
+        I(0,SH_CARD,"Tiles %u",eg_gps.tiles);
+        I(0,SH_CARD,"Denied %u",geo.cache.denied);
+        I(0,SH_CARD,"Tile errors %u",geo.cache.errors);
+#endif
         I(0,SH_CARD,"GPS gaps %u",eg_gps.gaps);
         I(0,SH_CARD,"GPS state %u B",(unsigned)sizeof(eg_gps));
 #endif

@@ -1,4 +1,23 @@
 #include "gps_files.inc"
+#ifdef EG_GEO
+#include "geo_ui.inc"
+#endif
+#ifdef EG_GEO
+static esp_err_t gps_shutdown(void)
+{
+    eg_gps_t *g=&eg_gps;
+    geo.aid=0;geo_deactivate();
+    if(g->dirty && track_sync(geo.owner,false)){
+        g->paused=true;g->message="Save pending";
+        return ESP_ERR_INVALID_STATE;
+    }
+    eg_gps_off();
+    if(g->clients)return ESP_ERR_INVALID_STATE;
+    g->count=g->saved=g->cursor=0;g->playing=false;
+    geo_track_free();
+    return ESP_OK;
+}
+#endif
 static void gps_back(eg_shell_t *s)
 {
     eg_managers_t *m=MAN(s);
@@ -50,16 +69,36 @@ static void gps_action(eg_shell_t *s,unsigned a,bool confirmed)
     unsigned v=m->view;
     gps_place_t *place=&g->places[g->index];
     gps_point_t *point=v==GPS_CAR?&g->car:v==GPS_HISTORY?&g->last:&place->point;
+#ifdef EG_GEO
+    if(!confirmed && (a==GP_INSTALL_MAP || a==GP_REMOVE_MAP || a==GP_WPT_IN || a==GP_WPT_OUT)){
+        geo.install_rev=generation(x,g->volume);geo.install_volume=g->volume;
+    }
+    if(confirmed && (a==GP_INSTALL_MAP || a==GP_REMOVE_MAP || a==GP_WPT_IN || a==GP_WPT_OUT) &&
+       (!geo.install_rev || geo.install_volume!=g->volume || geo.install_rev!=generation(x,g->volume))){
+        m->message="Media changed";changed(s);return;
+    }
+    if(!confirmed && (a==GP_INSTALL_MAP || a==GP_WPT_OUT || a==GP_WPT_IN || a==GP_REMOVE_MAP || a==GP_RESTORE || a==GP_BACKUP)){
+        m->confirm=a;changed(s);return;
+    }
+#endif
     if(!confirmed && (a==GP_CLEAR || a==GP_NEW || a==GP_EXPORT ||
         ((a==GP_SAVE || a==GP_COORD) && eg_gps_place_valid(point)) || (a==GP_TOGGLE && (g->clients&GPS_LOG)))){
         m->confirm=a;changed(s);return;
     }
     g->message=NULL;
+#ifdef EG_GEO
+    if((geo.no_map && (a==GP_MAP || a==GP_PACKS)) || (geo.no_log && a==GP_TRACK)){
+        g->message="Disabled";changed(s);return;
+    }
+#endif
     if(a>=GP_DETAILS && a<=GP_SKY){
         if(a==GP_PLAY){g->cursor=0;g->route=0;}
         inspect_open(s,GPS_HOME+a-GP_TOGGLE);return;
     }
     esp_err_t e=ESP_OK;
+#ifdef EG_GEO
+    if(a==GP_RECOVER || a==GP_IMPORT || (a==GP_START && !g->low))geo_track_prepare(x);
+#endif
     switch(a){
     case GP_TOGGLE:
         if(g->clients){
@@ -69,7 +108,7 @@ static void gps_action(eg_shell_t *s,unsigned a,bool confirmed)
         break;
     case GP_MODE:
         if(g->clients)g->message="Stop GPS first";
-        else if(g->fetch)g->mode=(g->mode+1)%3;
+        else if(g->fetch && g->read)g->mode=(g->mode+1)%3;
         break;
     case GP_SCENE:if(g->scene)g->scene(g->scenario+1);break;
     case GP_DISK:if(!(g->clients&GPS_LOG))g->volume^=1;break;
@@ -149,10 +188,41 @@ static void gps_action(eg_shell_t *s,unsigned a,bool confirmed)
         if(a==GP_SOUTH && g->pan_y<4096)g->pan_y+=32;
         s->page=0;break;
     case GP_CENTER:g->pan_x=g->pan_y=0;s->page=0;break;
+#ifdef EG_GEO
+    case GP_SYNC:g->sync_time=!g->sync_time;break;
+    case GP_AID:case GP_BACKUP:case GP_RESTORE:
+        if(!g->clients || !g->tx_mga || !g->assist || g->mode==1)g->message="Start wired GPS";
+        else if(!geo.aid){
+            geo.aid=a-GP_AID+1;geo.deadline=s->now+1000000;g->message="Pending";
+        }
+        break;
+    case GP_CANCEL_AID:geo.aid=0;g->message="Cancelled";break;
+    case GP_WPT_OUT:e=export_places(x);if(!e)g->message="Places exported";break;
+    case GP_WPT_IN:e=import_places(x);if(!e)g->message="Places imported";break;
+    case GP_INSTALL_MAP:
+        g->message=geo_refresh(x,4,g->volume,true)?"Map installed":"Check staged map";break;
+    case GP_REMOVE_MAP:
+        if(x->stage || (geo.provider && g->volume==geo.volume))g->message="Close layer first";
+        else e=eg_fs_remove(x->fs,disk_id(x,g->volume),"User/map.pmtiles");
+        break;
+    case GP_ARCHIVE:case GP_FOLDER:case GP_SPLIT:
+        if(geo_refresh(x,a-GP_ARCHIVE+1,g->volume,true)){inspect_open(s,GPS_MAP_VIEW);return;}
+        g->message="Tile unavailable";break;
+    case GP_LAYERS:geo.overlay=!geo.overlay;break;
+    case GP_TILE_OFF:geo_deactivate();break;
+    case GP_TRIP:if(!g->count && !(g->clients&GPS_LOG))geo.trip=(geo.trip+1)%4;break;
+    case GP_MAP_ENABLE:geo.no_map=!geo.no_map;if(geo.no_map)geo_deactivate();break;
+    case GP_LOG_ENABLE:if(!(g->clients&GPS_LOG))geo.no_log=!geo.no_log;else g->message="Stop logger first";break;
+    case GP_UNITS:geo.miles=!geo.miles;break;
+    case GP_REMIND:geo.no_reminder=!geo.no_reminder;break;
+#endif
     case GP_LOAD:e=map_load(x);if(!e){inspect_open(s,GPS_MAP_VIEW);return;}break;
     case GP_UNLOAD:g->pack_count=0;break;
     default:return;
     }
+#ifdef EG_GEO
+    if(a==GP_NEW || (e && !g->count && !(g->clients&GPS_LOG)))geo_track_free();
+#endif
     if(e && !g->message)g->message=e==ESP_ERR_NOT_SUPPORTED?"Unsupported":"Operation failed";
     if(s->route==SH_MANAGE)m->message=g->message;
     s->services->value[SH_GPS]=g->power?!!g->clients:-1;
@@ -182,7 +252,12 @@ static void gps_tick(eg_shell_t *s)
     if(!eg_managers_allowed(m,EG_REF_GPS)){
         if(g->clients&GPS_LOG)gps_stop_log(s);
         eg_gps_off();
+#ifdef EG_GEO
+        if(!g->dirty)gps_shutdown();
+        else geo_deactivate();
+#endif
         if(v>=GPS_HOME)eg_shell_home(s);
+        return;
     }
     unsigned keep=v==GPS_CAR?GPS_FIND:(v==GPS_POINTS || v==GPS_PLAY)?GPS_NAV:v==GPS_MAP_VIEW?GPS_MAP:0;
     if(s->sleeping){
@@ -197,13 +272,32 @@ static void gps_tick(eg_shell_t *s)
     unsigned drop=(g->clients&(GPS_MAP|GPS_NAV|GPS_FIND))&~keep;
     if(drop){eg_gps_request(drop,false,s->now);g->following=false;}
     g->low=s->services->pressure;
+    g->sat_limit=g->low?4:16;
+    if(g->stream.count>g->sat_limit)g->stream.count=g->sat_limit;
     eg_gps_poll(s->now);
+#ifdef EG_GEO
+    if(g->history && g->last.utc.year)(void)eg_gps_history_age(s->now);
+#endif
     if((g->clients&GPS_LOG) && g->dirty && !g->paused && !IX(s)->stage){
         if(track_sync(IX(s),false)){g->paused=true;g->message="Storage interrupted";}
     }
-    if(g->history && g->fresh && g->store && s->now>=g->checkpoint){
-        g->checkpoint=s->now+300000000;gps_save();
+    if(g->history && eg_gps_qualified() && g->store && s->now>=g->checkpoint){
+        g->checkpoint=s->now+300000000;if(gps_save())g->message="History write failed";
     }
+#ifdef EG_GEO
+    if(geo.aid){
+        if(v!=GPS_ASSIST || !g->clients || s->sleeping || g->low || !g->tx_mga || !g->assist){
+            geo.aid=0;g->message="Cancelled";
+        }else if(s->now>=geo.deadline){
+            geo.aid=0;g->message="Ack timeout";
+        }else if(geo.aid<=3 && s->now+750000>=geo.deadline){
+            int result=g->assist(geo.aid,s->now);
+            geo.aid=result?0:4;
+            g->message=result>0?"Verified":result<0?"Rejected":"Waiting for ACK";
+        }
+    }
+    geo_poll(IX(s),v,s->sleeping,s->now);
+#endif
     if(v!=GPS_PLAY)g->playing=false;
     uint64_t delay=g->playing && g->cursor+1<g->count?
         eg_gps_elapsed(&g->track[g->cursor],&g->track[g->cursor+1]):0;

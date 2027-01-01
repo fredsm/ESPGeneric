@@ -14,7 +14,9 @@ def package(app, sdl, lvgl, output, crypto_license):
             raise ValueError("Expected a single OpenSSL runtime")
         bundle.write(libraries[0], libraries[0].name)
         bundle.write(crypto_license, "OPENSSL-LICENSE.txt")
-        for name in ('walkthrough.txt', 'mono.txt', 'managers.txt', 'inspector.txt', 'gps.txt', 'gps-workload.txt', 'import_layout.py', 'README.md', 'CALLISTO-LICENSE.txt'):
+        stb = (ROOT.parent / "components/eg_geo/callisto/third_party/stb_image.h").read_text(encoding="utf-8")
+        bundle.writestr("STB-LICENSE.txt", stb[stb.rindex("ALTERNATIVE A"):].split("ALTERNATIVE B")[0])
+        for name in ('walkthrough.txt', 'mono.txt', 'managers.txt', 'inspector.txt', 'gps.txt', 'geo.txt', 'endurance.txt', 'gps_bridge.py', 'gps-workload.txt', 'import_layout.py', 'README.md', 'CALLISTO-LICENSE.txt'):
             bundle.write(ROOT / name, name)
         bundle.write(sdl / 'LICENSE.txt', 'SDL2-LICENSE.txt')
         if lvgl:

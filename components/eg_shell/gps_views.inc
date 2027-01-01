@@ -32,12 +32,26 @@ static void gps_position(menu_t *menu,gps_point_t p)
     if(p.flags==GPS_MANUAL_POINT){row(menu,0,SH_DIM,"Manual position");return;}
     row(menu,0,SH_DIM,"%02u:%02u:%02u UTC",p.utc.hour,p.utc.minute,p.utc.second);
 }
+static bool gps_us_units(void)
+{
+#ifdef EG_GEO
+    return geo.miles;
+#else
+    return false;
+#endif
+}
+static unsigned display_distance(double meters)
+{
+    double value=gps_us_units()?meters*3.280839895:meters;
+    return value>UINT32_MAX?UINT32_MAX:(unsigned)value;
+}
 static void guidance(menu_t *menu,gps_point_t destination)
 {
     if(!eg_gps_qualified()){row(menu,0,SH_DIM,"Waiting for fix");return;}
     double bearing;
     unsigned distance=(unsigned)eg_gps_distance(eg_gps_point(),destination,&bearing);
-    row(menu,0,SH_TEAL,distance<=5?"Within 5 m":"Direct %u m",distance);
+    if(distance<=5)row(menu,0,SH_TEAL,gps_us_units()?"Within 16 ft":"Within 5 m");
+    else row(menu,0,SH_TEAL,gps_us_units()?"Direct %u ft":"Direct %u m",display_distance(distance));
     if(distance>5)row(menu,0,SH_BLUE,"Bearing %03u deg",(unsigned)bearing);
 }
 static void gps_rows(menu_t *menu)
@@ -50,10 +64,16 @@ static void gps_rows(menu_t *menu)
     switch(v){
     case GPS_HOME:
         G(GP_TOGGLE,g->clients?SH_TEAL:SH_BLUE,"%s  %s",fix_label(),g->clients?"Stop":"Start");
-        if(g->fresh)G(0,SH_CARD,"%u km/h   %u sat",(unsigned)(g->live.speed_mmps*36u/10000),g->live.satellites);
+        if(g->fresh)G(0,SH_CARD,gps_us_units()?"%u mph   %u sat":"%u km/h   %u sat",(unsigned)(g->live.speed_mmps/(gps_us_units()?447.04:277.7777778)),g->live.satellites);
         G(GP_DETAILS,SH_CARD,"Satellite details");
+#ifdef EG_GEO
+        if(!geo.no_map)
+#endif
         G(GP_MAP,SH_BLUE,"Maps");
         G(GP_POINTS,SH_CARD,"Waypoints");
+#ifdef EG_GEO
+        if(!geo.no_log)
+#endif
         G(GP_TRACK,recording?SH_TEAL:SH_CARD,recording?"Recording %u pts":"Track Logger",g->count);
         G(GP_CAR,SH_CARD,"Car Finder");
         if(g->simulated)G(GP_SCENE,SH_BLUE,"Sim: %s",scenes[g->scenario]);
@@ -61,12 +81,16 @@ static void gps_rows(menu_t *menu)
             G(0,SH_BLUE,g->external?"External JSON":"NMEA");
             gps_position(menu,eg_gps_point());
             G(0,SH_DIM,"Age %u ms",(unsigned)((s->now-g->live.sampled_us)/1000));
-            if(g->live.available&EG_GNSS_SPEED)G(0,SH_CARD,"%u km/h",(unsigned)(g->live.speed_mmps*36u/10000));
+            if(g->live.available&EG_GNSS_SPEED)G(0,SH_CARD,gps_us_units()?"%u mph":"%u km/h",(unsigned)(g->live.speed_mmps/(gps_us_units()?447.04:277.7777778)));
             if((g->live.available&EG_GNSS_HEADING) && g->live.speed_mmps>500)
                 G(0,SH_CARD,"Course %u deg",(unsigned)(g->live.heading_mdeg/1000));
-            if(g->live.available&EG_GNSS_ALTITUDE)G(0,SH_CARD,"Altitude %d m",(int)(g->live.altitude_mm/1000));
+            if(g->live.available&EG_GNSS_ALTITUDE)G(0,SH_CARD,gps_us_units()?"Altitude %d ft":"Altitude %d m",(int)(g->live.altitude_mm/(gps_us_units()?304.8:1000.)));
         }
-        G(GP_PACKS,SH_CARD,"Map Packages");G(GP_HISTORY,SH_CARD,"History");
+#ifdef EG_GEO
+        if(!geo.no_map)
+#endif
+        G(GP_PACKS,SH_CARD,"Map Packages");
+        G(GP_HISTORY,SH_CARD,"History");
         G(GP_ASSIST,SH_CARD,"Assistance");G(GP_SOURCE,SH_CARD,"Receiver settings");
         break;
     case GPS_DETAILS:
@@ -75,10 +99,13 @@ static void gps_rows(menu_t *menu)
         if(r->hdop)G(0,SH_CARD,"HDOP %u.%02u",r->hdop/100,r->hdop%100);
         if(r->sigma)G(0,SH_CARD,"Sigma %u.%02u m",r->sigma/100,r->sigma%100);
         if(g->first)G(0,SH_BLUE,"First fix %u ms",(unsigned)((g->first-g->start)/1000));
+        G(0,SH_DIM,"Signal dB-Hz");
         G(0,SH_DIM,"Good %u Bad %u",r->good,r->bad);
         G(0,SH_DIM,"Poll gaps %u",g->gaps);
         for(unsigned i=0;i<r->count;i++)
-            G(0,r->sky[i].signal>=35?SH_TEAL:SH_CARD,"SV %02u  %u dB-Hz",r->sky[i].id,r->sky[i].signal);
+            G(0,r->sky[i].signal>=35?SH_TEAL:SH_CARD,"G%c%02u %u %.*s",
+                r->sky[i].constellation,r->sky[i].id,r->sky[i].signal,
+                (int)((r->sky[i].signal+9)/10),"##########");
         break;
     case GPS_MAP_VIEW:case GPS_SKY:{
         unsigned rows=menu->rows;
@@ -90,6 +117,9 @@ static void gps_rows(menu_t *menu)
             if(footer){
                 char label[26];
                 if(v==GPS_SKY)snprintf(label,sizeof(label),"N up / %u visible",r->visible);
+#ifdef EG_GEO
+                else if(geo.provider)snprintf(label,sizeof(label),"Z%u / %.16s",g->zoom,geo.visible?geo.attribution:"Missing tile");
+#endif
                 else snprintf(label,sizeof(label),"Z%u / %.16s",g->zoom,g->pack_count?g->credit:"Grid only");
                 cell(s,menu->g,menu->bar+menu->h*rows-menu->g-footer,s->w-2*menu->g,footer,GP_CANVAS+20,SH_DIM,label);
             }
@@ -103,6 +133,13 @@ static void gps_rows(menu_t *menu)
         }
         G(GP_ZOOM,SH_TEAL,"Zoom %u",g->zoom);
         G(GP_CENTER,SH_BLUE,"Recenter");
+#ifdef EG_GEO
+        {
+            double meters=cos(map_center().lat*1.7453292519943295e-9)*40075016.686/ldexp(256.,g->zoom);
+            G(0,SH_DIM,geo.miles?"48 px = %u ft":"48 px = %u m",display_distance(48*meters));
+            if(g->fresh && !g->external && r->sigma)G(0,SH_CARD,"Sigma %u cm",r->sigma);
+        }
+#endif
         G(GP_EAST,SH_CARD,"East");G(GP_WEST,SH_CARD,"West");
         G(GP_NORTH,SH_CARD,"North");G(GP_SOUTH,SH_CARD,"South");
         G(GP_PACKS,SH_BLUE,"Map Packages");G(GP_POINTS,SH_CARD,"Waypoints");
@@ -112,6 +149,28 @@ static void gps_rows(menu_t *menu)
         break;}
     case GPS_PACKS:
         G(GP_DISK,SH_BLUE,g->volume?"SD card":"Internal");
+#ifdef EG_GEO
+        G(GP_ARCHIVE,SH_BLUE,"Open PMTiles");
+        G(GP_FOLDER,SH_BLUE,"Open PNG folder");
+        G(GP_SPLIT,SH_BLUE,"Open split archive");
+        G(0,SH_DIM,"%s",providers[geo.provider]);
+        if(geo.provider){
+            G(0,SH_CARD,"%s",geo.attribution);
+            G(0,SH_DIM,"Z%u - %u",geo.min_zoom,geo.max_zoom);
+            G(GP_TILE_OFF,SH_DANGER,"Close tile layer");
+        }
+        {
+            eg_inspector_t *x=IX(s);eg_fs_info_t stat;
+            uint8_t id=disk_id(x,g->volume);
+            if(!x->stage && !eg_fs_stat(x->fs,id,"User/incoming.pmtiles",&stat))
+                G(GP_INSTALL_MAP,SH_BLUE,"Install staged map");
+            if(!x->stage && !eg_fs_stat(x->fs,id,"User/map.pmtiles",&stat)){
+                G(0,SH_DIM,"PMTiles %u KiB",(unsigned)(stat.size/1024));
+                G(GP_REMOVE_MAP,SH_DANGER,"Remove map.pmtiles");
+            }
+        }
+        G(GP_LAYERS,SH_CARD,"Lines %s",geo.overlay?"above":"below");
+#endif
         G(0,SH_DIM,"User/map.egm");
         G(GP_LOAD,SH_TEAL,"Load vector pack");
         G(0,SH_CARD,"%u vertices",g->pack_count);
@@ -137,25 +196,46 @@ static void gps_rows(menu_t *menu)
             gps_position(menu,point);
             G(GP_CLEAR,SH_DANGER,"Clear saved position");
         }
+#ifdef EG_GEO
+        if(!car){
+            G(GP_DISK,SH_CARD,"%s",g->volume?"SD card":"Internal");
+            G(GP_WPT_OUT,SH_BLUE,"Export places.gpx");
+            G(GP_WPT_IN,SH_DANGER,"Replace from GPX");
+        }
+#endif
         break;}
     case GPS_TRACK:
         if(recording){
             G(GP_STOP,SH_DANGER,"Stop and save");G(GP_PAUSE,SH_BLUE,g->paused?"Resume":"Pause");
+#ifdef EG_GEO
+            if(!geo.no_reminder)
+#endif
             if(g->reminder)G(0,SH_CARD,"Stationary 15 min");
         }else{
             if(!g->count)G(GP_START,SH_TEAL,"Start recording");
             else{G(GP_PLAY,SH_TEAL,"Playback");G(GP_NEW,SH_DANGER,"Clear session");}
+#ifdef EG_GEO
+            if(!g->count){
+                G(GP_TRIP,SH_CARD,"Trip slot %u / 4",geo.trip+1);
+                eg_inspector_t *x=IX(s);
+                for(unsigned i=0;i<4;i++){
+                    eg_fs_info_t info;
+                    if(!x->stage && !eg_fs_stat(x->fs,disk_id(x,g->volume),trips[i],&info))
+                        G(0,SH_DIM,"Trip %u %u bytes",i+1,(unsigned)info.size);
+                }
+            }
+#endif
             G(GP_INTERVAL,SH_CARD,"Interval %u s",g->interval);
             G(GP_DISK,SH_BLUE,g->volume?"SD card":"Internal");
-            if(g->count)G(GP_EXPORT,SH_CARD,"Export track.gpx");
-            else{G(GP_RECOVER,SH_CARD,"Recover track");G(GP_IMPORT,SH_CARD,"Import track.gpx");}
+            if(g->count)G(GP_EXPORT,SH_CARD,"Export trip GPX");
+            else{G(GP_RECOVER,SH_CARD,"Recover track");G(GP_IMPORT,SH_CARD,"Import trip GPX");}
         }
-        G(0,SH_CARD,"%u / %u points",g->count,GPS_MAX_POINTS);
+        G(0,SH_CARD,"%u / %u points",g->count,g->capacity);
         if(g->count>1){
             double length=0;
             for(unsigned i=1;i<g->count;i++)if(!(g->track[i].flags&128))
                 length+=eg_gps_distance(g->track[i-1],g->track[i],NULL);
-            G(0,SH_BLUE,"Distance %u m",(unsigned)length);
+            G(0,SH_BLUE,gps_us_units()?"Distance %u ft":"Distance %u m",display_distance(length));
             G(0,SH_CARD,"Elapsed %llu s",(unsigned long long)(eg_gps_elapsed(g->track,g->track+g->count-1)/1000000));
         }
         G(0,SH_DIM,"%s",fix_label());
@@ -172,10 +252,10 @@ static void gps_rows(menu_t *menu)
                 else{
                     bool arrived=progress.remaining<=5 && progress.offset<=5;
                     if(arrived)G(0,SH_TEAL,"Segment complete");
-                    else if(progress.offset>30)G(0,SH_DANGER,"Off route %u m",(unsigned)progress.offset);
+                    else if(progress.offset>30)G(0,SH_DANGER,gps_us_units()?"Off route %u ft":"Off route %u m",display_distance(progress.offset));
                     else G(0,SH_TEAL,"On route");
-                    G(0,SH_BLUE,"Remaining %u m",(unsigned)progress.remaining);
-                    G(0,SH_CARD,"Along %u m",(unsigned)progress.along);
+                    G(0,SH_BLUE,gps_us_units()?"Remaining %u ft":"Remaining %u m",display_distance(progress.remaining));
+                    G(0,SH_CARD,gps_us_units()?"Along %u ft":"Along %u m",display_distance(progress.along));
                     if(!arrived)G(0,SH_CARD,"Bearing %03u deg",(unsigned)progress.bearing);
                 }
             }
@@ -190,12 +270,31 @@ static void gps_rows(menu_t *menu)
     case GPS_HISTORY:
         G(GP_RETAIN,SH_BLUE,g->history?"Remember: on":"Remember: off");
         if(eg_gps_point_valid(&g->last)){
+#ifdef EG_GEO
+            int64_t age=eg_gps_history_age(s->now);
+            if(!eg_gps_point_valid(&g->last))break;
+            if(age>=0)G(0,SH_CARD,"Age %u s",(unsigned)age);
+#endif
             G(0,SH_DIM,"Last known only");gps_position(menu,g->last);
             G(0,SH_CARD,"%04u-%02u-%02u",g->last.utc.year,g->last.utc.month,g->last.utc.day);
             G(0,SH_DIM,"%s",g->source==2?"External":g->source==1?"NMEA":"Source unknown");G(GP_CLEAR,SH_DANGER,"Forget position");
         }else G(0,SH_DIM,"No stored position");
         break;
     case GPS_ASSIST:
+#ifdef EG_GEO
+        if(g->tx_mga && g->assist){
+            G(0,SH_BLUE,g->simulated?"Simulated MGA":"MGA receiver");
+            if(geo.aid)G(GP_CANCEL_AID,SH_DANGER,"Cancel request");
+            else{
+                G(GP_AID,SH_TEAL,"Apply prediction");
+                G(GP_BACKUP,SH_CARD,"Backup receiver");
+                G(GP_RESTORE,SH_CARD,"Restore receiver");
+            }
+            int64_t age=eg_gps_history_age(s->now);
+            G(0,SH_DIM,age>=0 && age<=300?"Recent position":"No recent position");
+            break;
+        }
+#endif
         G(0,SH_BLUE,"Passive NMEA");
         G(0,SH_CARD,"TX unsupported");
         G(0,SH_DIM,"No aid commands");
@@ -205,7 +304,17 @@ static void gps_rows(menu_t *menu)
         G(0,SH_BLUE,"%s",g->device?g->device:"No receiver");
         G(0,SH_CARD,"Generation %u",g->generation);
         G(0,SH_CARD,"Clients 0x%x",g->clients);
-        if(g->fetch)G(GP_MODE,SH_TEAL,"Mode %s",g->mode==1?"External":g->mode==2?"Hybrid":"Internal");
+#ifdef EG_GEO
+        if(g->observe)G(GP_SYNC,SH_CARD,"GNSS time %s",g->sync_time?"on":"off");
+        G(0,SH_CARD,"Input %u B",g->received);
+        G(0,SH_CARD,"Rejected %u",g->rejected);
+        G(0,SH_CARD,"Queue peak %u",g->queue_peak);
+        G(GP_MAP_ENABLE,SH_CARD,"Maps %s",geo.no_map?"off":"on");
+        G(GP_LOG_ENABLE,SH_CARD,"Logger %s",geo.no_log?"off":"on");
+        G(GP_REMIND,SH_CARD,"Reminder %s",geo.no_reminder?"off":"on");
+        G(GP_UNITS,SH_CARD,"Units %s",geo.miles?"US":"Metric");
+#endif
+        if(g->fetch)G(g->read?GP_MODE:0,SH_TEAL,"Mode %s",g->mode==1?"External":g->mode==2?"Hybrid":"Internal");
         else G(0,SH_DIM,"No external provider");
         if(g->simulated)G(GP_SCENE,SH_TEAL,"%s",scenes[g->scenario]);
         break;

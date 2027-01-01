@@ -1,7 +1,7 @@
 /* Memory-only FAT substitute. No path from the UI reaches a host filesystem. */
 #include "eg_fs.h"
 #include <ctype.h>
-typedef struct {char path[256];unsigned n;bool dir;unsigned char bytes[8192];} node_t;
+typedef struct {char path[256];unsigned n;bool dir;unsigned char bytes[262144];} node_t;
 typedef struct {node_t *file;unsigned pos;} cursor_t;
 typedef struct {node_t nodes[32];cursor_t cursors[4];bool online,readonly;} disk_t;
 static disk_t disks[2];
@@ -103,7 +103,7 @@ static esp_err_t delete_node(void *c,const char *p){return change_node(c,p,NULL)
 static esp_err_t space_node(void *c,uint64_t *total,uint64_t *avail,uint64_t *limit)
 {
     disk_t *d=c;*total=*avail=32*8192;
-    for(unsigned i=0;i<32;i++)if(d->nodes[i].path[0])*avail-=d->nodes[i].n;
+    for(unsigned i=0;i<32;i++)if(d->nodes[i].path[0])*avail=d->nodes[i].n>*avail?0:*avail-d->nodes[i].n;
     *limit=d->readonly || quota<16?0:*avail>8192?*avail-8192:0;return ESP_OK;
 }
 static void seed_disk(unsigned i)
@@ -115,8 +115,8 @@ static void seed_disk(unsigned i)
     assert(add_node(d,"User/Notes",true));
     if(!i){
         f=add_node(d,"User/sample.bin",false);
-        for(unsigned j=0;j<sizeof(f->bytes);j++)f->bytes[j]=j;
-        f->n=sizeof(f->bytes);
+        for(unsigned j=0;j<8192;j++)f->bytes[j]=j;
+        f->n=8192;
         assert(add_node(d,"User/empty",false));
         assert(add_node(d,"User/Notes/log.txt",false));
     }

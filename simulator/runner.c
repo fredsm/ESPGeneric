@@ -54,6 +54,7 @@ static const char *routes[]={"home","favorites","status","tools","recent","quick
 #include "manager_host.inc"
 #include "volumes.inc"
 #include "gps_host.inc"
+#include "gps_provider.inc"
 static size_t sim_grant(bool low){return low?64:psram?512:128;}
 
 void eg_memory_snapshot(eg_memory_info_t *m)
@@ -162,6 +163,7 @@ static void init(unsigned w,unsigned h)
     const eg_addon_descriptor_t *groups=eg_reference_addons(&n);
     assert(!eg_addons_init(&addons,&tools,&preferences,groups,n));
     eg_gps.store=sim_gps_store;eg_gps.fetch=external_fixture;eg_gps.scene=gps_scenario;eg_gps.power=sim_gps_power;eg_gps.read=sim_gps_read;eg_gps.simulated=true;
+    eg_gps.clock_us=sim_clock_us;eg_gps.assist=sim_assist;eg_gps.tx_mga=true;
     eg_gps.device="Simulator";
     setup_disks();
     inspector=(eg_inspector_t){.fs=&volumes,.events=&events,.installed=psram,.enabled=psram,.exchange=1,
@@ -192,6 +194,8 @@ static void shutdown_ui(void)
     assert(!eg_ui_input_shutdown(&router) && !eg_keyboard_shutdown(&keyboard));
     assert(!eg_ui_shutdown(&ui) && !eg_input_shutdown(&input) && eg_tools_shutdown(&tools));
     assert(!eg_display_shutdown(&display));
+    if(eg_gps.shutdown && !eg_gps.dirty)assert(!eg_gps.shutdown());
+    if(eg_gps.release_map)eg_gps.release_map();
     eg_gps_off();assert(starts==stops);
     eg_inspector_stop(&inspector);
     assert(!eg_storage_shutdown(&volumes));
@@ -503,7 +507,9 @@ static void gps_workload(void)
     eg_shell_home(&shell);swipe('u');pick(68);select_sample(false);
     assert(inspector.stage);inject(8);
     tap(2,false);swipe('u');pick(69);pick(82);
-    unsigned steps=0,peak=0;
+    unsigned steps=0,peak=0,rx=eg_gps.received,tx=generated_bytes,drops=input.rejected;
+    size_t min_free=SIZE_MAX,min_block=SIZE_MAX;
+    double copy_start=clock_us(),copy_us=0,max_pan=0;
     uint64_t bytes=transferred;
     double start=clock_us();
     while(inspector.stage || steps<140){
@@ -511,9 +517,19 @@ static void gps_workload(void)
         assert(eg_events_post(&events,(eg_event_t){.type=EG_EVENT_CONNECTION_STATE,.detail=steps%2}));
         if(!(steps%8))inject(4);
         if(steps==34)inject(8);
-        if(!(steps%20)){pick(108);paint();}
+        if(!(steps%20)){
+            double begin=clock_us();
+            pick(108);paint();
+            double latency=clock_us()-begin;
+            if(latency>max_pan)max_pan=latency;
+        }
         if(steps==60 || steps==70)inject(3);
         advance(50);
+        if(!inspector.stage && !copy_us)copy_us=clock_us()-copy_start;
+        eg_memory_info_t memory;
+        eg_memory_snapshot(&memory);
+        if(memory.internal.free<min_free)min_free=memory.internal.free;
+        if(memory.internal.largest_free<min_block)min_block=memory.internal.largest_free;
         unsigned pending=eg_gps.count-eg_gps.saved;
         if(pending>peak)peak=pending;
     }
@@ -524,8 +540,44 @@ static void gps_workload(void)
     assert(!eg_fs_owner_has_handles(&volumes,IX_OWNER));
     tap(1,false);pick(85);pick(99);
     assert(!eg_gps.clients && starts==stops);
+    assert(generated_bytes!=tx && generated_bytes-tx==eg_gps.received-rx && input.rejected==drops);
+    printf("GPS host rx=%u lost=0 input_drops=0 max_pan_us=%.1f copy_KiB_s=%.1f gps_bytes=%zu model_min_free=%zu model_min_block=%zu\n",
+        generated_bytes-tx,max_pan,copy_us>0?8000000.0/copy_us:0.0,sizeof(eg_gps),min_free,min_block);
     printf("GPS concurrent bytes=8192 steps=%u samples=%u peak_pending=%u display_bytes=%llu elapsed_us=%.1f gaps=0\n",
         steps,eg_gps.saved,peak,(unsigned long long)(transferred-bytes),clock_us()-start);
+}
+static bool fixture_read(void *data,uint64_t offset,void *out,size_t length)
+{
+    if(offset>sizeof fixture_archive || length>sizeof fixture_archive-offset)return false;
+    memcpy(out,(const uint8_t*)data+offset,length);return true;
+}
+static void geo_contracts(void)
+{
+    geo_cache_t cache={.limit=32768};
+    unsigned x=atoi(TILE_X),y=atoi(TILE_Y);
+    uint8_t bytes[sizeof fixture_archive];
+    memcpy(bytes,fixture_archive,sizeof bytes);
+    assert(eg_geo_load(&cache,fixture_read,bytes,sizeof bytes,true,16,x,y));
+    uint8_t *original=cache.tile.pixels;
+    size_t retained=cache.used;
+    bytes[97]=2;
+    assert(!eg_geo_load(&cache,fixture_read,bytes,sizeof bytes,true,16,x,y));
+    bytes[97]=1;bytes[15]=255;
+    assert(!eg_geo_load(&cache,fixture_read,bytes,sizeof bytes,true,16,x,y));
+    bytes[15]=0;
+    assert(!eg_geo_load(&cache,fixture_read,bytes,sizeof bytes-1,true,16,x,y));
+    assert(!eg_geo_load(&cache,fixture_read,bytes,sizeof bytes,true,16,x+1,y));
+    cache.limit=retained;
+    assert(!eg_geo_load(&cache,fixture_read,bytes,sizeof bytes,true,16,x,y));
+    assert(cache.denied && cache.tile.pixels==original && cache.used==retained);
+    eg_geo_clear(&cache);assert(!cache.used);
+    uint8_t bad[sizeof fixture_prediction];
+    memcpy(bad,fixture_prediction,sizeof bad);bad[15]^=1;
+    assert(!eg_geo_prediction(bad,sizeof bad,2027,1,1));
+    assert(!eg_geo_prediction(fixture_prediction,sizeof bad,2027,1,2));
+    assert(!eg_geo_database(fixture_database,sizeof fixture_database,17,1798761600,1799061600,17));
+    assert(!eg_geo_ack(fixture_prediction,sizeof bad,fixture_restore_ack,sizeof fixture_restore_ack));
+    printf("Map rollback, cache release and assistance validation passed peak=%u\n",(unsigned)cache.peak);
 }
 static void replay(const char *name)
 {
@@ -546,6 +598,41 @@ static void replay(const char *name)
         else if(!strcmp(op,"list"))assert(shell.list==!!n);
         else if(!strcmp(op,"profile"))assert(!strcmp(managers.live.profiles.slot[0].name,arg));
         else if(!strcmp(op,"inspector"))inspector_test();
+        else if(!strcmp(op,"geotest"))geo_contracts();
+        else if(!strcmp(op,"rejectfix"))assert(!eg_gps.fresh && eg_gps.rejected);
+        else if(!strcmp(op,"expired"))assert(!eg_gps.fresh && !eg_gps.external);
+        else if(!strcmp(op,"neighbor")){
+            assert(add_node(disks,"User/tiles/16/10483",true));
+            seed_file("User/tiles/16/10483/" TILE_Y ".png",fixture_png,sizeof(fixture_png));
+        }
+        else if(!strcmp(op,"tiles"))assert(eg_gps.tiles==n);
+        else if(!strcmp(op,"longtrack")){
+            assert(eg_gps.capacity>128);
+            for(unsigned i=0;i<130;i++)advance(1000);
+            assert(eg_gps.count>=128 && eg_gps.saved==eg_gps.count && !eg_gps.gaps);
+            printf("Long track %u of %u points\n",eg_gps.count,eg_gps.capacity);
+        }
+        else if(!strcmp(op,"many"))assert(eg_gps.count>=128);
+        else if(!strcmp(op,"poweroff")){
+            assert(eg_gps.shutdown && eg_gps.clients && eg_gps.capacity>96);
+            write_fault=true;
+            advance(1100);
+            assert(eg_gps.dirty && eg_gps.shutdown()!=ESP_OK && eg_gps.count);
+            write_fault=false;
+            assert(!eg_gps.shutdown() && !eg_gps.count && !eg_gps.tiles && !eg_gps.clients);
+            assert(eg_gps.track==eg_gps.base && starts==stops);
+            puts("Shutdown retry and release passed");
+        }
+        else if(!strcmp(op,"aidfault"))aid_fault=n;
+        else if(!strcmp(op,"sent"))assert(aid_commands==n);
+        else if(!strcmp(op,"notice"))assert(eg_gps.message && strstr(eg_gps.message,arg));
+        else if(!strcmp(op,"damage")){
+            node_t *f=lookup(disks,n==1?"User/map.pmtiles.002":"User/places.gpx");
+            assert(f && f->n);
+            if(n==1)f->n=0;else f->bytes[0]='!';
+        }
+        else if(!strcmp(op,"savedplace"))assert(eg_gps_place_valid(&eg_gps.places[0].point));
+        else if(!strcmp(op,"tripok"))assert(lookup(disks,"User/trip2.egt") && eg_gps.count);
         else if(!strcmp(op,"gpswork"))gps_workload();
         else if(!strcmp(op,"gpscheck")){
             assert(eg_gps_qualified() && eg_gps.stream.bad && eg_gps.stream.count==8);
@@ -631,6 +718,9 @@ int main(int argc,char **argv)
         else if(!strcmp(argv[i],"--psram") && i+1<argc)psram=atoi(argv[++i]);
         else if(!strcmp(argv[i],"--replay") && i+1<argc)file=argv[++i];
         else if(!strcmp(argv[i],"--stress") && i+1<argc)cycles=atoi(argv[++i]);
+        else if(!strcmp(argv[i],"--gps-snapshot") && i+1<argc){
+            if(!snapshot_configure(argv[++i],getenv("EG_GPS_KEY")))return 2;
+        }
         else if(!strcmp(argv[i],"--state"))persist=true;
         else if(!strcmp(argv[i],"--card") && i+1<argc)card_file=argv[++i];
         else if(!strcmp(argv[i],"--lvgl"))compare=true;
@@ -642,7 +732,12 @@ int main(int argc,char **argv)
     if(compare)return 2;
 #endif
     if(!file && !cycles && !smoke)persist=true;
+    if(snapshot_path && (cycles || smoke))return 2;
     init(w,h);
+    if(snapshot_path){
+        eg_gps.clock_us=system_utc_us;assert(!eg_gps_provider(snapshot_fetch,false));
+        eg_gps.device="Signed GPS feed";
+    }
     now=1;advance(0);
     printf("geometry=%ux%u psram_mib=%u shell=%zu scratch=%zu\n",w,h,psram,sizeof(shell),sizeof(scratch));
     paint();
@@ -656,6 +751,7 @@ int main(int argc,char **argv)
 #endif
     }
     shutdown_ui();
+    OPENSSL_cleanse(snapshot_key,sizeof(snapshot_key));
     printf("packets=%llu bytes=%llu faults=%u\n",packets,transferred,failures);
     return 0;
 }

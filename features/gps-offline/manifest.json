@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "gps-offline",
+  "kind": "feature",
+  "component": "eg_geo",
+  "targets": [
+    "esp32s3",
+    "esp32p4"
+  ],
+  "modes": [
+    "board-specific",
+    "generic-configurable"
+  ],
+  "requires": [
+    "gps-tools"
+  ],
+  "conflicts": [],
+  "hardware": [],
+  "link_symbols": [
+    "eg_geo_load"
+  ]
+}

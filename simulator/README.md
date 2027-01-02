@@ -1,5 +1,16 @@
 # ESPGeneric desktop preview
 
+## Phase 20 desktop review
+
+Extract to a writable folder. Open **Compare devices.cmd** for two independent synthetic displays. The left window uses 240x320 without PSRAM. The right uses 480x800 with 32 MiB simulated PSRAM. Both use the packet renderer. Keep each device with its own control window. Changes survive in separate preview-left and preview-right folders. Close the pair before launching another comparison. Use synthetic data only.
+
+1. Swipe down for Quick Controls and up from Home for Tools. Swipe sideways between screens. Tap Space for Recents, hold Space for Home and press F4 for display power.
+2. Change the layout on the right only. Save, close both devices and reopen Compare devices. Check that the left retained its own settings.
+3. On each device open Diagnostics, then Memory Details. Review the available memory and pressure display. Try GPS recording and File Manager using the virtual volumes described below. Removal replaces the simulated SD contents.
+4. Use **Open Panel.cmd** for a separate loopback session. The browser connects to its own simulator instance. It cannot control the pair.
+
+For repeatable regression from the source tree use \`python simulator/qualify.py build/sim/esp_preview.exe build/phase20 --headless build/19-headless/esp_preview.exe --chrome "path-to-chrome"\` with Playwright and cryptography available. Choose a new report directory for every run. Only the review gallery is intended for sharing. Keep raw test directories private.
+
 ## Phase 19 Panel tour
 
 Extract the Windows archive. The nine normal launchers work independently. For the HTTPS companion use Python 3.10+ with the cryptography package available in that interpreter. Run `python -m pip install cryptography` once if needed. Open **Open Panel.cmd** or run `python panel.py` from the extraction. From this repository use `python simulator/panel.py build/sim/esp_preview.exe`. Use only synthetic data.

@@ -80,8 +80,9 @@ int esp_hosted_deinit(void){
     assert(hosted_up && !started && !attached && !inited);
     if(fail_deinit)return ESP_FAIL;
     int err=global_stop?sdmmc_host_deinit():sdmmc_host_deinit_slot(1);
-    hosted_up=!!err;
-    return err;
+    /* Hosted 3.1.0 ignores the SDIO slot teardown result. */
+    hosted_up=false;
+    return global_stop ? err : ESP_OK;
 }
 #else
 int esp_hosted_init(void){assert(!hosted_up);hosted_up=true;return ESP_OK;}

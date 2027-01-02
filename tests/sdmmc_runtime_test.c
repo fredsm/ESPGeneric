@@ -114,7 +114,7 @@ esp_err_t sdmmc_host_init_slot(int id,const sdmmc_slot_config_t *c)
 esp_err_t sdmmc_host_deinit_slot(int id)
 {
 #ifdef EG_SDMMC_SHARED
-    if(id==1){assert(peer); peer=false; host_on=slot; return ESP_OK;}
+    if(id==1){assert(peer); peer=false; host_on=slot; return fail_stop ? ESP_FAIL : ESP_OK;}
     assert(slot);
 #endif
     assert(id==interface.instance && host_on && !disk && !mounted);

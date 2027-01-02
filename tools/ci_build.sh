@@ -54,7 +54,7 @@ if [[ "$CASE" == "uart" || "$CASE" == "reference-integrated" ]]; then
   grep -Fx "CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y" "$out/sdkconfig"
   grep -Fx "CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y" "$out/sdkconfig"
 fi
-if [[ "$CASE" == "power-storage" || "$CASE" == storage-flash* || "$CASE" == storage-sd* || "$CASE" == "storage-combined" || "$CASE" == "storage-dual-sd" ]]; then
+if [[ "$CASE" == "paired-sd-c6" || "$CASE" == "power-storage" || "$CASE" == storage-flash* || "$CASE" == storage-sd* || "$CASE" == "storage-combined" || "$CASE" == "storage-dual-sd" ]]; then
   grep -Fx "CONFIG_WL_SECTOR_SIZE_512=y" "$out/sdkconfig"
   grep -Fx "CONFIG_WL_SECTOR_MODE_SAFE=y" "$out/sdkconfig"
   grep -Fx "CONFIG_FATFS_LFN_HEAP=y" "$out/sdkconfig"
@@ -96,7 +96,7 @@ if [[ "$CASE" == "ble-native" || "$CASE" == "wifi-ble" || "$CASE" == "connectivi
     grep -Fx "CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y" "$out/sdkconfig"
   fi
 fi
-if [[ "$CASE" == "wifi-hosted" || "$CASE" == "hosted-ethernet" ]]; then
+if [[ ",$EXPECT," == *,wifi-hosted,* ]]; then
   grep -Fx "CONFIG_ESP_HOSTED=y" "$out/sdkconfig"
   grep -Fx "CONFIG_ESP_HOSTED_HOST_SDIO_SLOT=1" "$out/sdkconfig"
   grep -Fx "CONFIG_ESP_HOSTED_HOST_SDIO_CLK_KHZ=20000" "$out/sdkconfig"

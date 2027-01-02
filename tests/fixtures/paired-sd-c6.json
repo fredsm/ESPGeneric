@@ -1,0 +1,161 @@
+{
+  "schema_version": 2,
+  "id": "paired-sd-c6",
+  "name": "Synthetic P4 SD and C6 SDIO coexistence - never flash",
+  "target": "esp32p4",
+  "routing_verified": true,
+  "native_radio": false,
+  "reserved_pins": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    24,
+    25,
+    26,
+    27,
+    37,
+    38,
+    54
+  ],
+  "required_drivers": [],
+  "init": "none",
+  "default_variant": "f16r32-hex-rev3",
+  "memory_variants": [
+    {
+      "id": "f16r32-hex-rev3",
+      "flash_mb": 16,
+      "flash_mode": "dio",
+      "psram_mb": 32,
+      "psram_mode": "hex",
+      "p4_revision_family": "rev3"
+    }
+  ],
+  "assignable_pins": [
+    1,
+    2,
+    3,
+    4,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44
+  ],
+  "identity": {
+    "manufacturer": "Test only",
+    "model": "Portrait SD simulation",
+    "revision": "1"
+  },
+  "routing_reference": "Synthetic compile fixture, not a physical board",
+  "input_only_pins": [],
+  "interfaces": [
+    {
+      "id": "touch-bus",
+      "kind": "i2c",
+      "instance": 0,
+      "pins": {
+        "sda": 2,
+        "scl": 3
+      },
+      "rate": 400000
+    },
+    {
+      "id": "sd-bus",
+      "kind": "sdmmc",
+      "instance": 0,
+      "pins": {
+        "clk": 43,
+        "cmd": 44,
+        "d0": 39,
+        "d1": 40,
+        "d2": 41,
+        "d3": 42
+      },
+      "rate": 20000000,
+      "width": 4,
+      "io_voltage_mv": 3300,
+      "io_ldo": 4
+    }
+  ],
+  "devices": [
+    {
+      "id": "digitizer",
+      "kind": "i2c",
+      "driver": "touch-capacitive",
+      "interface": "touch-bus",
+      "address": 93
+    },
+    {
+      "id": "backlight",
+      "kind": "gpio",
+      "driver": "backlight-pwm",
+      "pin": 4,
+      "direction": "output",
+      "initial": 0,
+      "pull": "none",
+      "active_low": false
+    },
+    {
+      "id": "sd-slot",
+      "kind": "sdmmc",
+      "driver": "storage-sdmmc",
+      "interface": "sd-bus"
+    }
+  ],
+  "lcd_dsi": {
+    "timing": {
+      "width": 480,
+      "height": 800,
+      "pclk_hz": 24000000,
+      "framebuffer_limit_bytes": 768000,
+      "hsync_pulse": 4,
+      "hsync_back": 40,
+      "hsync_front": 20,
+      "vsync_pulse": 4,
+      "vsync_back": 8,
+      "vsync_front": 8
+    },
+    "lanes": 2,
+    "lane_mbps": 500,
+    "reset": 1,
+    "phy_ldo": 3,
+    "init": [
+      {
+        "command": 58,
+        "data": [
+          85
+        ],
+        "delay_ms": 0
+      },
+      {
+        "command": 17,
+        "data": [],
+        "delay_ms": 120
+      },
+      {
+        "command": 41,
+        "data": [],
+        "delay_ms": 20
+      }
+    ]
+  },
+  "touch": {
+    "controller": "gt911",
+    "device": "digitizer",
+    "width": 480,
+    "height": 800,
+    "x_min": 0,
+    "x_max": 479,
+    "y_min": 0,
+    "y_max": 799,
+    "swap_xy": false,
+    "invert_x": false,
+    "invert_y": false,
+    "pressure_min": 0
+  },
+  "companion": "esp32c6-sdio-slot1"
+}

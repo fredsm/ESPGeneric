@@ -14,10 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class CoexistTests(unittest.TestCase):
     def test_paired_selection(self):
-        fixture = read_json(ROOT / "tests/fixtures/portrait-p4-fixture.json")
-        fixture["companion"] = "esp32c6-sdio-slot1"
-        pins = [14, 15, 16, 17, 18, 19, 54]
-        fixture["reserved_pins"] = sorted(fixture["reserved_pins"] + pins)
+        fixture = read_json(ROOT / "tests/fixtures/paired-sd-c6.json")
+        self.assertEqual(fixture["companion"], "esp32c6-sdio-slot1")
+        self.assertTrue({14, 15, 16, 17, 18, 19, 54} <= set(fixture["reserved_pins"]))
         validate_board(fixture)
         board = resolve({fixture["id"]: fixture}, fixture["id"])
         modules = load_modules()
@@ -25,6 +24,8 @@ class CoexistTests(unittest.TestCase):
         self.assertEqual(set(result["selected"]), {"network", "connectivity", "wifi-hosted",
                                                    "storage", "storage-sdmmc"})
         sd = next(i for i in fixture["interfaces"] if i["kind"] == "sdmmc")
+        self.assertEqual(sd["instance"], 0)
+        self.assertEqual(sd["io_ldo"], 4)
         del sd["io_ldo"]
         sd["instance"] = 1
         with self.assertRaisesRegex(ProfileError, "reserves SDMMC"):
@@ -33,6 +34,36 @@ class CoexistTests(unittest.TestCase):
         fixture["reserved_pins"].remove(54)
         with self.assertRaises(ProfileError):
             validate_board(fixture)
+
+    def test_linked_paths(self):
+        from tools.verify_sdmmc_pair import check_calls
+        targets = ("sdmmc_host_init_slot", "sdmmc_host_deinit_slot", "sdmmc_card_init",
+                   "sdmmc_host_do_transaction")
+        lines = []
+        for name in targets:
+            lines.extend([f"400 <__wrap_{name}>:", f" 404: jal 500 <{name}>",
+                          "600 <mmc_mount>:", f" 604: jal 400 <__wrap_{name}>",
+                          "700 <eh_host_port_sdio_init>:", f" 704: jal 400 <__wrap_{name}>"])
+        trace = "\n".join(lines)
+        check_calls(trace)
+        for bad in (trace.replace("704: jal 400 <__wrap_", "704: jal 400 <"),
+                    trace.replace("eh_host_port_sdio_init", "unknown"),
+                    trace + "\n 708: jal 800 <sdmmc_host_deinit>"):
+            with self.assertRaises(ProfileError):
+                check_calls(bad)
+
+    def test_indirect_callbacks(self):
+        from tools.verify_sdmmc_pair import check_tables
+        names = ["sdmmc_host_do_transaction", "sdmmc_host_deinit_slot"]
+        symbols = names + ["__wrap_" + name for name in names]
+        addresses = {name: bytes([i]) * 4 for i, name in enumerate(symbols, 1)}
+        pair = b"".join(addresses["__wrap_" + name] for name in names)
+        tables = {"eh_host_port_sdio.c.obj": pair, "eg_storage_sdmmc.c.obj": pair}
+        check_tables(tables, addresses)
+        for obj in tables:
+            for data in (b"", pair[::-1], pair + addresses[names[0]], pair + addresses[names[1]]):
+                with self.assertRaises(ProfileError):
+                    check_tables({**tables, obj: data}, addresses)
 
     def test_paired_runtime(self):
         cc = shutil.which(os.environ.get("CC", "cc"))
@@ -56,6 +87,6 @@ class CoexistTests(unittest.TestCase):
                             "-Wl,--wrap=sdmmc_host_do_transaction", "-pthread", "-D_XOPEN_SOURCE=700",
                             "-o", str(binary)], check=True)
             for case in ("sd-first", "wifi-first", "wifi-rollback", "sd-slot-fail", "wifi-slot-fail",
-                         "count", "sd-stop", "wifi-stop", "transport-fault"):
+                         "count", "sd-stop", "wifi-stop", "wifi-hidden-stop", "transport-fault"):
                 with self.subTest(case=case):
                     subprocess.run([str(binary), case], check=True, timeout=20)

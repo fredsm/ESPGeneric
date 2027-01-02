@@ -2,6 +2,8 @@
 
 **One modular firmware foundation for ESP32-S3 and ESP32-P4.**
 
+Start with the [Phase 20 desktop comparison](simulator/README.md#phase-20-desktop-review), then review the [offline results](docs/stage-20-results.md) and [S3 and P4 qualification gates](docs/stage-20-hardware.md).
+
 Explore [Panel Studio in the desktop simulator](simulator/README.md#phase-19-panel-tour) and see the [Phase 19 results](docs/stage-19-results.md) for the differences between the preview and native HTTPS builds.
 
 Try the [desktop Vault and IDWallet walkthrough](simulator/README.md#vault-and-idwallet-preview) with synthetic data. See [Phase 18 validation and limitations](docs/stage-18-results.md) before enabling the optional components.

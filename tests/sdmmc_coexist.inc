@@ -85,6 +85,14 @@ static int coexist(const char *scenario, eg_resources_t *r, eg_storage_t *s, uin
         assert(transfer(1)==ESP_ERR_INVALID_STATE);
         return 0;
     }
+    if(!strcmp(scenario,"wifi-hidden-stop")){
+        /* Even a plausible final slot count must not mask a driver failure. */
+        fail_stop=true;
+        assert(peer_stop(false,false)!=ESP_OK && !peer && slot && rail.on && r->count==9);
+        assert(!eg_sdmmc_live(0) && !eg_sdmmc_live(1));
+        assert(transfer(0)==ESP_ERR_INVALID_STATE && transfer(1)==ESP_ERR_INVALID_STATE);
+        return 0;
+    }
     if(!strcmp(scenario,"wifi-stop")){
         assert(peer_stop(false,true)!=ESP_OK && peer && slot && r->count==9);
         assert(!eg_sdmmc_live(0) && !eg_sdmmc_live(1));

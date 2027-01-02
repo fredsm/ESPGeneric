@@ -31,6 +31,13 @@ def package(app, sdl, lvgl, output, crypto_license):
             for font in ('Montserrat', 'FontAwesome', 'FontAwesome5'):
                 for file in (lvgl / 'scripts/built_in_font/font_license' / font).glob('*.txt'):
                     bundle.write(file, font + '-' + file.name)
+        # A pair must never share settings, credentials or simulated private records.
+        paired = ['@echo off', 'setlocal', 'cd /d "%~dp0" || exit /b 1']
+        for slot, size, ram in (('left', '240x320', 0), ('right', '480x800', 32)):
+            paired.extend([f'if not exist "preview-{slot}" mkdir "preview-{slot}"',
+                           f'set "EG_PREVIEW_SLOT={slot}"',
+                           f'start "" /D "%~dp0preview-{slot}" "%~dp0esp_preview.exe" --size {size} --psram {ram}'])
+        bundle.writestr('Compare devices.cmd', '\r\n'.join(paired)+'\r\n')
         for size, ram in PROFILES:
             for compare in ([False, True] if lvgl and size != '128x64' else [False]):
                 label = 'LVGL' if compare else 'Packet'

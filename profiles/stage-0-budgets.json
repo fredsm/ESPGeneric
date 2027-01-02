@@ -7315,6 +7315,29 @@
       },
       "reference_commit": "315de6c349f2cf52535583544cf68799321f0fe6",
       "board": "gps-ui-esp32p4"
+    },
+    "esp32p4/paired-sd-c6": {
+      "variant": "f16r32-hex-rev3",
+      "mode": "board-specific",
+      "selected": [
+        "connectivity",
+        "network",
+        "storage",
+        "storage-sdmmc",
+        "wifi-hosted"
+      ],
+      "baseline": {
+        "image": 593853,
+        "diram": 90508,
+        "bin": 594272
+      },
+      "limit": {
+        "image": 602045,
+        "diram": 92556,
+        "bin": 602464
+      },
+      "reference_commit": "346c0c9e519226c67b094c61f2a13be8edfbaee3",
+      "board": "paired-sd-c6"
     }
   },
   "stage2_storage_reference": {

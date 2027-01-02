@@ -4260,6 +4260,21 @@
       "fast": false,
       "fixture": "tests/fixtures/gps-ui-esp32p4.json",
       "publish": false
+    },
+    {
+      "target": "esp32p4",
+      "board": "paired-sd-c6",
+      "variant": "f16r32-hex-rev3",
+      "case": "paired-sd-c6",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "wifi-hosted,storage-sdmmc",
+      "expect": "connectivity,network,storage,storage-sdmmc,wifi-hosted",
+      "features": "",
+      "group": "connectivity",
+      "fast": false,
+      "fixture": "tests/fixtures/paired-sd-c6.json",
+      "publish": false
     }
   ]
 }

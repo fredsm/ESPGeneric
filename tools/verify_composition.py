@@ -193,6 +193,9 @@ def main():
                   "__wrap_sdmmc_card_init", "__wrap_sdmmc_host_do_transaction"}
         require(shared <= symbols if hosted and sdmmc else not (shared & symbols),
                 "unexpected or incomplete shared SDMMC lifecycle")
+        if hosted and sdmmc:
+            from tools.verify_sdmmc_pair import verify_pair
+            verify_pair(args.build, compiler.with_name(name[:-3] + "objdump" + suffix), symbols)
         if "ota-single" in expected:
             require({"esp_ota_set_boot_partition", "esp_ota_mark_app_valid_cancel_rollback"} <= symbols,
                     "missing single-slot boot selection")

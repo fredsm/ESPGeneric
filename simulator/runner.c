@@ -491,7 +491,11 @@ static void stress(unsigned cycles)
 {
     boundaries();
     unsigned count=0;
+    uint32_t seed=0x20a20u;
     for(unsigned i=0;i<cycles;i++){
+        /* Vary input cadence reproducibly across packet and LVGL runs. */
+        seed=seed*1664525u+1013904223u;
+        advance(1u+(seed>>26));
         swipe('l');assert(shell.route==SH_FAVORITES);
         swipe('r');assert(shell.route==SH_HOME);
         swipe('d');assert(shell.route==SH_QUICK);

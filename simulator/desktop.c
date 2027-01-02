@@ -69,13 +69,21 @@ void desktop(bool smoke)
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS,"0");
     SDL_Rect area;SDL_GetDisplayUsableBounds(0,&area);
     if(smoke)area=(SDL_Rect){0,0,1400,1000};
+    const char *slot=SDL_getenv("EG_PREVIEW_SLOT");
+    if(slot && (!SDL_strcmp(slot,"left") || !SDL_strcmp(slot,"right"))){
+        area.w/=2;
+        if(!SDL_strcmp(slot,"right"))area.x+=area.w;
+    }
     float ratio=shell.w==128?4.0f:1.0f;
     if(ratio*shell.h>area.h-100)ratio=(area.h-100)/(float)shell.h;
-    int width=shell.w*ratio,height=shell.h*ratio;
-    int x=area.x+(area.w-width-380)/2,y=area.y+50;
+    /* Fit the controls as well as the screen on short or split desktops. */
+    float scale=SDL_min(1.0f,SDL_min((area.w-32)/(shell.w*ratio+360.0f),(area.h-100)/640.0f));
+    scale=SDL_max(0.1f,scale);
+    int width=shell.w*ratio*scale,height=shell.h*ratio*scale;
+    int x=area.x+(area.w-width-(int)(360*scale)-12)/2,y=area.y+50;
     int flags=smoke?SDL_WINDOW_HIDDEN:SDL_WINDOW_SHOWN;
     SDL_Window *win=SDL_CreateWindow("ESPGeneric | Synthetic display",x,y,width,height,flags|SDL_WINDOW_RESIZABLE);
-    SDL_Window *side=SDL_CreateWindow("Device simulation",x+width+12,y,360,640,flags);
+    SDL_Window *side=SDL_CreateWindow("Device simulation",x+width+12,y,(int)(360*scale),(int)(640*scale),flags);
     assert(win && side);
     SDL_Renderer *render=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);
     controls=SDL_CreateRenderer(side,-1,SDL_RENDERER_SOFTWARE);

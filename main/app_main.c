@@ -40,9 +40,9 @@
 #endif
 #ifdef EG_BUILD_HAS_OTA_CONSOLE
 #include "eg_ota_console.h"
-#ifdef EG_BUILD_HAS_OTA_LOCAL
-#include "eg_ota_local.h"
 #endif
+#if defined(EG_BUILD_HAS_OTA_LOCAL) && (defined(EG_BUILD_HAS_OTA_CONSOLE) || defined(EG_BUILD_HAS_PANEL_STUDIO))
+#include "eg_ota_local.h"
 #endif
 #endif
 #endif
@@ -360,12 +360,7 @@ static unsigned studio_roles[4]={0,1,2,3};
 #endif
 static const eg_management_operation_t management_ops[]={
 #ifdef EG_STUDIO_UI
-    STUDIO_OP(0,"panel-view",EG_MGMT_PERIPHERALS,EG_MGMT_READ),
-    STUDIO_OP(1,"panel-edit",EG_MGMT_PERIPHERALS,EG_MGMT_WRITE),
-#ifdef EG_BUILD_HAS_STORAGE
-    STUDIO_OP(2,"panel-files",EG_MGMT_STORAGE,EG_MGMT_READ),
-    STUDIO_OP(3,"panel-transfer",EG_MGMT_STORAGE,EG_MGMT_WRITE),
-#endif
+#include "studio_ops.inc"
 #endif
 #ifdef EG_BUILD_HAS_OTA_MANAGEMENT
     {.id=EG_MGMT_OP_OTA_STATUS,.name="ota-status",.group=EG_MGMT_OTA,.access=EG_MGMT_READ,

@@ -151,7 +151,7 @@ static void command19(char *line){
     if(OP("local") && auto19){
         if(a==40)native_fixture();
         else if(a==41){if(studio_local())DONE("denied");}
-        else if(a==42)studio_close();
+        else if(a==42){studio_close();assert(!eg_management_shutdown(&management));}
         else if(a==43)studio_takeover();
         else if(a==20)inject(b);
         else if(a==21)advance(b);

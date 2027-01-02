@@ -37,6 +37,10 @@ static void geo_deactivate(void)
 static double mercator(int32_t lat);
 static gps_point_t map_center(void)
 {
+#ifdef EG_STUDIO_SHELL
+    extern gps_point_t eg_panel_hint;
+    if(eg_panel_hint.flags==GPS_MANUAL_POINT)return eg_panel_hint;
+#endif
     eg_gps_t *g=&eg_gps;
     if(g->fresh)return eg_gps_point();
     if(g->count)return g->track[g->cursor];

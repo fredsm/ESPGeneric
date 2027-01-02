@@ -32,6 +32,10 @@ typedef struct {
     int16_t battery;
     bool charging,pressure;
     uint16_t writable,pending;
+#ifdef EG_STUDIO_SHELL
+    const char *panel_prompt;
+    void (*takeover)(void);
+#endif
     esp_err_t (*change)(void *,unsigned);
     void *context;
     uint8_t screens[3],screen_count,history_limit;

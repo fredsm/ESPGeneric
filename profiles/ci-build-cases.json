@@ -4200,6 +4200,66 @@
       "fast": false,
       "fixture": "tests/fixtures/gps-ui-esp32p4.json",
       "publish": false
+    },
+    {
+      "target": "esp32s3",
+      "variant": "f4r0",
+      "case": "panel-studio",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "wifi-native",
+      "features": "management-tools,management-storage,system-info,system-diagnostics,system-time,panel-studio,management-config,serial-console",
+      "expect": "addon-manager,connectivity,management,management-api,management-auth,management-config,management-http,management-https,management-storage,management-tools,network,panel-studio,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-runtime,web-panel,wifi-native",
+      "board": "",
+      "group": "management",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32p4",
+      "board": "esp32-p4-function-ev-board-v1-5-2",
+      "variant": "f16r0",
+      "case": "panel-studio",
+      "mode": "board-specific",
+      "preset": "minimal",
+      "drivers": "ethernet-native",
+      "features": "management-tools,management-storage,system-info,system-diagnostics,system-time,panel-studio,management-config,serial-console",
+      "expect": "addon-manager,connectivity,ethernet-native,management,management-api,management-auth,management-config,management-http,management-https,management-storage,management-tools,network,panel-studio,reference-tools,serial-console,storage,system-diagnostics,system-info,system-time,tool-runtime,web-panel",
+      "group": "management",
+      "fast": false,
+      "fixture": "",
+      "publish": true
+    },
+    {
+      "target": "esp32s3",
+      "board": "gps-ui-esp32s3",
+      "variant": "f8r8-octal",
+      "case": "studio-ui-fixture",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "backlight-pwm,lcd-rgb,touch-capacitive,storage-flash,gnss-nmea",
+      "features": "gps-offline,idwallet,peripheral-tools,vault,panel-studio,management-storage,management-tools,management-config,system-info,system-diagnostics,serial-console",
+      "expect": "addon-manager,backlight-pwm,connectivity,device-lock,display,display-scanout,gnss-nmea,gps-offline,gps-tools,i2c,idwallet,input,input-gestures,lcd-rgb,management,management-api,management-auth,management-config,management-http,management-https,management-storage,management-tools,network,panel-studio,peripheral-diagnostics,peripheral-manager,peripheral-tools,power,presentation-power,reference-tools,render-basic,serial-console,storage,storage-flash,system-diagnostics,system-info,tool-runtime,touch,touch-capacitive,uart,ui-input,ui-keyboard,ui-manager,ui-managers,ui-render,ui-shell,vault,web-panel",
+      "group": "tools",
+      "fast": false,
+      "fixture": "tests/fixtures/gps-ui-esp32s3.json",
+      "publish": false
+    },
+    {
+      "target": "esp32p4",
+      "board": "gps-ui-esp32p4",
+      "variant": "f16r16-hex",
+      "case": "studio-ui-fixture",
+      "mode": "generic-configurable",
+      "preset": "minimal",
+      "drivers": "backlight-pwm,lcd-dsi,touch-capacitive,storage-flash,gnss-nmea",
+      "features": "gps-offline,idwallet,peripheral-tools,vault,panel-studio,management-storage,management-tools,management-config,system-info,system-diagnostics,serial-console",
+      "expect": "addon-manager,backlight-pwm,connectivity,device-lock,display,display-scanout,gnss-nmea,gps-offline,gps-tools,i2c,idwallet,input,input-gestures,lcd-dsi,management,management-api,management-auth,management-config,management-http,management-https,management-storage,management-tools,network,panel-studio,peripheral-diagnostics,peripheral-manager,peripheral-tools,power,presentation-power,reference-tools,render-basic,serial-console,storage,storage-flash,system-diagnostics,system-info,tool-runtime,touch,touch-capacitive,uart,ui-input,ui-keyboard,ui-manager,ui-managers,ui-render,ui-shell,vault,web-panel",
+      "group": "tools",
+      "fast": false,
+      "fixture": "tests/fixtures/gps-ui-esp32p4.json",
+      "publish": false
     }
   ]
 }

@@ -22,6 +22,9 @@ def package(app, sdl, lvgl, output, crypto_license):
         bundle.writestr("STB-LICENSE.txt", stb[stb.rindex("ALTERNATIVE A"):].split("ALTERNATIVE B")[0])
         for name in ('walkthrough.txt', 'mono.txt', 'managers.txt', 'inspector.txt', 'gps.txt', 'geo.txt', 'private.txt', 'private-workload.txt', 'private-files.txt', 'security.txt', 'verify_symbols.py', 'symbols18.txt', 'prepare_catima_import.py', 'endurance.txt', 'gps_bridge.py', 'gps-workload.txt', 'import_layout.py', 'README.md', 'CALLISTO-LICENSE.txt'):
             bundle.write(ROOT / name, name)
+        bundle.write(ROOT / "panel.py", "panel.py")
+        bundle.write(ROOT.parent / "components/eg_web_panel/studio.html", "studio.html")
+        bundle.writestr("Open Panel.cmd", '@echo off\r\ncd /d "%~dp0"\r\nsetlocal\r\nset "PY=python"\r\nif defined IDF_PYTHON_ENV_PATH set "PY=%IDF_PYTHON_ENV_PATH%\\Scripts\\python.exe"\r\n"%PY%" -c "import cryptography" 2>nul\r\nif errorlevel 1 if exist "C:\\Espressif\\tools\\python\\v5.5.2\\venv\\Scripts\\python.exe" set "PY=C:\\Espressif\\tools\\python\\v5.5.2\\venv\\Scripts\\python.exe"\r\n"%PY%" panel.py %*\r\nif errorlevel 1 pause\r\n')
         bundle.write(sdl / 'LICENSE.txt', 'SDL2-LICENSE.txt')
         if lvgl:
             bundle.write(lvgl / 'LICENCE.txt', 'LVGL-LICENSE.txt')

@@ -1,5 +1,7 @@
 /* Synthetic byte streams only. None of these values or unsealed records
  * enter the diagnostic output or capture bundle. */
+#include "eg_panel_vault.h"
+static bool panel_enabled19(unsigned role){return role==EG_PANEL;}
 static bool available18=true;
 static unsigned uses18;
 static bool enabled18(unsigned consumer){return available18 && consumer==EG_MAPS;}
@@ -34,6 +36,18 @@ static void security_contracts(void){
     req.origin="https://maps.invalid.test";assert(!eg_vault_use(&req));
     req.origin=r.origin;available18=false;assert(!eg_vault_use(&req));available18=true;
     req.consumer=EG_PANEL;assert(!eg_vault_use(&req));req.consumer=EG_MAPS;
+    eg_record_t panel_record=r;
+    panel_record.kind=1;panel_record.grant=EG_PANEL;
+    strcpy(panel_record.name,"panel");
+    strcpy(panel_record.origin,"https://panel.invalid");
+    assert(!eg_record_save(1,1,&panel_record));
+    uint32_t panel_id=b->rows[1].id;
+    assert(eg_panel_vault_use(panel_id,eg_lock.epoch,panel_record.origin,panel_enabled19,consume18));
+    assert(!eg_panel_vault_use(panel_id,eg_lock.epoch,"https://panel.invalid.test",panel_enabled19,consume18));
+    assert(!eg_panel_vault_use(panel_id,eg_lock.epoch,panel_record.origin,enabled18,consume18));
+    assert(!eg_panel_vault_use(panel_id,eg_lock.epoch-1,panel_record.origin,panel_enabled19,consume18));
+    assert(!eg_record_delete(1,1));
+    req.epoch=eg_lock.epoch;
     write_fault=true;
     assert(eg_record_delete(1,0)==EG_IO && b->count==1);
     r.grant=0;

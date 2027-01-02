@@ -352,7 +352,21 @@ static esp_err_t management_automation_save(void *ctx,const uint8_t *request,siz
     return ESP_OK;
 }
 #endif
+#if defined(EG_BUILD_HAS_PANEL_STUDIO) && defined(EG_BUILD_HAS_UI_MANAGERS)
+#define EG_STUDIO_UI
+static esp_err_t studio_request(void *,const uint8_t *,size_t,eg_management_value_t *);
+static unsigned studio_roles[4]={0,1,2,3};
+#define STUDIO_OP(i,n,g,a) {.id=30+i,.name=n,.group=g,.access=a,.request_size=64,.response_max=64,.handle=studio_request,.context=&studio_roles[i]}
+#endif
 static const eg_management_operation_t management_ops[]={
+#ifdef EG_STUDIO_UI
+    STUDIO_OP(0,"panel-view",EG_MGMT_PERIPHERALS,EG_MGMT_READ),
+    STUDIO_OP(1,"panel-edit",EG_MGMT_PERIPHERALS,EG_MGMT_WRITE),
+#ifdef EG_BUILD_HAS_STORAGE
+    STUDIO_OP(2,"panel-files",EG_MGMT_STORAGE,EG_MGMT_READ),
+    STUDIO_OP(3,"panel-transfer",EG_MGMT_STORAGE,EG_MGMT_WRITE),
+#endif
+#endif
 #ifdef EG_BUILD_HAS_OTA_MANAGEMENT
     {.id=EG_MGMT_OP_OTA_STATUS,.name="ota-status",.group=EG_MGMT_OTA,.access=EG_MGMT_READ,
      .response_max=EG_OTA_MANAGE_STATUS_BYTES,.handle=eg_ota_manage_status,.context=(void *)&ota_management},
@@ -430,9 +444,15 @@ static int32_t management_init(void)
 #endif
     if(eg_management_init(&management,management_ops,sizeof(management_ops)/sizeof(management_ops[0]),
         &capabilities,&events)==EG_MGMT_OK){
-#if defined(EG_BUILD_HAS_MANAGEMENT_CONFIG) || defined(EG_BUILD_HAS_MANAGEMENT_TOOLS) || defined(EG_BUILD_HAS_MANAGEMENT_STORAGE) || defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_MANAGEMENT)
+#if defined(EG_STUDIO_UI) || defined(EG_BUILD_HAS_MANAGEMENT_CONFIG) || defined(EG_BUILD_HAS_MANAGEMENT_TOOLS) || defined(EG_BUILD_HAS_MANAGEMENT_STORAGE) || defined(EG_BUILD_HAS_AUTOMATION_MANAGEMENT) || defined(EG_BUILD_HAS_OTA_MANAGEMENT)
         /* Opt-in config reads; no management write permission at boot. */
         eg_management_policy_t policy=management.policy;
+#ifdef EG_STUDIO_UI
+        policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_PERIPHERALS);
+#ifdef EG_BUILD_HAS_STORAGE
+        policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_STORAGE);
+#endif
+#endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_CONFIG
         policy.read_groups|=EG_MGMT_GROUP(EG_MGMT_CONFIG);
 #endif
@@ -2003,8 +2023,15 @@ static esp_err_t manager_service(unsigned k,const mg_state_t *v)
     return ESP_ERR_NOT_SUPPORTED;
 }
 #endif
+#ifdef EG_STUDIO_UI
+#include "studio.inc"
+#endif
 static esp_err_t shell_change(void *context,unsigned id)
 {
+#ifdef EG_STUDIO_UI
+    if(id==SH_CONTROLS){studio_end();return ESP_OK;}
+    if(id==SH_PANEL)return studio_local();
+#endif
     eg_shell_services_t *services=context;
     (void)services;
     (void)id;
@@ -2305,6 +2332,9 @@ static bool ui_run(void)
             shell_services.writable|=1u<<SH_POWER;
         }
 #endif
+#ifdef EG_STUDIO_UI
+        studio_open();
+#endif
         eg_shell_init(&shell,&ui_input,&keyboard,&keyboard_modal,&keyboard_renderer,&shell_services);
     }
 #endif
@@ -2335,6 +2365,9 @@ static bool ui_run(void)
             (void)eg_management_pump(&management);
 #endif
 #ifdef EG_BUILD_HAS_MANAGEMENT_HTTP
+#ifdef EG_STUDIO_UI
+        if(interactive)studio_tick();
+#endif
         if(management_server.active)(void)eg_server_pump(&management_server);
 #endif
         uint64_t now=eg_system_uptime_us();
@@ -2427,6 +2460,9 @@ static bool ui_run(void)
     }while(true);
 #if defined(EG_WORK_MONITOR) && defined(EG_BUILD_HAS_POWER) && defined(EG_LIMIT_REFRESH_MAX)
     if(boost && eg_power_paint(&power,M_UI,false))ESP_LOGW(TAG,"UI performance hold retained");
+#endif
+#ifdef EG_STUDIO_UI
+    studio_close();
 #endif
     ESP_LOGW(TAG,"UI session stopped: %" PRId32,(int32_t)e);
 #ifdef EG_BUILD_HAS_AUTOMATION_DISPATCH

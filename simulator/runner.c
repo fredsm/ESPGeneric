@@ -68,9 +68,11 @@ void eg_memory_snapshot(eg_memory_info_t *m)
     size_t n=psram*1024u*1024u;
     m->psram=(eg_memory_pool_t){n,n/2,n/2,n/2};
 }
+static unsigned media19;
 static esp_err_t change(void *ctx,unsigned i)
 {
     (void)ctx;
+    if(i==SH_PANEL && panel_running()){panel_local(device.value[i]?10:3);return ESP_OK;}
     if(i==SH_LIGHT || i==SH_VOLUME)device.value[i]=(device.value[i]+20)%120;
     else if(i==SH_TIMEOUT)device.value[i]=device.value[i]==30?60:30;
     else device.value[i]=!device.value[i];
@@ -87,6 +89,7 @@ void inject(unsigned k)
         case 5:change(NULL,SH_BT);break;
         case 6:gps_scenario(eg_gps.scenario+1);break;
         case 7:
+            media19++;
             if(media){
                 eg_inspector_stop(&inspector);
                 if(eg_storage_status(&volumes,2)->state==EG_VOLUME_MOUNTED)eg_storage_unmount(&volumes,2);
@@ -229,7 +232,7 @@ void demo_editor(bool sensitive)
     eg_keyboard_request_t req={.workspace=work,.destination=dest,.workspace_capacity=33,
         .destination_capacity=33,.maximum=32,.allow_empty=true,.sensitive=sensitive};
     eg_keyboard_layout_request_t view={.viewport={.width=shell.w,.height=shell.h},
-        .font_width=6,.font_height=8,.input_methods=EG_KEYBOARD_TOUCH};
+        .font_width=6,.font_height=8,.min_key_height=shell.h<100?13:0,.input_methods=EG_KEYBOARD_TOUCH};
     if(eg_keyboard_render_open(&keys,&modal,&keyboard,&router,&req,&view))masked=false;
 }
 static void pump(void)
@@ -820,6 +823,8 @@ static void replay(const char *name)
     }
     fclose(script);
 }
+#include "studio_fixture.inc"
+#include "panel_host.inc"
 int main(int argc,char **argv)
 {
     unsigned w=480,h=800,cycles=0;psram=32;
@@ -832,6 +837,8 @@ int main(int argc,char **argv)
         else if(!strcmp(argv[i],"--gps-snapshot") && i+1<argc){
             if(!snapshot_configure(argv[++i],getenv("EG_GPS_KEY")))return 2;
         }
+        else if(!strcmp(argv[i],"--panel") && i+1<argc)port19=atoi(argv[++i]);
+        else if(!strcmp(argv[i],"--pipe-test"))auto19=true;
         else if(!strcmp(argv[i],"--state"))persist=true;
         else if(!strcmp(argv[i],"--catima") && i+1<argc)catima_file=argv[++i];
         else if(!strcmp(argv[i],"--card") && i+1<argc)card_file=argv[++i];
@@ -843,18 +850,29 @@ int main(int argc,char **argv)
 #ifndef EG_COMPARE
     if(compare)return 2;
 #endif
-    if(!file && !cycles && !smoke)persist=true;
+    if(port19 && (persist || catima_file || card_file || snapshot_path || file || cycles || smoke || port19>65535))return 2;
+    if(!port19 && !file && !cycles && !smoke)persist=true;
     if(snapshot_path && (cycles || smoke))return 2;
     init(w,h);
     if(snapshot_path){
         eg_gps.clock_us=system_utc_us;assert(!eg_gps_provider(snapshot_fetch,false));
         eg_gps.device="Signed GPS feed";
     }
+    if(port19){
+        setvbuf(stdin,NULL,_IONBF,0);
+        device.value[SH_PANEL]=0;device.writable|=1u<<SH_PANEL;
+        device.value[SH_TIMEOUT]=300;
+        inject(7);
+    }
     now=1;advance(0);
     printf("geometry=%ux%u psram_mib=%u shell=%zu scratch=%zu\n",w,h,psram,sizeof(shell),sizeof(scratch));
     paint();
+    if(port19)fflush(stdout);
     if(cycles){stress(cycles);if(cycles==1000 && !persist)manager_test();}
-    if(file)replay(file);
+    if(port19 && auto19){
+        char line[256];fflush(stdout);
+        while(fgets(line,sizeof line,stdin)){advance(1);command19(line);eg_wipe(line,sizeof line);}
+    }else if(file)replay(file);
     else if(!cycles){
 #ifdef EG_DESKTOP
         desktop(smoke);

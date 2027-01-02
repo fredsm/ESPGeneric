@@ -2,6 +2,8 @@
 
 **One modular firmware foundation for ESP32-S3 and ESP32-P4.**
 
+Explore [Panel Studio in the desktop simulator](simulator/README.md#phase-19-panel-tour) and see the [Phase 19 results](docs/stage-19-results.md) for the differences between the preview and native HTTPS builds.
+
 Try the [desktop Vault and IDWallet walkthrough](simulator/README.md#vault-and-idwallet-preview) with synthetic data. See [Phase 18 validation and limitations](docs/stage-18-results.md) before enabling the optional components.
 
 ESPGeneric is a native ESP-IDF platform for building custom embedded devices, from small headless controllers and sensor nodes to connected instruments and large touchscreen devices. It provides reusable system services, hardware drivers, a cooperative tool framework, local and network management, automation, and signed firmware updates in one C/C++ codebase.

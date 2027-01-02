@@ -38,8 +38,11 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/runner.c")
         ../components/eg_wallet/eg_wallet.cpp ../components/eg_wallet/catima.c ${codes}/idwallet_barcode.cpp ${codes}/idwallet_matrix.cpp
         ${codes}/idwallet_pdf417.cpp ${codes}/code128.c ${codes}/qrcodegen.c)
     list(APPEND includes ../components/eg_lock/include ../components/eg_vault/include ../components/eg_wallet/include)
+    list(APPEND includes ../components/eg_panel_studio/include ../components/eg_wallet/callisto)
+    list(APPEND sources ../components/eg_panel_studio/access.cpp ../components/eg_management/eg_management.c)
+    list(APPEND includes ../components/eg_management/include)
     add_executable(esp_preview ${sources})
-    target_compile_definitions(esp_preview PRIVATE EG_LOCK=1 EG_VAULT=1 EG_WALLET=1)
+    target_compile_definitions(esp_preview PRIVATE EG_LOCK=1 EG_VAULT=1 EG_WALLET=1 EG_STUDIO_SHELL=1)
     if(NOT MSVC)
         set_source_files_properties(${codes}/idwallet_barcode.cpp ${codes}/idwallet_matrix.cpp
             ${codes}/idwallet_pdf417.cpp PROPERTIES COMPILE_OPTIONS "-Wno-misleading-indentation")

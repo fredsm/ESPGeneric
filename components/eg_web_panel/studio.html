@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en" data-platform="device"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESPGeneric · Panel</title>
+<style>
+*{box-sizing:border-box}html{--bg:#f3f6f8;--paper:white;--ink:#16273a;--muted:#586e80;--line:#dfe6eb;--mint:#087863;--soft:#e1f6ee;--edge:#b7ddcf;--blue:#356ac6;--red:#b74035;--bar:#102435;--grid:#d3ebe4;--hero:#f1fcf8;color-scheme:light}
+html.dark{--bg:#0d1924;--ink:#e1eef6;--line:#304656;--paper:#152936;--muted:#a6bccb;--mint:#64e2bb;--soft:#144339;--edge:#286b60;--blue:#81afff;--red:#ffa397;--grid:#22453f;--hero:#132f30;color-scheme:dark}
+body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,3vw,34px);letter-spacing:-1px;line-height:1.2}h2{font-size:18px;letter-spacing:-.3px}h3{font-size:15px}p,small,.muted{color:var(--muted)}small{font-size:12px}
+button,input,select{font:inherit;color:inherit;min-width:0}button,label.file{cursor:pointer;border:1px solid var(--line);border-radius:9px;background:var(--paper);min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 14px;font-weight:600}
+button:hover:not(:disabled),.file:hover{border-color:var(--mint);color:var(--mint)}button:disabled{opacity:.52;cursor:default}
+button.primary{background:#087661;color:white;border-color:#087661}button.primary:hover:not(:disabled){background:#06594e;color:white}
+.danger{color:var(--red)}.icon{padding:9px}.flat{border:0;background:none;padding:5px;color:var(--mint)}
+:focus-visible{outline:3px solid #4089fc;outline-offset:3px}input,select{padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);max-width:100%}input[type=range],progress,input[type=checkbox]{accent-color:var(--mint)}
+svg{display:block;flex-shrink:0}button svg,.sym{width:19px;height:19px}
+[hidden]{display:none!important}
+nav{position:fixed;inset:0 auto 0 0;background:var(--bar);width:222px;color:white;padding:26px 16px;display:flex;flex-direction:column;gap:5px;z-index:3}
+.brand,.row,.spread,.title,.pill,.statlabel,header,.tag{display:flex;align-items:center;gap:12px}
+.brand{font-size:20px;font-weight:700;letter-spacing:-.65px;padding:0 10px}.brand svg{width:32px;height:32px;color:#40d4a9}
+nav button{background:none;color:#c1d1dc;justify-content:flex-start;border-color:transparent;font-weight:500;gap:13px;padding:12px 15px;font-size:15px}
+nav button.current,nav button:hover:not(:disabled){background:#1c443f;color:#79f0cd;border-color:#2b574e}
+.caption,nav small{font-weight:700;font-size:11px;letter-spacing:1.35px;text-transform:uppercase}
+nav small{display:block;color:#91a9bd;margin:34px 14px 7px}.foot{margin-top:auto;border-top:1px solid #304555;padding:21px 10px 0;color:#b8cbda;font-size:13px}.foot b{display:block;color:white;margin:6px 0}
+main{margin-left:222px}header{height:70px;background:var(--paper);border-bottom:1px solid var(--line);padding:0 3.4%;justify-content:space-between}
+.wrap{max-width:1350px;margin:auto;padding:28px 3.4% 45px}.spread,.title{justify-content:space-between}.title{margin:0 0 24px}.title p{margin-top:6px}
+.row,.spread,.title{flex-wrap:wrap}.row>*{max-width:100%}.right{margin-left:auto}.grow{flex:1;min-width:100px}
+.pill,.tag{display:inline-flex;border-radius:20px;background:var(--soft);padding:5px 11px;font-size:12px;font-weight:650;color:var(--mint);gap:7px}
+.tag{color:var(--muted);background:var(--bg);border-radius:6px}.dot{width:7px;height:7px;border-radius:50%;background:#1fb48d;display:inline-block}
+.panel,.hero,.notice{border-radius:15px;border:1px solid var(--line);background:var(--paper);padding:22px;min-width:0}
+.panel{box-shadow:0 2px 4px #10284003}.hero{background:linear-gradient(105deg,var(--paper) 12%,var(--hero));border-color:var(--edge);position:relative;isolation:isolate;overflow:hidden;padding:26px}
+.hero h2{font-size:29px;margin:9px 0 3px;letter-spacing:-.9px}.hero .row{margin-top:21px}.hero .caption{color:var(--mint)}
+.board{position:absolute;right:0;top:0;height:100%;width:46%;z-index:-1;background-image:radial-gradient(var(--edge) 1px,transparent 1px);background-size:14px 14px;mask-image:linear-gradient(90deg,transparent,black 25%)}
+.grid,.stack,.pair,.stats{display:grid;gap:18px}.grid{grid-template-columns:minmax(0,1.72fr) minmax(260px,1fr);align-items:start}
+.pair{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(4,minmax(0,1fr))}.stack{align-content:start}
+.statlabel{color:var(--muted);font-weight:550;gap:9px}.statlabel svg{color:var(--mint)}.number{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.7px;margin:10px 0 4px}.number small{font-size:15px;font-weight:500;letter-spacing:0}
+.track{height:7px;border-radius:8px;background:var(--bg);overflow:hidden;margin:13px 0 9px}.track i{display:block;height:100%;background:var(--mint);border-radius:8px}
+.line{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}.line:last-child{padding-bottom:0}.tile{background:var(--bg);border-radius:10px;padding:16px}
+.square{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--soft);color:var(--mint)}
+.chart{width:100%;height:140px}.notice{background:var(--soft);border-color:var(--edge);padding:12px 18px;margin-bottom:14px}
+#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#172e3e;color:white;box-shadow:0 12px 42px #0003;border-radius:10px;padding:14px 20px;z-index:6;max-width:92vw}
+#signin{min-height:100dvh;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 25% 25%,#1b4f49,transparent 60%),#0c2030}
+#signin .panel{width:min(430px,100%);padding:34px}.entry{width:min(430px,100%);max-width:calc(100vw - 44px)}#signin .brand{color:white;margin-bottom:22px;justify-content:center}#code{font:20px monospace;letter-spacing:2px;width:100%}
+#image{background:#08111b;max-height:60vh;max-width:100%;touch-action:none;image-rendering:pixelated}
+.surface{min-height:300px;display:grid;place-items:center;background:#102233;border-radius:11px;padding:16px;color:#cbdee8;text-align:center}
+.preview{display:grid;gap:5px;padding:14px;background:#102233;border-radius:12px;width:min(225px,100%);aspect-ratio:4/5;margin:auto}.preview i{border-radius:5px;background:#26516a}.preview i:first-child{background:#1bab8d}
+dialog{background:var(--paper);color:var(--ink);border-radius:15px;border:1px solid var(--line);width:min(540px,94vw);padding:23px}dialog::backdrop{background:#07162588}
+pre{white-space:pre-wrap;max-height:40vh;overflow:auto;word-break:break-all}
+#mobile{display:none}.crumb{color:var(--muted);font-weight:500}.crumb b{color:var(--ink)}.divider{color:var(--line)}
+@media(max-width:1150px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.stats .panel{padding:17px}.hero .board{width:42%}}
+@media(max-width:850px){nav{visibility:hidden;transform:translateX(-100%);box-shadow:0 0 0 100vmax transparent}nav.open{visibility:visible;transform:none;box-shadow:0 0 0 100vmax #00112255}main{margin:0}.wrap{padding-bottom:95px}.crumb{display:none}#mobile{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:2;justify-content:space-evenly;padding:7px 0 max(7px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--paper)}#mobile button{flex-direction:column;gap:3px;font-size:11px;border:0;color:var(--muted);padding:5px 2px}#mobile .current{color:var(--mint);background:var(--soft)}#toast{bottom:85px;min-width:70vw}header{height:60px}}
+@media(max-width:620px){.pair{grid-template-columns:1fr}.stats,.grid,.pair,.stack{gap:12px}.panel,.stats .panel,.hero{padding:15px}.hero h2{font-size:23px}.hero .board{height:98px;width:37%}.hero p{max-width:63%}.title{margin-bottom:15px}.wrap{padding-top:19px}.number{font-size:23px}.statlabel{font-size:12px}.row{gap:8px}.wide{display:none}header{gap:5px}.stats{gap:8px}.stats small{font-size:11px}.hero .row button{flex:1;font-size:13px;padding:8px}.brand{font-size:18px}.panel .line{gap:7px}#signin .panel{padding:23px}.title p{font-size:13px}.tag{padding:5px 8px}}
+</style></head><body>
+<section id="signin"><div class="entry"><div class="brand"></div><form class="panel stack" id="login">
+<h1>Connect to Panel</h1><p id="how"></p><label for="code" id="label"></label><input required id="code" type="password" maxlength="64" autocomplete="off" spellcheck="false"><button class="primary">Connect securely</button><div id="warn" class="danger" role="alert"></div><small id="security"></small>
+</form></div></section>
+<section id="app" hidden><nav id="rail"></nav><main><header><div class="row crumb"><span>Devices</span> / <b id="board"></b></div><div class="row right"><span id="clock" class="tag"></span><button class="icon" id="jobsBtn" title="Transfer queue" aria-label="Transfer queue"></button><button class="icon" id="theme" aria-label="Change theme"></button><button id="leave">Disconnect</button></div></header>
+<div class="wrap"><div id="banner" hidden class="notice"></div><div id="title" class="title"></div><div id="content" class="stack"></div></div></main><div id="mobile"></div></section>
+<div id="toast" role="status" hidden></div><dialog id="dialog"></dialog>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),sim=document.documentElement.dataset.platform==="preview";
+const paths={
+chip:"M6 4h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2ZM9 9h6v6H9zM8 1v3m8-3v3M8 20v3m8-3v3M1 8h3m-3 8h3M20 8h3m-3 8h3",
+Overview:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+Display:"M3 4h18v13H3zM12 17v4M8 21h8",
+Workspace:"M3 4h18v16H3zM3 9h18M10 9v11",
+Files:"M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z",
+Diagnostics:"M2 12h5l3-8 4 16 3-8h5",
+Maintenance:"m14 7 3 3 5-5a7 7 0 01-9 9l-7 7a2 2 0 01-3-3l7-7a7 7 0 019-9Z",
+More:"M4 6h16M4 12h16M4 18h16",
+sun:"M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 11-10 0 5 5 0 0110 0",
+power:"M3 7h17v10H3zM23 10v4M6 10h8v4H6z",
+queue:"M5 7h15l-4-4m4 14H4l4 4M20 7l-4 4M4 17l4-4",
+clock:"M22 12a10 10 0 11-20 0 10 10 0 0120 0M12 6v6l4 2",
+wifi:"M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.01",
+next:"m9 6 6 6-6 6",arrow:"M5 12h14m-6-6 6 6-6 6",close:"m6 6 12 12M6 18 18 6",lock:"M5 10h14v11H5zM8 10V7a4 4 0 018 0v3"};
+const icon=n=>`<svg class="sym" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`;
+const brand=icon("chip")+"ESPGeneric",esc=v=>String(v).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+document.querySelector(".brand").innerHTML=brand;
+const views=["Overview","Display","Workspace","Files","Diagnostics","Maintenance"];
+const desc=["Live system health and shortcuts","See the device screen and request gesture access","Arrange screens, controls and tools","Manage the disposable Panel workspace","Inspect resources and session activity","Review configuration and update readiness"];
+let token="",s={},page="Overview",seq=0,serial=0,rev=0,draft,undo,folder="Internal",chosen=new Set(),notice,paused=false,inFlight=false,stamp=0,prev="",attempt=0,epoch=0,frameTime=0,bytes=0,force=false;
+const mgr=()=>!!(s.state&2),canDisplay=()=>(sim||peer)&&!s.headless;
+const btn=(a,text,cl="",disabled=false)=>`<button type="button" data-do="${esc(a)}" class="${cl}" ${disabled?"disabled":""}>${text}</button>`;
+const pill=t=>`<span class="pill"><i class="dot"></i>${esc(t)}</span>`;
+const line=(k,v)=>`<div class="line spread"><span>${k}</span><b>${v}</b></div>`;
+const panel=(title,body)=>`<section class="panel stack"><h2>${title}</h2>${body}</section>`;
+const clock=t=>Math.floor(t/60)+":"+String(t%60).padStart(2,"0");
+function toast(text){clearTimeout(notice);$("toast").textContent=text;$("toast").hidden=false;notice=setTimeout(()=>$("toast").hidden=true,3900)}
+function modal(title,body){$("dialog").innerHTML=`<div class="stack"><div class="spread"><h2>${esc(title)}</h2>${btn("close",icon("close")+" Close","flat")}</div>${body}</div>`;if(!$("dialog").open)$("dialog").showModal()}
+function wipe(){
+ let c=$("image");if(c)c.width=0;
+ seq=serial=0;draft=undo=backup=null;chosen.clear();folder="Internal";$("dialog").close();$("dialog").replaceChildren();$("toast").hidden=true;
+ $("banner").hidden=true;$("content").replaceChildren();$("title").replaceChildren();prev="";paused=false;
+}
+function logout(message=""){
+ epoch++;unpeer();wipe();token="";s={};page="Overview";$("app").hidden=true;$("signin").hidden=false;$("warn").textContent=message;$("code").value="";
+}
+async function request(op,obj={}){
+ if(!sim&&peer&&typeof op==="string")return remoteCommand(op,obj);
+ const e=epoch,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5500);
+ try{
+ const opt={method:"POST",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal:controller.signal};
+ const response=await fetch(sim?"/studio":"/api/v1",{...opt,headers:{"Content-Type":sim?"application/json":"application/octet-stream",Authorization:"Bearer "+token},body:sim?JSON.stringify({op,request:crypto.randomUUID(),...obj}):obj.payload?new Uint8Array([1,op,0,64,...obj.payload]):new Uint8Array([1,op,0,obj.id?2:0,...(obj.id?[obj.id,0]:[])])});
+ if(e!==epoch)throw Error("Session changed");
+ if(response.status===401){logout("Session ended. Connect again locally.");throw Error("Session ended")}
+ if(sim){
+ const data=await response.json();if(e!==epoch)throw Error("Session changed");
+ if(!response.ok)throw Error(data.error||"Request rejected");return data}
+ const b=new Uint8Array(await response.arrayBuffer());
+ if(!response.ok||b.length<9||b.length>73||b[0]!==1||b[2]!==op||b[3]||b[8]!==b.length-9||b[1])throw Error("Unavailable or outside scope");
+ return new DataView(b.buffer,9)
+ }finally{clearTimeout(timer)}
+}
+// Authenticated v1. The device never accepts a role or approval flag from the page.
+let peer=null,command=0,wireTail=Promise.resolve(),boardInfo=null,transfer=null,items=[],disk=0;
+function le(n){return [n&255,(n>>>8)&255,(n>>>16)&255,n>>>24]}
+function unpeer(){peer=null;command=0;boardInfo=null;items=[];if(transfer)transfer.cancel=true;transfer=null}
+function rpc(role,op,data=[]){
+ const id=peer,t=epoch;
+ const run=async()=>{
+  if(!id||peer!==id||t!==epoch||data.length>43)throw Error("Session changed");
+  const payload=new Uint8Array(64);
+  payload.set([op,...id,...le(++command),...data]);
+  const result=await request(30+role,{payload});
+  if(peer!==id||epoch!==t)throw Error("Session ended");
+  return result
+ };
+ const result=wireTail.then(run,run);wireTail=result.catch(()=>{});return result
+}
+async function connectDevice(role){
+ if(peer)throw Error("End the current session first");
+ peer=crypto.getRandomValues(new Uint8Array(16));command=0;
+ boardInfo={...s};
+ try{await rpc(role,1);force=true;await sync(true)}
+ catch(e){unpeer();throw Error("Tap Panel in Quick Controls first. Check the provisioned role.")}
+}
+function ticketCode(){return Array.from(peer.slice(0,2),v=>v.toString(16).padStart(2,"0")).join("").toUpperCase()}
+async function deviceState(){
+ const v=await rpc(0,0);
+ if(v.byteLength!==64)throw Error("Invalid owner response");
+ const b=i=>v.getUint8(i),u=i=>v.getUint32(i,true);
+ const r={...boardInfo,state:b(0),seconds:u(4),private:b(3),pending:b(1),result:b(2),jobs:[]};
+ if(!r.state&&r.pending===1)return r;
+ if(r.private)return r;
+ const arr=(i,n)=>Array.from(new Uint8Array(v.buffer,v.byteOffset+i,n));
+ return Object.assign(r,{headless:false,revision:u(8),frame:u(12),width:v.getUint16(16,true),height:v.getUint16(18,true),
+ count:b(20),route:["Home","Favorites","Status","Tools","Recent","Controls","Detail","Settings","Manager"][b(21)],
+ light:b(22),stage:b(23),layout:arr(24,6),controls:arr(30,12),disabled:arr(42,3),access:b(45),gps:b(46)===2,gpsReady:b(46)>0,
+ samples:u(47),gaps:u(51),maps:b(55),addon:b(56),candidate:b(57),battery:b(58),profile:u(59),hint:b(63)})
+}
+async function remoteCommand(op,o){
+ const rev=le(o.revision);
+ if(op==="layout"){
+  await rpc(1,9,[...rev,...o.layout,...o.controls]);return {revision:(await deviceState()).revision}
+ }
+ if(op==="restore"){
+  const c=o.backup.config;
+  return rpc(1,30,[...le(s.revision),...c.layout,...c.controls,...le(c.target),...o.backup.tag])
+ }
+ if(op==="backup"){
+  const t=await rpc(1,34,le(s.revision));
+  return {config:{schema:1,target:s.profile,layout:s.layout,controls:s.controls},tag:Array.from(new Uint8Array(t.buffer,t.byteOffset,t.byteLength))}
+ }
+ if(op==="gesture")return rpc(1,7,[...le(o.serial),"lrud".indexOf(o.direction)]);
+ if(op==="policy"||op==="light")return rpc(1,op==="policy"?10:8,[...rev,o.value]);
+ if(op==="addon")return rpc(1,11,le(s.revision));
+ if(op==="automation"){toast((await rpc(1,31)).getUint8(0)?"Would dim to 30%":"No change");return}
+ const options={release:[0,5],dismiss:[0,5],view:[0,3],control:[1,4],stop:[0,2],extend:[0,15],permit:[1,12],clear:[1,14]};
+ if(!options[op])throw Error("Unavailable for this device");
+ return rpc(...options[op])
+}
+async function drawRemote(){
+ const c=$("image"),id=peer,version=s.frame,scene=s;
+ if(!c||document.hidden||!id||scene.private||!(scene.state&4)||scene.count>18)return;
+ if(c.dataset.revision===String(version))return;
+ const cells=[];
+ try{
+  for(let i=0;i<scene.count;i++){
+   if(c!==$("image")||document.hidden)return;
+   const v=await rpc(0,6,[...le(version),i]),u=k=>v.getUint16(k,true);
+   cells.push([u(0),u(2),u(4),u(6),v.getUint8(8),v.getUint8(9),new TextDecoder().decode(new Uint8Array(v.buffer,v.byteOffset+10,v.byteLength-10))])
+  }
+  const live=await deviceState();
+  if(peer!==id||live.frame!==version||live.private||!(live.state&4)||document.hidden||c!==$("image")){clearFrame();return}
+  c.width=scene.width;c.height=scene.height;
+  const ctx=c.getContext("2d");ctx.fillStyle="#071322";ctx.fillRect(0,0,c.width,c.height);
+  for(const [x,y,w,h,style,scale,text] of cells){
+   ctx.fillStyle=["#081525","#142d40","#047d70","#245787","#253142","#932d36","#0d2437","#15334b"][style]||"#132a3e";
+   ctx.fillRect(x,y,w,h);ctx.fillStyle="#f5fbff";ctx.textAlign="center";ctx.textBaseline="middle";
+   ctx.font=(9*scale)+"px monospace";ctx.fillText(text,x+w/2,y+h/2,w)
+  }
+  c.dataset.revision=String(version);serial=version
+ }catch{clearFrame();force=true}
+}
+function nativeFiles(){
+ if(!mgr()||!s.access)return panel("Files","No storage grant on this profile.");
+ if(s.access!==2)return panel("Files","<p>Request access to the Panel folder for two minutes. Private stores remain inaccessible.</p>"+btn("permit","Request files"));
+ return panel("Panel folder",'<div class="row">'+btn("volume:0","Volume 1",disk?"":"primary")+btn("volume:1","Volume 2",disk?"primary":"")+btn("volume:"+disk,"Refresh")+
+ '<label class="file">Upload<input type="file" id="deviceUpload" hidden></label></div><p>Mounted volumes only. Up to 64 KiB per file. Use a short filename.</p>'+
+ items.map((f,i)=>line(esc(f.name)+" ("+f.size+" B)",'<div class="row">'+btn("get:"+i,"Download")+btn("duplicate:"+i,"Copy")+btn("renameFile:"+i,"Rename")+btn("erase:"+i,"Delete")+"</div>")).join("")+
+ '<div id="progress" role="status"></div>'+btn("abortJob","Cancel transfer")+(s.stage?btn("stage","Stage signed release on this volume"):""))
+}
+const nameBytes=n=>{
+ if(!/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,18}$/.test(n)||n.endsWith(".")||n.includes(".."))throw Error("Use 1 to 19 letters, numbers, underscores, dots or dashes");
+ return [...new TextEncoder().encode(n),...Array(20-n.length).fill(0)]
+};
+function checkpoint(job,label){
+ if(job!==transfer||job.cancel||job.id!==peer||s.private||s.access!==2)throw Error("Transfer stopped");
+ if($("progress"))$("progress").textContent=label
+}
+async function fileJob(fn){
+ if(transfer)throw Error("Transfer already active");
+ const job=transfer={id:peer,cancel:false};
+ try{await fn(job);checkpoint(job,"Complete")}
+ catch(e){if(job.id===peer)await rpc(3,25).catch(()=>{});throw e}
+ finally{if(transfer===job)transfer=null}
+}
+async function listNative(job,v){
+ items=[];disk=v;
+ for(let i=0;i<=128;i++){
+  checkpoint(job,"Reading directory");
+  const x=await rpc(2,20,[v,+!!i]);
+  checkpoint(job,"Reading directory");
+  if(!x.getUint8(0)){render();return}
+  if(x.getUint8(0)===1)items.push({name:new TextDecoder().decode(new Uint8Array(x.buffer,x.byteOffset+13,x.byteLength-13)),size:x.getUint32(1,true),meta:[...new Uint8Array(x.buffer,x.byteOffset+5,8)]})
+ }
+ throw Error("Too many entries")
+}
+async function uploadNative(job,v,name,bytes){
+ if(bytes.length>65536)throw Error("64 KiB limit");
+ checkpoint(job,"Preparing transfer");
+ const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+ await rpc(3,22,[v,...nameBytes(name),...le(bytes.length)]);
+ for(let i=0;i<bytes.length;i+=37){
+  checkpoint(job,"Writing "+i+" / "+bytes.length);
+  let part=bytes.slice(i,i+37);
+  await rpc(3,23,[v,...le(i),part.length,...part])
+ }
+ for(let k=0;k<2049;k++){
+  checkpoint(job,"Verifying contents");
+  if((await rpc(3,24,[v,...hash])).getUint8(0)){toast("Verified and saved");return}
+ }
+ throw Error("Verification incomplete")
+}
+async function fileAction(a,i){
+ if(a==="abortJob"){if(transfer)transfer.cancel=true;return}
+ if(a==="volume")return fileJob(job=>listNative(job,i));
+ const f=items[i],path=[disk,...nameBytes(f.name),...f.meta];
+ if(a==="erase"){
+  if(confirm("Request local deletion of "+f.name+"?"))await rpc(3,26,path);
+  return
+ }
+ if(a==="renameFile"){
+  const name=prompt("New filename",f.name);if(!name)return;
+  await rpc(3,27,[disk,...nameBytes(f.name),...nameBytes(name)]);
+  return fileJob(job=>listNative(job,disk))
+ }
+ return fileJob(async job=>{
+  const data=new Uint8Array(f.size);
+  for(let j=0;j<f.size;){
+   checkpoint(job,"Reading "+j+" / "+f.size);
+   const x=await rpc(2,21,[...path,...le(j)]);
+   if(!x.byteLength||j+x.byteLength>f.size)throw Error("File changed");
+   data.set(new Uint8Array(x.buffer,x.byteOffset,x.byteLength),j);j+=x.byteLength
+  }
+  checkpoint(job,"Read complete");
+  if(a==="get")return save(f.name,data);
+  const name=prompt("Copy to other volume as",f.name);if(name)await uploadNative(job,1-disk,name,data)
+ })
+}
+async function native(){
+ const info=await request(1);if(info.byteLength!==16)throw Error("Invalid board data");
+ const r={state:1,board:"Board "+info.getUint32(4,true).toString(16),headless:true,events:[],history:[],jobs:[],tools:[],caps:info.getUint32(12,true)};
+ for(const op of [3,4,10,12,22])try{
+ const v=await request(op),u=i=>v.getUint32(i,true);
+ if(op===3&&v.byteLength===48)Object.assign(r,{free:u(20),largest:u(28),total:u(16),psram:v.getUint8(13),flash:v.getUint8(12),uptime:Math.floor(Number(v.getBigUint64(0,true))/1e6)});
+ if(op===4&&v.byteLength===30)Object.assign(r,{dropped:u(4),managers:v.getUint8(1),failed:u(16)});
+ if(op===10&&v.getUint8(0)<=2&&v.byteLength===1+3*v.getUint8(0))for(let i=1;i<v.byteLength;i+=3){let id=v.getUint16(i,true);if((id===1||id===2)&&v.getUint8(i+2)===6)r.tools.push(id)}
+ if(op===12&&v.byteLength===1+14*v.getUint8(0))r.volumes=v.getUint8(0);
+ if(op===22&&v.byteLength===32&&v.getUint8(0)===1&&v.getUint8(1)===1&&u(8)===0){
+ r.ota=["Idle","Writing","Staged","Canceled","Failed","Quarantined","Activated","Rollback selected"][v.getUint8(2)];
+ r.trial=["Unknown","Valid","Pending verification","Rejected"][v.getUint8(3)];
+ if(!r.trial)r.ota=null
+ }
+ }catch(err){if(!token)throw err}
+ return r
+}
+function nav(){
+ let items=sim||peer?(s.headless?["Overview","Diagnostics","Maintenance"]:views):["Overview","Diagnostics","Maintenance"];
+ const buttons=names=>names.map(n=>btn("go:"+n,icon(n)+n,page===n?"current":"")).join("");
+ $("rail").innerHTML=`<div class="brand">${brand}</div><small>Device panel</small>${buttons(items)}<div class="foot"><span class="dot"></span> ${sim?"Local simulation":"Local HTTPS"}<b>${esc(s.board)}</b>${sim?(mgr()?"Manager":"Viewer"):"Provisioned access"}</div>`;
+ $("mobile").innerHTML=buttons(items.length>4?[...items.slice(0,4),"More"]:items);
+ $("board").textContent=s.board;
+ $("jobsBtn").hidden=!sim||!mgr()||s.headless;
+ $("jobsBtn").dataset.do="queue";$("jobsBtn").innerHTML=icon("queue")+(s.jobs?.filter(j=>j.state==="Running").length||"");
+ $("theme").innerHTML=icon("sun")
+}
+function boardArt(){
+ let pins="",vias="";
+ for(let i=0;i<15;i++)for(let y of [9,118])pins+=`<rect x="${16+13*i}" y="${y}" width="7" height="8" rx="1.5" fill="#dbb674"/><circle cx="${19.5+13*i}" cy="${y+4}" r="1.9" fill="#153542"/>`;
+ for(let i=0;i<6;i++)vias+=`<path d="M104 ${34+i*6}h${12+i*4}l12 12h25" fill="none" stroke="#579888" stroke-width="1.4"/><rect x="${24+i*12}" y="99" rx="1" width="8" height="9" fill="#b9d1c9"/>`;
+ return `<svg class="board" viewBox="0 0 360 218" aria-hidden="true"><g transform="translate(50 83) matrix(1.12 -.28 .33 .84 0 0)">
+ <rect y="10" width="222" height="135" rx="12" fill="#679886" opacity=".2"/>
+ <rect y="5" width="222" height="135" rx="10" fill="#113137"/><rect width="222" height="135" rx="10" fill="#14584e" stroke="#3d8376" stroke-width="2"/>
+ ${pins+vias}<rect x="14" y="26" width="95" height="67" rx="5" fill="#1a343f"/><rect x="14" y="23" width="95" height="65" rx="4" fill="#cededb" stroke="#e8f4ee" stroke-width="2"/>
+ <path d="M26 76V36l9 8v24l9-6V49l9 7" fill="none" stroke="#567774" stroke-width="4"/>
+ <text x="59" y="53" font-size="11" font-weight="bold" fill="#28524c">ESP32</text><text x="59" y="69" font-size="10" fill="#47675e">${sim?(s.psram>8?"P4":"S3"):""}</text>
+ <rect x="148" y="41" width="41" height="42" rx="3" fill="#0f2d34" stroke="#9abdb4" stroke-dasharray="2 2" stroke-width="4"/>
+ <path d="M190 49h28v35h-28z" fill="#799b9a"/><rect x="201" y="48" width="29" height="35" rx="4" fill="#dbe8e5"/><rect x="224" y="51" width="7" height="30" rx="3" fill="#294448"/>
+ <rect x="119" y="93" width="34" height="13" rx="3" fill="#182f36"/><circle cx="177" cy="99" r="6" fill="#66f4b9"/><circle cx="177" cy="99" r="10" fill="#66f4b9" opacity=".2"/>
+ </g></svg>`
+}
+function stat(symbol,name,value,unit,detail,pct){
+ return `<section class="panel"><div class="statlabel">${icon(symbol)}${name}</div><div class="number">${value??"—"} <small>${value==null?"":unit}</small></div>${pct==null?"":`<div class="track"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div>`}<small>${detail}</small></section>`
+}
+function chart(){
+ let a=s.history||[],max=s.total||327680;
+ if(!a.length)return "";
+ let pts=a.map((n,i)=>[(32-a.length+i)*16+4,120-100*n/max]);
+ let path=pts.map((p,i)=>(i?"L":"M")+p).join(" "),end=pts.at(-1);
+ return `<svg viewBox="0 0 510 132" class="chart" preserveAspectRatio="none" role="img" aria-label="Free internal memory over recent samples"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#29bc95" stop-opacity=".26"/><stop offset="1" stop-color="#29bc95" stop-opacity=".02"/></linearGradient></defs>${[20,45,70,95,120].map(y=>`<path stroke="var(--line)" stroke-dasharray="5 4" d="M0 ${y}H510"/>`).join("")}<path fill="url(#fade)" d="${path}V120H${pts[0][0]}Z"/><path fill="none" stroke="#16ac89" stroke-width="3" d="${path}"/><circle cx="${end[0]}" cy="${end[1]}" r="5" fill="#16ac89"/></svg>`
+}
+const kib=x=>x==null?null:Math.round(x/1024);
+function overview(){
+ const total=s.total||327680;
+ let cards=sim?stat("power","Battery",s.battery,"%","Simulated battery",s.battery)+stat("wifi","Connection",s.wifi?"LAN":"AP","","Loopback HTTPS"):stat("clock","Uptime",s.uptime,"s","Device time")+stat("Files","Flash",s.flash,"MiB","Configured capacity");
+ cards+=stat("chip","Internal heap",kib(s.free),"KiB","Free memory",100*s.free/total)+stat("Diagnostics","PSRAM",s.psram,"MiB",s.psram?"Configured capacity":"Internal memory only");
+ const link=(name,text)=>`<div class="line row"><div class="square">${icon(name)}</div><div class="grow"><b>${name}</b><p>${text}</p></div>${btn("go:"+name,icon("next")+'<span hidden>'+name+'</span>',"icon")}</div>`;
+ return (!sim&&!peer?panel("Touchscreen access","<p>On equipped devices, tap Panel in Quick Controls before requesting a session.</p>"+btn("join:0","Request viewer")+btn("join:1","Request manager")):"")+`<section class="hero">${boardArt()}<div class="caption">Connected device</div><h2>${esc(s.board.split(" / ")[0])}</h2><p>${sim?(s.headless?"Headless preview":s.width+" × "+s.height+" display")+" · "+(mgr()?"Manager":"View only")+" · Simulator":"Local device · HTTPS"}</p><div class="row">${canDisplay()?btn("go:Display",icon("Display")+" Display","primary"):""}${btn("go:Diagnostics",icon("Diagnostics")+" Diagnostics")}</div></section>
+ <div class="stats">${cards}</div><div class="grid">${panel("Memory availability",`<div class="spread"><span class="muted">Free internal heap</span>${pill(s.pressure?"Pressure":"Connected")}</div>${chart()}${line("Largest free block",(kib(s.largest)??"—")+" KiB")}${line("Free capacity",s.free==null?"Unavailable":Math.round(s.free/total*100)+"%")}`)}
+ ${panel("Quick actions",`<div>${canDisplay()?link("Workspace","Customize the device")+link("Files","Browse storage"):""}${link("Maintenance","Configuration and updates")}${link("Diagnostics","Resource details")}</div>`)}</div>`
+}
+
+function displayPage(){
+ let live=s.state&4,control=s.state&8;
+ return `<div class="grid"><div class="panel stack"><div class="spread">${pill(live?"Sharing":"Ready to request")}<small id="rate"></small></div>
+ <div class="surface">${live&&!paused&&!s.pressure?'<canvas id="image" aria-label="Shared device screen"></canvas>':s.pressure?"Paused for memory pressure":paused?"Sharing paused":"Local approval required"}</div>
+ <div class="row">${live?btn("pause",paused?"Resume":"Pause")+btn("rotate","Rotate")+btn("fit","Fit / actual")+btn("release","Stop sharing","danger"):btn("view","Request view","primary")}</div></div>
+ <div class="stack">${panel("Remote gestures",`<p>Request control separately. Touching the device takes control back. Swipes work on public screens only.</p>
+ ${control?'<div class="pair">'+["Left","Right","Up","Down"].map(n=>btn("swipe:"+n[0].toLowerCase(),n)).join("")+'</div>':btn("control","Request control","",!mgr()||!live)}
+ ${line("Device screen",esc(s.route))}${line("Resolution",s.width+" × "+s.height)}`)}
+ ${panel("Brightness",`<label>Display level · ${s.light}%</label><input type="range" id="level" value="${s.light}" min="5" max="100" ${mgr()?"":"disabled"}>${btn("light","Apply brightness","",!mgr())}`)}</div></div>`
+}
+const screenNames=["Home","Favorites","Status"],controlNames=["Brightness","Wi-Fi","Bluetooth","GPS","SD","Volume","Rotate","Timeout","Panel","NFC","LoRa","Power"];
+function workspace(){
+ if(!draft){draft=[...s.layout,...s.controls];rev=s.revision}
+ let cols=draft[3]||2,rows=draft[4]||3;
+ let list=(offset,n,names)=>draft.slice(offset,offset+n).map((v,i)=>`<div class="line spread"><b>${i+1} · ${names[v]}</b><div class="row">${btn("up:"+(offset+i),"↑","",!i)}${btn("down:"+(offset+i),"↓","",i===n-1)}</div></div>`).join("");
+ return `<div class="grid">${panel("Layout editor",`<p>Reorder the screens and adjust the Tools grid. Preview changes before applying.</p>
+ <div>${list(0,3,screenNames)}</div><div class="row">${btn("cols","Columns · "+cols)}${btn("rows","Rows · "+rows)}${btn("list",draft[5]?"List":"Grid")}</div>
+ <details><summary>Quick controls</summary>${list(6,12,controlNames)}</details>
+ <p id="conflict"></p><div class="row">${btn("apply","Apply layout","primary",!mgr())}${btn("reset","Reload device") }${btn("undo","Undo","",!undo)}</div>`)}
+ ${panel("Tools preview",`<div class="preview" id="mock" style="grid-template-columns:repeat(${draft[5]?1:cols},1fr)">${"<i></i>".repeat((draft[5]?1:cols)*rows)}</div>${btn("orientation","Rotate preview")}<small>Grid preview · revision ${rev}</small>`)}</div>
+ <div class="pair">${panel("Tools Manager",["Uptime","Free heap","Wait"].map((t,i)=>line(t,btn("policy:"+(i+1),s.disabled[i]?"Enable":"Disable","",!mgr()))).join("")+"<small>Private tools and history are hidden.</small>")}
+ ${panel("GPS and maps",line("Receiver",s.gps?"Fix available":"No fix")+line("Track samples",s.samples)+line("Offline coverage",peer?(s.maps+" coverage points"):s.sd?"Fixture · zoom 9–16":"SD absent") +(peer?"<p>Send one temporary manual point. Never used as a GPS fix.</p>":'<p>Request a synthetic location hint for two minutes. Device coordinates stay local.</p>')+btn(s.hint?"clear":"hint",s.hint?"Clear hint":"Request one hint","",!mgr()))}
+ ${panel("Automation","<p>Dry run · when the battery falls below 20%, propose dimming to 30%. "+(s.battery===255?"Battery unavailable.":s.battery<20?"Condition met.":"Condition inactive.")+"</p>"+btn("automation","Review dry run","",!mgr()))}
+ ${panel("Add-ons",`<p>Current display card / ${s.addon||"none"}</p><p>Review the configured display card locally. Installing packages stays on the device.</p>`+btn("addon","Request review","",!mgr()||peer&&!s.candidate))}</div>`
+}
+function files(){
+ if(peer)return nativeFiles();
+ if(!mgr())return panel("Files","A management session is required to inspect files.");
+ let items=s.files.filter(([name])=>name.slice(0,name.lastIndexOf("/"))===folder);
+ return panel("Storage",`<div class="row">${btn("folder:Internal","Internal",folder.startsWith("Internal")?"primary":"")}${btn("folder:SD","SD card",folder.startsWith("SD")?"primary":"",!s.sd)}
+ ${btn("mkdir","New folder")}<label class="file">Upload<input hidden id="upload" type="file"></label>${btn("queue","Transfers")}</div>
+ <div class="row">${folder.split("/").map((v,i,a)=>btn("folder:"+a.slice(0,i+1).join("/"),esc(v),"flat")).join(" / ")}</div>
+ <div>${items.map(([name,size])=>`<div class="line spread"><div class="row"><input aria-label="Select ${esc(name)}" type="checkbox" data-select="${esc(name)}" ${chosen.has(name)?"checked":""}>${btn((size<0?"folder:":"preview:")+name,icon(size<0?"Files":"Display")+esc(name.split("/").pop()),"flat")}</div><small>${size<0?"Folder":size.toLocaleString()+" B"}</small></div>`).join("")||"<p>Empty folder</p>"}</div>
+ <div class="row">${["Copy","Move","Rename","Download","Delete"].map(t=>btn(t.toLowerCase(),t,t==="Delete"?"danger":"")).join("")}</div>
+ <small>Simulation · 64 KiB per file · 256 KiB total. This separate workspace cannot access host files or private storage.</small>`)+jobs()
+}
+function jobs(){
+ return panel("Transfers",`<div id="joblist">${jobRows()}</div>`)
+}
+function jobRows(){return (s.jobs||[]).map(j=>`<div class="line stack"><div class="spread"><b>${esc(j.target)}</b><span>${esc(j.state)}</span></div><progress max="${j.size||1}" value="${j.done}"></progress><span>${j.done} / ${j.size} bytes</span>${j.state==="Running"?btn("cancel:"+j.id,"Cancel"):""}</div>`).join("")||"<p>No transfers in this session.</p>"}
+function diagnostics(){
+ let rows=sim?[["Display packets",s.packets],["Display traffic",kib(s.bytes)+" KiB"],["GPS gaps",s.gaps],["Transfer jobs",s.jobs.length+" / 8"],["Device revision",s.revision],["Event queue",s.queue],["Dropped events",s.drops],["Vault grant",s.grants[0]+" B"],["IDWallet grant",s.grants[1]+" B"],["Committed",s.grants[2]+" B"]]:[["Ready mask",s.caps],["Managers",s.managers],["Dropped events",s.dropped],["Volumes",s.volumes]];
+ return `<div class="pair">${panel("Memory details",chart()+line("Free internal",(kib(s.free)??"—")+" KiB")+line("Largest block",(kib(s.largest)??"—")+" KiB")+line("PSRAM",s.psram==null?"Unavailable":s.psram+" MiB")+line("Pressure",s.pressure?"High · release previews":"No alarm"))}
+ ${panel("Service counters",rows.map(([k,v])=>line(k,v??"Unavailable")).join("")+btn("export","Save support report"))}</div>
+ ${sim?panel("Session activity",'<input id="filter" placeholder="Filter events" aria-label="Filter events"><div id="events">'+events("")+'</div>'):panel("Reference tools",s.tools.map(i=>btn("run:"+i,i===1?"Read uptime":"Read free heap")).join("")||"No scoped tools ready.")}`
+}
+function events(filter){return s.events.filter(x=>x[1].toLowerCase().includes(filter.toLowerCase())).map(([t,name])=>line(esc(name),esc(t))).join("")||"No matching events."}
+function maintenance(){
+ return `<div class="pair">${panel("Configuration backup",canDisplay()&&mgr()?`<p>Download this layout and quick-control order. Restore with the same device profile and credentials. Private books, credentials and pairing state are excluded.</p>
+ ${btn("backup","Download backup","primary")}<label class="file">Inspect backup<input type="file" id="restore" hidden accept=".json"></label>`:"Unavailable with current access.")}
+ ${panel("Firmware",sim?`<p>Simulated package checks. No firmware is written. Approval stays local.</p><b>${esc(s.trial)}</b><select id="package"><option value="signed-demo">Compatible test package</option><option value="invalid">Invalid test package</option></select>${btn("update","Request simulated trial","",!canDisplay()||!mgr())}`:s.ota?line("Update",s.ota)+line("Trial",s.trial)+"Local approval required.":"OTA unavailable.")}</div>`
+}
+let angle=0,actual=false,lastPoint,backup;
+function render(){
+ nav();$("title").innerHTML=`<div><h1>${page}</h1><p>${desc[views.indexOf(page)]}</p></div><div class="row">${pill("Connected")}${btn("refresh","Refresh")}</div>`;
+ $("content").innerHTML=[overview,displayPage,workspace,files,diagnostics,maintenance][views.indexOf(page)]();
+ seq=0;serial=0;
+ if($("image")){
+ let c=$("image");c.onpointerdown=e=>{lastPoint=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};
+ c.onpointerup=e=>{if(!lastPoint||!(s.state&8))return;let dx=e.clientX-lastPoint[0],dy=e.clientY-lastPoint[1];lastPoint=null;
+ if(Math.hypot(dx,dy)<20)return;
+ for(let i=0;i<angle;i++)[dx,dy]=[dy,-dx];
+ act("swipe:"+(Math.abs(dx)>Math.abs(dy)?dx>0?"r":"l":dy>0?"d":"u"))};
+ c.onpointercancel=()=>lastPoint=null;
+ }
+}
+function title(){
+ $("clock").title="Last refreshed "+new Date(stamp).toLocaleTimeString();
+ $("clock").textContent=sim||peer?(s.state===16?"Paused":clock(s.seconds)+" left"):"HTTPS";
+ if(peer){
+  $("banner").hidden=!s.pending && s.result!==2 && s.seconds>=300;
+  $("banner").innerHTML=s.pending?"Approve the indicated action on the device Panel tile. "+btn("dismiss","Cancel"):s.result===2?"Approval expired or action failed. Check the device.":btn("extend","Request 30 more minutes");
+  return
+ }
+ $("banner").hidden=!(s.pending||s.pressure||(sim&&s.seconds<300));
+ $("banner").innerHTML=s.pending?`Approve ${esc(s.pending)} locally with F9 within 30 seconds. ${btn("dismiss","Cancel","flat")}`:sim&&!s.pressure?"Session ending soon. Press F11 locally to extend.":`Memory pressure · preview paused. ${btn("go:Diagnostics","Inspect","flat")}`;
+}
+async function sync(full=false){
+ if(inFlight||!token){force|=full;return}
+ inFlight=true;
+ try{
+ const r=sim?await request("status"):peer?await deviceState():await native();
+ if(!token)return;
+ attempt=0;stamp=Date.now();s=r;$("app").hidden=false;$("signin").hidden=true;
+ if(peer&&!s.state){
+  wipe();$("content").innerHTML=panel("Confirm on device","Compare "+ticketCode()+" with the Panel tile, then tap the tile within 30 seconds.");return
+ }
+ if(peer&&s.access!==2)items=[];
+ if(s.private){items=[];if(transfer)transfer.cancel=true;wipe();backup=null;$("rail").replaceChildren();$("mobile").replaceChildren();$("board").textContent="";$("jobsBtn").hidden=true;
+ $("clock").textContent=clock(s.seconds);$("content").innerHTML=panel(s.state===16?"Session paused":"Private screen",icon("lock")+"<p>Continue on the local device. Sharing and remote gestures have stopped.</p>");return}
+ const shape=JSON.stringify([s.state,s.pressure,s.sd,s.version,s.trial,s.hint,s.access,s.pending,s.result,page]);
+ if(full||shape!==prev||force){render();prev=shape;force=false}
+ else if(page==="Overview" && !$("content").contains(document.activeElement))$("content").innerHTML=overview();
+ title();
+ if($("conflict"))$("conflict").textContent=rev===s.revision?"":"Device changed. Reload before applying.";
+ if($("events"))$("events").innerHTML=events($("filter").value);
+ if($("joblist"))$("joblist").innerHTML=jobRows();
+ if($("activejobs"))$("activejobs").innerHTML=jobRows();
+ if(page==="Display"&&$("image")&&!document.hidden)await screenFrame();
+ }catch(err){
+ if(!token)return;
+ wipe();s={};backup=null;$("content").innerHTML=panel("Connection interrupted","Last response "+(stamp?new Date(stamp).toLocaleTimeString():"unavailable")+". Rechecking without replaying changes.");
+ if(++attempt>=4)logout("Connection lost. Pair again.");
+ }finally{inFlight=false}
+}
+async function screenFrame(){
+ if(peer)return drawRemote();
+ let f=await request("frame",{seq}),c=$("image");
+ if(!f.patch){clearFrame();return}
+ if(!c||document.hidden)return;
+ let [x,y,w,h,b]=f.patch,raw=atob(b);if(raw.length!==2*w*h)throw Error("Invalid pixels");
+ if(!seq){c.width=f.width;c.height=f.height}
+ if(w&&h){
+ let ctx=c.getContext("2d"),img=ctx.createImageData(w,h);
+ for(let i=0;i<w*h;i++){let p=raw.charCodeAt(i*2)*256+raw.charCodeAt(i*2+1);img.data.set([(p>>11)*255/31,((p>>5)&63)*255/63,(p&31)*255/31,255],i*4)}
+ ctx.putImageData(img,x,y);
+ }
+ seq=f.seq;serial=f.serial;bytes+=raw.length;
+ let t=performance.now();$("rate").textContent=f.width+" × "+f.height+" · "+Math.round(bytes/1024)+" KiB · "+(frameTime?(1000/(t-frameTime)).toFixed(1):"—")+" fps";frameTime=t;
+}
+
+function save(name,data){
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+function download(source){return request("download",{source,version:s.version}).then(r=>Uint8Array.from(atob(r.data),c=>c.charCodeAt(0)))}
+async function act(action){
+ const [a,v]=action.split(":");
+ try{
+ if(peer&&a==="stage")return await rpc(3,32,[disk]);
+ if(a==="join")return await connectDevice(Number(v));
+ if(peer&&["volume","get","duplicate","renameFile","erase","abortJob"].includes(a))return await fileAction(a,Number(v));
+ if(a==="close")return $("dialog").close();
+ if(a==="go"){
+ if(v==="More")return $("rail").classList.toggle("open");
+ $("rail").classList.remove("open");
+ if(page==="Display"&&v!==page&&s.state&4)await request("release");
+ page=v;render();window.scrollTo(0,0);return
+ }
+ if(a==="refresh")return await sync(true);
+ if(a==="queue")return modal("Jobs",'<div id="activejobs">'+jobRows()+"</div>");
+ if(a==="pause"){paused=!paused;render();return}
+ if(a==="rotate"||a==="fit"){
+ let c=$("image");if(!c)return;
+ if(a==="rotate")angle=(angle+1)%4;else actual=!actual;
+ c.style.transform="rotate("+(angle*90)+"deg) scale("+(angle%2?Math.min(c.width/c.height,c.height/c.width):1)+")";
+ c.style.width=actual?"auto":"min(100%, "+s.width+"px)";return
+ }
+ if(a==="swipe"){if(!serial||paused)return;await request("gesture",{direction:v,serial})}
+ else if(a==="orientation"){let el=$("mock");el.style.aspectRatio=el.style.aspectRatio?"":"5 / 3";return}
+ else if(["up","down","rows","cols","list","reset","undo"].includes(a)){
+ if(a==="reset"){draft=null;undo=null}
+ else if(a==="undo"){draft=undo;undo=null}
+ else if(a==="up"||a==="down"){let i=Number(v),j=i+(a==="up"?-1:1);[draft[i],draft[j]]=[draft[j],draft[i]]}
+ else if(a==="list")draft[5]=1-draft[5];
+ else{let i=a==="rows"?4:3;draft[i]=(draft[i]||2)%6+1;if(!draft[7-i])draft[7-i]=2}
+ render();return
+ }
+ else if(a==="apply"){let old=[...s.layout,...s.controls];const applied=await request("layout",{layout:draft.slice(0,6),controls:draft.slice(6),revision:rev});undo=old;rev=applied.revision;toast("Layout applied")}
+ else if(a==="light"||a==="policy"){await request(a,{revision:s.revision,value:Number(v||$("level").value)});toast("Setting applied")}
+ else if(a==="folder"){folder=v;chosen.clear();render();return}
+ else if(a==="cancel")await request(a,{id:Number(v)});
+ else if(a==="preview"){
+ let bytes=await download(v);
+ modal(v,'<pre>'+esc(new TextDecoder().decode(bytes.slice(0,2500)))+'</pre>');return
+ }
+ else if(a==="download"){if(chosen.size!==1)throw Error("Select one file");let name=[...chosen][0];save(name.split("/").pop(),await download(name));return}
+ else if(a==="delete"){
+ if(!chosen.size)throw Error("Select entries first");
+ if(!confirm("Request local approval to delete "+chosen.size+" entries?"))return;
+ await request("delete",{paths:[...chosen],version:s.version});chosen.clear()
+ }
+ else if(a==="mkdir"){
+ let n=prompt("Folder name");if(!n)return;await request("mkdir",{source:folder+"/"+n,version:s.version})
+ }
+ else if(["copy","move","rename"].includes(a)){
+ if(!chosen.size)throw Error("Select a file");
+ const dest=folder.startsWith("SD")?"Internal":"SD";
+ for(const source of chosen){
+ const target=prompt("Destination path",a==="rename"?source:dest+"/"+source.split("/").pop());
+ if(!target)return;
+ await request(a==="copy"?a:"move",{source,target,version:s.version})
+ }chosen.clear()
+ }
+ else if(a==="backup")return save("layout.json",JSON.stringify(await request(a),null,2));
+ else if(a==="export")return save("panel-support.json",JSON.stringify({board:s.board,pressure:s.pressure,free:s.free,largest:s.largest,gaps:s.gaps,events:s.events},null,2));
+ else if(a==="restore"){await request(a,{backup});backup=null;$("dialog").close()}
+ else if(a==="update")await request(a,{package:$("package").value});
+ else if(a==="hint"&&peer){
+ const pt=prompt("Manual latitude,longitude");
+ if(!pt)return;
+ if(!/^-?[0-9.]+,-?[0-9.]+$/.test(pt)||pt.length>24)throw Error("Invalid coordinates");
+ await rpc(1,13,[...new TextEncoder().encode(pt)])
+ }
+ else if(a==="hint")await request(a,{accuracy:40,age:1});
+ else if(a==="run"){
+ const data=await request(11,{id:Number(v)});
+ if(data.byteLength!==20||data.getUint16(4,true)!==Number(v)||data.getUint8(6)!==4||data.getUint8(7)!==3)throw Error("Tool unavailable");
+ return modal("Reference tool",String(data.getUint32(8,true))+(v==="1"?" seconds":" bytes"))
+ }
+ else await request(a);
+ await sync(true)
+ }catch(e){toast(e.message)}
+}
+document.addEventListener("click",e=>{
+ const el=e.target.closest("[data-do]");
+ if(el)act(el.dataset.do);else if(!e.target.closest("nav"))$("rail").classList.remove("open")
+});
+document.addEventListener("input",e=>{if(e.target.id==="filter")$("events").innerHTML=events(e.target.value)});
+document.addEventListener("change",async e=>{
+ const el=e.target;
+ if(el.dataset.select){if(el.checked)chosen.add(el.dataset.select);else chosen.delete(el.dataset.select)}
+ if(!el.files?.length)return;
+ try{
+ const file=el.files[0];if(file.size>65536)throw Error("File too large");
+ if(el.id==="deviceUpload"){
+ const data=new Uint8Array(await file.arrayBuffer());
+ await fileJob(job=>uploadNative(job,disk,file.name,data));await fileJob(job=>listNative(job,disk))
+ }else if(el.id==="upload"){
+ let data="";for(let b of new Uint8Array(await file.arrayBuffer()))data+=String.fromCharCode(b);
+ await request("upload",{source:folder+"/"+file.name,data:btoa(data),version:s.version});await sync(true)
+ }else if(el.id==="restore"){
+ backup=JSON.parse(await file.text());
+ if(peer&&(!backup.config||backup.config.schema!==1||backup.config.target!==s.profile||backup.config.layout?.length!==6||backup.config.controls?.length!==12||backup.tag?.length!==16))throw Error("Incompatible backup");
+ modal("Inspect backup",`<p>Target · ${esc(backup.config.target)}</p><p>Current · ${esc(s.layout.join(" / "))}</p><p>Proposed · ${esc(backup.config.layout.join(" / "))}</p>${btn("restore","Request local approval","primary")}`)
+ }
+ }catch(err){toast(err.message)}finally{el.value=""}
+});
+function clearFrame(){
+ const c=$("image");if(c)c.width=0;seq=serial=0;lastPoint=null
+}
+document.addEventListener("visibilitychange",()=>{clearFrame();if(document.hidden&&token&&(sim||peer)&&(s.state&4))request("release").catch(()=>{})});
+window.addEventListener("pagehide",()=>logout());
+$("theme").onclick=()=>document.documentElement.classList.toggle("dark");
+$("leave").onclick=async()=>{try{if(sim||peer)await request("stop")}catch{}finally{logout()}};
+$("how").textContent=sim?"In the simulator, press F3 for viewer access or F5 for manager access. Enter the one-time code within 60 seconds.":"Use the locally provisioned HTTPS credential for this board.";
+$("label").textContent=sim?"Pairing code":"Access token";
+$("security").textContent=sim?"Local simulation only · use synthetic data. F10 stops the session.":"Session credentials are held in memory only.";
+async function login(code){
+ $("warn").textContent="";
+ try{
+ if(sim)token=(await request("pair",{code})).token;
+ else {if(!/^[0-9a-f]{64}$/i.test(code))throw Error("Invalid token");token=code}
+ await sync(true)
+ }catch(err){logout(err.message)}
+}
+$("login").onsubmit=e=>{e.preventDefault();let value=$("code").value.trim();$("code").value="";login(value)};
+if(location.hash){const ticket=location.hash.slice(1);history.replaceState(null,"","/");if(sim)login(ticket)}
+async function loop(){
+ if(token&&!document.hidden)await sync();
+ setTimeout(loop,!sim&&!peer?8000:page==="Display"&&s.state&4?240:s.jobs?.some(j=>j.state==="Running")?180:950)
+}
+loop();
+</script></body></html>

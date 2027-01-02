@@ -1,5 +1,9 @@
 #include "eg_web_panel.h"
-#ifdef EG_PANEL_OTA
+#ifdef EG_PANEL_STUDIO
+extern const uint8_t page_start[] asm("_binary_studio_html_start");
+extern const uint8_t page_end[] asm("_binary_studio_html_end");
+#include "studio_csp.h"
+#elif defined(EG_PANEL_OTA)
 extern const uint8_t page_start[] asm("_binary_panel_ota_html_start");
 extern const uint8_t page_end[] asm("_binary_panel_ota_html_end");
 static const char csp[]="default-src 'none'; script-src 'sha256-kVITDWFAXmAeHY3UYgGcuYvM4hi03mbp7E0dzkbvHqA='; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";

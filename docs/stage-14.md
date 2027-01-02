@@ -99,7 +99,7 @@ Quick Controls initially covers supported brightness, volume, display timeout, r
 | 16 | Diagnostics including Memory Details, task and resource monitoring, crash history and File Manager for internal storage and SD. |
 | 17 | Shared GPS service and GPS Tools including status, satellite data, history, assistance, external receivers, maps, map packages, waypoints, track logging and Car Finder. |
 | [18](stage-18.md) | Vault, device lock and IDWallet with per-tool access, protected cards, barcodes, import and sensitive-screen handling. |
-| 19 | Improved HTTPS Panel with responsive dashboard, scoped control, opt-in screen sharing, layout editing, file management, diagnostics and authorized updates. Keep sensitive views private. |
+| [19](stage-19.md) | Improved HTTPS Panel with responsive dashboard, scoped control, opt-in screen sharing, layout editing, file management, diagnostics and authorized updates. Keep sensitive views private. |
 | 20 | Cross-board integration, stress and recovery, performance budgets, full native CI, release review and a separate physical qualification checklist. |
 
 Phase 14 establishes integration points for later tools. Simulated states and previews do not count as completed services. Hardware qualification begins only after Phase 20 and explicit authorization.

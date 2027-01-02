@@ -136,15 +136,26 @@ bool eg_panel_console_line(char *line,eg_panel_console_t *p)
         if(!arg||b||strlen(arg)!=32||(second&&p->token_parts!=1)||
            unhex(arg,p->token+(second?16:0),16)!=16){clear_token(p);goto done;}
         p->token_parts=second?2:1;error=ESP_OK;
-    }else if(!strcmp(action,"provision")&&!b&&(!arg||!strcmp(arg,"tools"))){
+    }else if(!strcmp(action,"provision")&&!b&&(!arg||!strcmp(arg,"tools")
+#ifdef EG_PANEL_GRANTS
+        ||!strcmp(arg,"viewer")||!strcmp(arg,"manager")
+#endif
+        )){
         if(p->token_parts!=2){clear_token(p);goto done;}
-        bool allow_tools=arg!=NULL;
+        bool allow_tools=arg && !strcmp(arg,"tools");
         if((allow_tools&&!tool_scope(p))||tool_policy(p,false)){clear_token(p);error=ESP_ERR_INVALID_STATE;goto done;}
         uint16_t groups=p->management->policy.read_groups&
             (EG_MGMT_GROUP(EG_MGMT_SYSTEM)|EG_MGMT_GROUP(EG_MGMT_CONFIG)|
              EG_MGMT_GROUP(EG_MGMT_STORAGE)|EG_MGMT_GROUP(EG_MGMT_TOOLS));
+        uint16_t writes=allow_tools?EG_MGMT_GROUP(EG_MGMT_TOOLS):0;
+#ifdef EG_PANEL_GRANTS
+        if(arg && !allow_tools){
+            groups|=EG_MGMT_GROUP(EG_MGMT_PERIPHERALS);
+            if(!strcmp(arg,"manager"))writes=groups&(EG_MGMT_GROUP(EG_MGMT_PERIPHERALS)|EG_MGMT_GROUP(EG_MGMT_STORAGE));
+        }
+#endif
         eg_config_save_result_t r=eg_management_auth_provision(p->auth,p->management,p->config,
-            p->token,sizeof(p->token),groups,allow_tools?EG_MGMT_GROUP(EG_MGMT_TOOLS):0);
+            p->token,sizeof(p->token),groups,writes);
         clear_token(p);printf("Provision result=%u\n",(unsigned)r);
         error=(r==EG_SAVE_OK||r==EG_SAVE_UNCHANGED)?tool_policy(p,allow_tools):ESP_FAIL;
     }else if(!strcmp(action,"revoke")&&!arg){

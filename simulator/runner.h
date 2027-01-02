@@ -19,3 +19,9 @@ void candidate_start(void);
 void candidate_draw(eg_display_t *);
 void candidate_stop(void);
 #endif
+
+bool panel_running(void);
+void panel_poll(void);
+void panel_local(unsigned);
+void panel_label(char *,size_t);
+bool panel_qr(uint8_t *,size_t);

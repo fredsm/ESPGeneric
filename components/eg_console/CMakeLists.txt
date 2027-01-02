@@ -27,3 +27,7 @@ endif()
 if("eg_firmware_update" IN_LIST EG_SELECTED_COMPONENTS)
     target_compile_definitions(${COMPONENT_LIB} PUBLIC EG_CONSOLE_FIRMWARE_UPDATE=1)
 endif()
+
+if("eg_panel_studio" IN_LIST EG_SELECTED_COMPONENTS AND "eg_managers" IN_LIST EG_SELECTED_COMPONENTS)
+    target_compile_definitions(${COMPONENT_LIB} PUBLIC EG_STUDIO_RX=1)
+endif()

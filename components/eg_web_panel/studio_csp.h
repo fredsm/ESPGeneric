@@ -1,0 +1,1 @@
+static const char csp[]="default-src 'none'; script-src 'sha256-IsAZuE/Ayo4dMLLZA/6UCnh1acNKyVzKH4l3+KbqbBk='; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";

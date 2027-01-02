@@ -6,6 +6,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "eg_render.h"
+#include "qrcodegen.h"
 
 static SDL_Renderer *controls;
 static esp_err_t write_panel(void *ctx,const eg_display_region_t *box,const void *data,size_t len)
@@ -39,6 +40,25 @@ static void control_panel(void)
         SDL_SetRenderDrawColor(controls,23,44,65,255);SDL_RenderFillRect(controls,&b);
         assert(!eg_render_text(&d,14,b.y+6,text,strlen(text),i<9?0x65edcd:0xfcfcff,0x172c41,bytes,sizeof(bytes)));
     }
+    if(panel_running()){
+        char status[40];panel_label(status,sizeof status);
+        uint8_t grid[qrcodegen_BUFFER_LEN_FOR_VERSION(7)];
+        if(panel_qr(grid,sizeof grid)){
+            int size=qrcodegen_getSize(grid);
+            SDL_Rect pad={28,88,124,124};SDL_SetRenderDrawColor(controls,255,255,255,255);
+            SDL_RenderFillRect(controls,&pad);
+            SDL_SetRenderDrawColor(controls,0,0,0,255);
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)if(qrcodegen_getModule(grid,x,y)){
+                SDL_Rect r={90-size+2*x,150-size+2*y,2,2};SDL_RenderFillRect(controls,&r);
+            }
+            memset(grid,0,sizeof grid);
+        }
+        SDL_Rect line={0,288,180,32};
+        SDL_SetRenderDrawColor(controls,12,45,52,255);SDL_RenderFillRect(controls,&line);
+        assert(!eg_render_text(&d,6,292,status,strlen(status),0x65edcd,0x0c2d34,bytes,sizeof(bytes)));
+        const char *help="F9 allow  F10 stop";
+        assert(!eg_render_text(&d,6,305,help,strlen(help),0xffffff,0x0c2d34,bytes,sizeof(bytes)));
+    }
     SDL_RenderPresent(controls);
 }
 void desktop(bool smoke)
@@ -70,14 +90,27 @@ void desktop(bool smoke)
     do{
         SDL_Event e;
         uint32_t tick=SDL_GetTicks();
+        if(panel_running() && tick/200!=last/200)redraw=true;
         advance(tick-last);last=tick;
         while(SDL_PollEvent(&e)){
+            if(e.type==SDL_MOUSEBUTTONDOWN || e.type==SDL_FINGERDOWN ||
+               (e.type==SDL_KEYDOWN && e.key.keysym.sym!=SDLK_F9))panel_local(1);
             redraw=true;
             if(e.type==SDL_QUIT || (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_CLOSE))quit=true;
             if(e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){
                 cancel_contact();down=key=false;
             }
             if(e.type==SDL_KEYDOWN && !e.key.repeat){
+                if(panel_running()){
+                    if(e.key.keysym.sym==SDLK_y)panel_local(30);
+                    if(e.key.keysym.sym==SDLK_n)panel_local(31);
+                    if(e.key.keysym.sym==SDLK_F3)panel_local(3);
+                    if(e.key.keysym.sym==SDLK_F5)panel_local(5);
+                    if(e.key.keysym.sym==SDLK_F9)panel_local(9);
+                    if(e.key.keysym.sym==SDLK_F10)panel_local(10);
+                    if(e.key.keysym.sym==SDLK_F11)panel_local(11);
+                    if(e.key.keysym.sym==SDLK_F12)panel_local(12);
+                }
                 if(e.key.keysym.sym==SDLK_ESCAPE)eg_shell_home(&shell);
                 if(e.key.keysym.sym==SDLK_SPACE){button(true);key=true;}
                 if(e.key.keysym.sym==SDLK_F4)inject(3);
@@ -93,7 +126,8 @@ void desktop(bool smoke)
                     if(a>=0&&a<shell.w&&b>=0&&b<shell.h){pointer(true,a,b);down=true;}
                 }else if(e.button.y>=4){
                     int i=(e.button.y-4)/22;
-                    if(i==12){button(true);key=true;}
+                    if(panel_running() && e.button.y>=288){panel_local(e.button.x<90?9:10);}
+                    else if(i==12){button(true);key=true;}
                     else if(i==13)eg_shell_home(&shell);
                     else if(i<12)inject(i);
                 }
@@ -113,6 +147,7 @@ void desktop(bool smoke)
                 }
             }
         }
+        panel_poll();
         redraw|=shell.dirty!=0;
         unsigned long long before=packets;
         paint();

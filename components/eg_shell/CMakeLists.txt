@@ -33,3 +33,7 @@ foreach(feature lock vault wallet)
         target_compile_definitions(${COMPONENT_LIB} PUBLIC EG_${enabled}=1)
     endif()
 endforeach()
+
+if(managers AND "eg_panel_studio" IN_LIST EG_SELECTED_COMPONENTS)
+    target_compile_definitions(${COMPONENT_LIB} PUBLIC EG_STUDIO_SHELL=1)
+endif()

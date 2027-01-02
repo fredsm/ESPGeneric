@@ -1,5 +1,19 @@
 # ESPGeneric desktop preview
 
+## Phase 19 Panel tour
+
+Extract the Windows archive. The nine normal launchers work independently. For the HTTPS companion use Python 3.10+ with the cryptography package available in that interpreter. Run `python -m pip install cryptography` once if needed. Open **Open Panel.cmd** or run `python panel.py` from the extraction. From this repository use `python simulator/panel.py build/sim/esp_preview.exe`. Use only synthetic data.
+
+* The companion opens a temporary device and a browser on the same PC. Compare the loopback address and temporary certificate fingerprint with the terminal before accepting the local certificate. Do not install the certificate. The QR code is for the same computer. A separate phone cannot reach loopback.
+* Focus the simulator. F12 cycles the session and idle minutes before pairing. F3 offers viewer access, F5 offers management. Enter the eight characters in the simulator sidebar within 60 seconds. F10 stops the session. F11 resumes after idle or extends an active session.
+* In Display, request sharing and press F9 locally. Request control separately and approve again. Sharing lasts two minutes and control lasts one minute. The Wi-Fi row switches simulated LAN and AP connectivity and ends an existing session. F4 toggles the display. Swipe from the browser and touch the simulator to reclaim control. Open a private tool locally and check that the canvas clears.
+* In Workspace try reordering screens, applying and undoing. In Files open Internal / Tracks, select Ridge.gpx and copy it to SD/Copy.gpx. Cancel from the queue and retry. Only the disposable Panel workspace is accessible. Backups cover layout and quick controls for the current process.
+* For the mock update, approve the signed fixture with F9 and press Y to keep the simulated trial or N to roll back. No firmware is written.
+* Close the simulator to end the server. Restart with `python panel.py --size 800x480 --psram 32` for P4, `--size 128x64 --psram 0` for small S3 or `--headless` to restrict commands. Add `--lvgl` on color profiles for comparison. No device, internet connection or TWatch checkout is required to run the extracted preview.
+
+The browser's rich controls exercise local simulations. Native Panel Studio uses provisioned HTTPS. On touch builds, arm Panel in Quick Controls, compare the browser code and approve locally. Viewing, control and files have separate grants. Tap Panel stop to disconnect. Never use a production token in the simulator.
+
+
 Extract the Windows x64 archive and double-click **Packet 480x800.cmd** or **esp_preview.exe**. Open **LVGL 480x800.cmd** for comparison when included. Each window pair runs its own synthetic session. Close either window to exit. No board, port, account or ESP-IDF installation is needed.
 
 ## Vault and IDWallet preview

@@ -173,6 +173,10 @@ static void collection(eg_shell_t *s,int y,int height,int gap)
                 bool pending=s->services->pending&BIT(i);
                 action=!pending&&(s->services->writable&BIT(i))?SH_CONTROL+i:0;
                 style=!action?SH_DIM:v?SH_TEAL:SH_CARD;
+#ifdef EG_STUDIO_SHELL
+                if(i==SH_PANEL && s->services->panel_prompt)snprintf(label,sizeof(label),"%s",s->services->panel_prompt);
+                else
+#endif
                 if(pending)snprintf(label,sizeof(label),"%s ...",controls[i]);
                 else if(i==SH_LIGHT||i==SH_VOLUME||i==SH_TIMEOUT)
                     snprintf(label,sizeof(label),"%s %d%s",controls[i],v,i==SH_TIMEOUT?"s":"%");
@@ -255,6 +259,10 @@ static void compose(eg_shell_t *s)
     if(route==SH_MANAGE){manager_draw(s);return;}
 #endif
     const char *heading=titles[route];
+#ifdef EG_STUDIO_SHELL
+    if(s->services->value[SH_PANEL]>0 && s->services->panel_prompt)heading=s->services->panel_prompt;
+    else
+#endif
     if(s->failed)heading="Action failed";
     else if(s->services->pressure)heading="Low memory";
     else if(route==SH_HOME && s->services->battery>=0){
@@ -263,7 +271,11 @@ static void compose(eg_shell_t *s)
     }
 #ifdef EG_MANAGERS
     if(route==SH_TOOLS || route==SH_QUICK){
-        cell(s,g,g,w/2-g,bar-g,SH_TOP,SH_CAPTION,route==SH_TOOLS?"Tools":"Controls");
+        cell(s,g,g,w/2-g,bar-g,SH_TOP,SH_CAPTION,
+#ifdef EG_STUDIO_SHELL
+            s->services->panel_prompt && s->services->value[SH_PANEL]>0?"Panel stop":
+#endif
+            route==SH_TOOLS?"Tools":"Controls");
         cell(s,w/2+g,g,w/2-2*g,bar-g,route==SH_TOOLS?15:16,SH_BLUE,route==SH_TOOLS?"Manage":"Settings");
     }else
 #endif
@@ -432,6 +444,12 @@ static void act(eg_shell_t *s,unsigned a,bool hold)
         if(a==SH_LOCK && hold){s->locked=false;changed(s);}
         return;
     }
+#ifdef EG_STUDIO_SHELL
+    if(s->services->panel_prompt && a==SH_TOP && (s->route==SH_QUICK || s->route==SH_TOOLS) && s->services->value[SH_PANEL]>0){
+        s->services->change(s->services->context,SH_CONTROLS);
+        changed(s);return;
+    }
+#endif
     if(hold && a<SH_TOOL)return;
 #ifdef EG_MANAGERS
 #ifdef EG_INSPECTOR
@@ -651,6 +669,9 @@ esp_err_t eg_shell_event(void *context,uint16_t tool,const eg_input_event_t *e)
     (void)tool;
     eg_shell_t *s=context;
     if(s->router->modal)return ESP_OK;
+#ifdef EG_STUDIO_SHELL
+    if(s->services->takeover)s->services->takeover();
+#endif
 #ifdef EG_MANAGERS
     s->last_input=s->now;
 #endif

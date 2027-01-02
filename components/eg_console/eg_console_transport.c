@@ -129,3 +129,63 @@ int32_t eg_console_run_cooperative(eg_console_handler_t handler, void *context,
     return run(handler,context,hooks);
 }
 #endif
+
+#ifdef EG_STUDIO_RX
+/* The UI task owns this transport instead of a second reader. */
+static eg_console_parser_t panel_parser;
+static bool attached;
+bool eg_panel_rx_open(void)
+{
+    if(attached)return false;
+    /* Only attach RX to the already SDK-configured primary console. */
+#if defined(CONFIG_ESP_CONSOLE_UART)
+    esp_err_t error = uart_driver_install(CONFIG_ESP_CONSOLE_UART_NUM, 256, 0, 0, NULL, 0);
+#else
+    usb_serial_jtag_driver_config_t cfg = {.rx_buffer_size = 256, .tx_buffer_size = 256};
+    esp_err_t error = usb_serial_jtag_driver_install(&cfg);
+#if CONFIG_VFS_SUPPORT_IO
+    if (error == ESP_OK) usb_serial_jtag_vfs_use_driver();
+#endif
+#endif
+
+    attached=error==ESP_OK;
+    return attached;
+}
+void eg_panel_rx_step(void (*line)(char *))
+{
+    if(!attached)return;
+    for(unsigned i=0;i<64;i++){
+        uint8_t byte;
+        TickType_t wait=0;
+#if defined(CONFIG_ESP_CONSOLE_UART)
+        const int count = uart_read_bytes(CONFIG_ESP_CONSOLE_UART_NUM, &byte, 1, wait);
+#else
+        const int count = usb_serial_jtag_read_bytes(&byte, 1, wait);
+#endif
+
+        if(count!=1)return;
+        eg_console_command_t cmd=eg_console_feed(&panel_parser,byte);
+        if(cmd==EG_CONSOLE_NONE)continue;
+        if(cmd==EG_CONSOLE_INVALID && panel_parser.line[0])line(panel_parser.line);
+        clear_line(&panel_parser);
+        return;
+    }
+}
+void eg_panel_rx_close(void)
+{
+    if(!attached)return;
+    clear_line(&panel_parser);
+    panel_parser=(eg_console_parser_t){0};
+#if defined(CONFIG_ESP_CONSOLE_UART)
+    const esp_err_t cleanup = uart_driver_delete(CONFIG_ESP_CONSOLE_UART_NUM);
+#else
+    fflush(stdout);
+#if CONFIG_VFS_SUPPORT_IO
+    usb_serial_jtag_vfs_use_nonblocking();
+#endif
+    const esp_err_t cleanup = usb_serial_jtag_driver_uninstall();
+#endif
+
+    if(cleanup==ESP_OK)attached=false;
+}
+#endif
